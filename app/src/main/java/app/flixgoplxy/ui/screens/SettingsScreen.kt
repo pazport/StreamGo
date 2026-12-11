@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.flixgoplxy.BuildConfig
 import app.flixgoplxy.data.AppSettings
+import app.flixgoplxy.data.Diagnostics
 import app.flixgoplxy.ui.components.app
 import app.flixgoplxy.ui.theme.Flix
 import kotlinx.coroutines.launch
@@ -79,6 +80,21 @@ fun SettingsScreen(onChangeServer: () -> Unit, onSignOut: () -> Unit) {
         Text(settings.serverUri ?: "", style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
         OutlinedButton(onClick = onChangeServer, modifier = Modifier.fillMaxWidth()) { Text("Change server") }
         OutlinedButton(onClick = { scope.launch { app.settings.signOut(); onSignOut() } }, modifier = Modifier.fillMaxWidth()) { Text("Sign out") }
+
+        Spacer(Modifier.height(16.dp))
+        val errors by Diagnostics.entries.collectAsState()
+        Text("Recent errors", style = MaterialTheme.typography.titleLarge)
+        if (errors.isEmpty()) {
+            Text("None", style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+        } else {
+            Text("If something isn't loading, these say why. Screenshot this if you need help.",
+                style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+            errors.forEach { e ->
+                Text("${e.time}  ${e.what}", style = MaterialTheme.typography.labelMedium)
+                Text(e.detail, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+            }
+            OutlinedButton(onClick = { Diagnostics.clear() }) { Text("Clear") }
+        }
 
         Spacer(Modifier.height(16.dp))
         Text("FlixGoPlxy ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)

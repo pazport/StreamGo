@@ -3,12 +3,13 @@ package app.flixgoplxy.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -59,8 +60,12 @@ fun HomeScreen(onOpen: (Metadata) -> Unit) {
 
 @Composable
 private fun Hero(item: Metadata, onPlay: () -> Unit, onInfo: () -> Unit) {
-    Box(Modifier.fillMaxWidth().aspectRatio(16f / 10f).heightIn(max = 460.dp)) {
-        PlexImage(item.backdropPath, 1280, 720, Modifier.fillMaxSize())
+    // 16:9, but never taller than ~60% of the screen (wide tablets and TVs).
+    val screenH = LocalConfiguration.current.screenHeightDp.dp
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val h = minOf(maxWidth * 9f / 16f, screenH * 0.6f)
+    Box(Modifier.fillMaxWidth().height(h)) {
+        PlexImage(item.backdropPath ?: item.posterPath, 1280, 720, Modifier.fillMaxSize())
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color.Transparent, 1f to Flix.Background)
@@ -76,5 +81,6 @@ private fun Hero(item: Metadata, onPlay: () -> Unit, onInfo: () -> Unit) {
                 OutlinedButton(onClick = onInfo) { Icon(Icons.Filled.Info, null); Text(" Details") }
             }
         }
+    }
     }
 }

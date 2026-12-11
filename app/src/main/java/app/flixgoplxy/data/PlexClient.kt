@@ -37,9 +37,14 @@ class PlexClient(val http: OkHttpClient) {
     }
 
     private suspend fun call(req: Request): String = withContext(Dispatchers.IO) {
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} for ${req.url.encodedPath}")
-            resp.body?.string() ?: ""
+        try {
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} for ${req.url.encodedPath}")
+                resp.body?.string() ?: ""
+            }
+        } catch (e: Exception) {
+            Diagnostics.record("API ${req.url.encodedPath}", e.message ?: e.javaClass.simpleName)
+            throw e
         }
     }
 
@@ -105,14 +110,19 @@ class PlexClient(val http: OkHttpClient) {
             request("${server.uri}$path${sep}X-Plex-Container-Size=200&X-Plex-Container-Start=0",
                 plexHeaders(server.clientId, server.token)).build()
         )
-        return json.decodeFromString<ContainerResponse>(body).container
+        return try {
+            json.decodeFromString<ContainerResponse>(body).container
+        } catch (e: Exception) {
+            Diagnostics.record("Parse $path", e.message?.take(300) ?: e.javaClass.simpleName)
+            throw e
+        }
     }
 
     suspend fun hubs(server: Server): List<Hub> {
         val continueWatching = runCatching { get(server, "/hubs/continueWatching").hubs }.getOrDefault(emptyList())
         val home = get(server, "/hubs?count=20").hubs
         return (continueWatching + home)
-            .distinctBy { it.hubIdentifier.ifEmpty { it.title } }
+            .distinctBy { it.title.lowercase() }
             .filter { it.metadata.isNotEmpty() }
     }
 
@@ -147,6 +157,20 @@ class PlexClient(val http: OkHttpClient) {
     }
 
     // ---- URLs -------------------------------------------------------------------------------
+
+    /**
+     * URLs to try for one image, best first: the server's resized copy, then the original
+     * image from the server, then (for artwork stored as a web address) the address itself.
+     */
+    fun imageCandidates(server: Server, path: String?, width: Int, height: Int): List<String> {
+        if (path.isNullOrBlank()) return emptyList()
+        val absolute = path.startsWith("http://") || path.startsWith("https://")
+        return buildList {
+            add(imageUrl(server, path, width, height)!!)
+            if (absolute) add(path)
+            else add("${server.uri}$path${if ('?' in path) '&' else '?'}X-Plex-Token=${Uri.encode(server.token)}")
+        }
+    }
 
     fun imageUrl(server: Server, path: String?, width: Int, height: Int): String? {
         if (path.isNullOrBlank()) return null

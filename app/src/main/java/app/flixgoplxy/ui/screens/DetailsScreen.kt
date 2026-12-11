@@ -4,6 +4,12 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -13,7 +19,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -85,80 +90,130 @@ fun DetailsScreen(ratingKey: String, onOpen: (Metadata) -> Unit, onBack: () -> U
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Header(item: Metadata) {
+    val screenH = LocalConfiguration.current.screenHeightDp.dp
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val wide = maxWidth >= 700.dp
+        val fullW = maxWidth
+        if (wide) {
+            // Tablet / TV: artwork fills the top of the screen, details sit on top of it.
+            val h = minOf(maxWidth * 9f / 16f, screenH * 0.85f)
+            Box(Modifier.fillMaxWidth().height(h)) {
+                PlexImage(item.backdropPath ?: item.posterPath, 1920, 1080, Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize().background(
+                    Brush.horizontalGradient(0f to Flix.Background, 0.55f to Flix.Background.copy(alpha = 0.6f), 1f to Color.Transparent)))
+                Box(Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(0.6f to Color.Transparent, 1f to Flix.Background)))
+                Row(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, end = 32.dp, bottom = 24.dp)) {
+                    PlexImage(item.posterPath, 400, 600, Modifier.width(170.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)))
+                    Column(Modifier.padding(start = 24.dp).widthIn(max = 640.dp)) {
+                        TitleBlock(item)
+                        Spacer(Modifier.height(14.dp))
+                        Actions(item)
+                        Spacer(Modifier.height(14.dp))
+                        Summary(item, maxLines = 5)
+                    }
+                }
+            }
+            Column(Modifier.padding(horizontal = 32.dp)) { Extras(item) }
+        } else {
+            // Phone: artwork on top, details below.
+            Column {
+                Box(Modifier.fillMaxWidth().height(minOf(fullW * 9f / 16f, screenH * 0.45f))) {
+                    PlexImage(item.backdropPath ?: item.posterPath, 1280, 720, Modifier.fillMaxSize())
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to Flix.Background)))
+                }
+                Row(Modifier.padding(horizontal = 16.dp)) {
+                    PlexImage(item.posterPath, 300, 450, Modifier.width(110.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)))
+                    Column(Modifier.padding(start = 14.dp)) { TitleBlock(item) }
+                }
+                Column(Modifier.padding(16.dp)) {
+                    Actions(item)
+                    Spacer(Modifier.height(14.dp))
+                    Summary(item, maxLines = Int.MAX_VALUE)
+                    Extras(item)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TitleBlock(item: Metadata) {
+    Text(item.displayTitle, style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    if (item.type == "episode") Text(item.subtitle ?: "", color = Flix.TextSecondary)
+    val facts = listOfNotNull(
+        item.year?.toString(),
+        formatDuration(item.duration),
+        item.contentRating,
+        item.media.firstOrNull()?.videoResolution?.let { if (it.all(Char::isDigit)) "${it}p" else it.uppercase() },
+        (item.audienceRating ?: item.rating)?.let { "★ %.1f".format(it) },
+        item.leafCount?.takeIf { item.type == "show" || item.type == "season" }?.let { "$it episodes" },
+    )
+    if (facts.isNotEmpty()) Text(facts.joinToString("  ·  "), style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+}
+
+@Composable
+private fun Actions(item: Metadata) {
+    if (!item.isPlayable) return
     val context = LocalContext.current
     val app = app()
     val scope = rememberCoroutineScope()
     var downloaded by remember(item.ratingKey) { mutableStateOf(app.downloads.completedFile(item.ratingKey) != null) }
+    val play = remember { FocusRequester() }
+    LaunchedEffect(item.ratingKey) { runCatching { play.requestFocus() } }
 
-    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-        PlexImage(item.backdropPath, 1280, 720, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to Flix.Background)))
-    }
-    Row(Modifier.padding(horizontal = 16.dp).offset(y = (-60).dp)) {
-        PlexImage(item.posterPath, 300, 450, Modifier.width(110.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)))
-        Column(Modifier.padding(start = 14.dp, top = 56.dp)) {
-            Text(item.displayTitle, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (item.type == "episode") Text(item.subtitle ?: "", color = Flix.TextSecondary)
-            val facts = listOfNotNull(
-                item.year?.toString(),
-                formatDuration(item.duration),
-                item.contentRating,
-                item.media.firstOrNull()?.videoResolution?.let { if (it.all(Char::isDigit)) "${it}p" else it.uppercase() },
-                (item.audienceRating ?: item.rating)?.let { "★ %.1f".format(it) },
-            )
-            Text(facts.joinToString("  ·  "), style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+    item.progress?.let { ProgressBar(it, Modifier.widthIn(max = 360.dp).clip(RoundedCornerShape(2.dp))); Spacer(Modifier.height(10.dp)) }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Button(
+            onClick = { context.startActivity(PlayerActivity.intent(context, item.ratingKey, localFile = app.downloads.completedFile(item.ratingKey))) },
+            colors = ButtonDefaults.buttonColors(containerColor = Flix.Cyan),
+            modifier = Modifier.focusRequester(play),
+        ) {
+            Icon(Icons.Filled.PlayArrow, null)
+            Text(if (item.progress != null) "Resume" else "Play")
         }
-    }
-    Column(Modifier.padding(horizontal = 16.dp).offset(y = (-44).dp)) {
-        if (item.isPlayable) {
-            item.progress?.let { ProgressBar(it, Modifier.clip(RoundedCornerShape(2.dp))); Spacer(Modifier.height(10.dp)) }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = {
-                        context.startActivity(PlayerActivity.intent(context, item.ratingKey, localFile = app.downloads.completedFile(item.ratingKey)))
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Flix.Cyan),
-                ) {
-                    Icon(Icons.Filled.PlayArrow, null)
-                    Text(if (item.progress != null) "Resume" else "Play")
-                }
-                if (item.progress != null) OutlinedButton(onClick = {
-                    context.startActivity(PlayerActivity.intent(context, item.ratingKey, fromStart = true, localFile = app.downloads.completedFile(item.ratingKey)))
-                }) { Icon(Icons.Filled.Replay, null) }
-                OutlinedButton(enabled = !downloaded, onClick = {
-                    scope.launch {
-                        val server = app.server() ?: return@launch
-                        val part = item.media.firstOrNull()?.parts?.firstOrNull() ?: return@launch
-                        val settings = app.settings.current()
-                        app.downloads.enqueue(item, app.plex.directUrl(server, part), settings.connections)
-                        downloaded = true
-                        Toast.makeText(context, "Downloading with ${settings.connections} connections", Toast.LENGTH_SHORT).show()
-                    }
-                }) {
-                    Icon(if (downloaded) Icons.Filled.DownloadDone else Icons.Filled.Download, null)
-                }
+        if (item.progress != null) OutlinedButton(onClick = {
+            context.startActivity(PlayerActivity.intent(context, item.ratingKey, fromStart = true, localFile = app.downloads.completedFile(item.ratingKey)))
+        }) { Icon(Icons.Filled.Replay, "Play from start") }
+        OutlinedButton(enabled = !downloaded, onClick = {
+            scope.launch {
+                val server = app.server() ?: return@launch
+                val part = item.media.firstOrNull()?.parts?.firstOrNull() ?: return@launch
+                val settings = app.settings.current()
+                app.downloads.enqueue(item, app.plex.directUrl(server, part), settings.connections)
+                downloaded = true
+                Toast.makeText(context, "Downloading with ${settings.connections} connections", Toast.LENGTH_SHORT).show()
             }
-            Spacer(Modifier.height(14.dp))
+        }) {
+            Icon(if (downloaded) Icons.Filled.DownloadDone else Icons.Filled.Download, "Download")
         }
-        item.tagline?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = Flix.Cyan); Spacer(Modifier.height(6.dp)) }
-        item.summary?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-        if (item.genres.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                item.genres.forEach { g ->
-                    Text(g.tag, style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Flix.Surface).padding(horizontal = 10.dp, vertical = 4.dp))
-                }
+    }
+}
+
+@Composable
+private fun Summary(item: Metadata, maxLines: Int) {
+    item.tagline?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = Flix.Cyan); Spacer(Modifier.height(6.dp)) }
+    item.summary?.let { Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = maxLines, overflow = TextOverflow.Ellipsis) }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Extras(item: Metadata) {
+    if (item.genres.isNotEmpty()) {
+        Spacer(Modifier.height(12.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            item.genres.forEach { g ->
+                Text(g.tag, style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Flix.Surface).padding(horizontal = 10.dp, vertical = 4.dp))
             }
         }
-        if (item.directors.isNotEmpty() || item.roles.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            if (item.directors.isNotEmpty()) Text("Directed by " + item.directors.joinToString { it.tag }, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
-            if (item.roles.isNotEmpty()) Text("Starring " + item.roles.take(5).joinToString { it.tag }, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
-        }
+    }
+    if (item.directors.isNotEmpty() || item.roles.isNotEmpty()) {
+        Spacer(Modifier.height(12.dp))
+        if (item.directors.isNotEmpty()) Text("Directed by " + item.directors.joinToString { it.tag }, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+        if (item.roles.isNotEmpty()) Text("Starring " + item.roles.take(6).joinToString { it.tag }, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
     }
 }
 

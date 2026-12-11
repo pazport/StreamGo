@@ -26,6 +26,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.flixgoplxy.FlixApp
+import app.flixgoplxy.data.Diagnostics
 import app.flixgoplxy.data.Metadata
 import app.flixgoplxy.data.PlexClient
 import app.flixgoplxy.ui.theme.Flix
@@ -106,15 +109,26 @@ fun FocusCard(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Comp
 
 @Composable
 fun PlexImage(path: String?, width: Int, height: Int, modifier: Modifier = Modifier, crop: Boolean = true) {
-    val server = rememberServer()
-    val plex = app().plex
-    val url = server?.let { plex.imageUrl(it, path, width, height) }
+    val app = app()
+    val server by app.serverState.collectAsState()
+    val candidates = remember(server, path) {
+        server?.let { app.plex.imageCandidates(it, path, width, height) } ?: emptyList()
+    }
+    // Start with the resized image; if the server rejects it, try the next URL.
+    var attempt by remember(candidates) { mutableIntStateOf(0) }
     Box(modifier.background(Flix.SurfaceHigh)) {
+        val url = candidates.getOrNull(attempt)
         if (url != null) AsyncImage(
             model = url,
             contentDescription = null,
             contentScale = if (crop) ContentScale.Crop else ContentScale.Fit,
             modifier = Modifier.fillMaxSize(),
+            onError = { state ->
+                if (attempt == candidates.lastIndex) {
+                    Diagnostics.record("Image $path", "${state.result.throwable.message ?: state.result.throwable.javaClass.simpleName} (tried ${candidates.size} URLs)")
+                }
+                attempt++
+            },
         )
     }
 }
