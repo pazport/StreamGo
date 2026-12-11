@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -13,16 +15,38 @@ android {
         applicationId = "app.flixgoplxy"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI passes -PappVersionName=1.0.7 -PappVersionCode=1000007 for each release.
+        versionName = (findProperty("appVersionName") as String?) ?: "1.0.1"
+        versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 1_000_001
+    }
+
+    // Release signing. Every release must use the same key, or Android refuses to install
+    // updates. Uses the SIGNING_* environment variables if set (GitHub secrets), otherwise
+    // app/signing/release.properties.
+    val signingProps = Properties().apply {
+        val f = file("signing/release.properties")
+        if (f.exists()) f.inputStream().use { load(it) }
+    }
+    fun signingValue(env: String, prop: String): String? =
+        System.getenv(env)?.takeIf { it.isNotBlank() } ?: signingProps.getProperty(prop)
+
+    signingConfigs {
+        create("release") {
+            val store = signingValue("SIGNING_STORE_FILE", "storeFile")
+            if (store != null) {
+                storeFile = file(store)
+                storePassword = signingValue("SIGNING_STORE_PASSWORD", "storePassword")
+                keyAlias = signingValue("SIGNING_KEY_ALIAS", "keyAlias")
+                keyPassword = signingValue("SIGNING_KEY_PASSWORD", "keyPassword")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Signed with the debug key so the APK installs out of the box.
-            // Replace with your own signingConfig before distributing.
-            signingConfig = signingConfigs.getByName("debug")
+            val release = signingConfigs.getByName("release")
+            signingConfig = if (release.storeFile != null) release else signingConfigs.getByName("debug")
         }
     }
 
