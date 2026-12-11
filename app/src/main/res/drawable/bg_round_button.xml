@@ -1,0 +1,15 @@
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Highlight when focused with a TV remote. -->
+    <item android:state_focused="true">
+        <shape android:shape="oval">
+            <solid android:color="#5522D3EE" />
+            <stroke android:width="2dp" android:color="#FF22D3EE" />
+        </shape>
+    </item>
+    <item android:state_pressed="true">
+        <shape android:shape="oval"><solid android:color="#44FFFFFF" /></shape>
+    </item>
+    <item>
+        <shape android:shape="oval"><solid android:color="#66000000" /></shape>
+    </item>
+</selector>

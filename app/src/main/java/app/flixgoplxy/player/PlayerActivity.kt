@@ -48,6 +48,8 @@ class PlayerActivity : ComponentActivity() {
     private var player: ExoPlayer? = null
     private lateinit var playerView: PlayerView
     private lateinit var stats: TextView
+    private lateinit var topBar: android.widget.LinearLayout
+    private lateinit var titleView: TextView
     private var item: Metadata? = null
     private var server: PlexClient.Server? = null
     private var tickerJob: Job? = null
@@ -71,15 +73,45 @@ class PlayerActivity : ComponentActivity() {
             setShadowLayer(4f, 0f, 0f, 0xFF000000.toInt())
             setPadding(24, 24, 24, 24)
         }
+        val density = resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        val back = android.widget.ImageButton(this).apply {
+            setImageResource(app.flixgoplxy.R.drawable.ic_arrow_back)
+            setBackgroundResource(app.flixgoplxy.R.drawable.bg_round_button)
+            contentDescription = "Back"
+            isFocusable = true
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setOnClickListener { finish() }
+        }
+        titleView = TextView(this).apply {
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 18f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setShadowLayer(4f, 0f, 0f, 0xFF000000.toInt())
+            setPadding(dp(14), 0, 0, 0)
+        }
+        topBar = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            addView(back, android.widget.LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(titleView, android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
         val root = FrameLayout(this).apply {
             addView(playerView, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             addView(stats, FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END
             ))
+            // Leave room on the right for the buffer stats.
+            addView(topBar, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START
+            ).apply { rightMargin = dp(260) })
         }
         setContentView(root)
         playerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
             stats.visibility = v
+            topBar.visibility = v
         })
 
         lifecycleScope.launch { start() }
@@ -96,6 +128,11 @@ class PlayerActivity : ComponentActivity() {
         server = srv
         val meta = if (srv != null) runCatching { app.plex.metadata(srv, ratingKey) }.getOrNull() else null
         item = meta
+        titleView.text = when {
+            meta == null -> ""
+            meta.type == "episode" -> "${meta.grandparentTitle ?: ""} · S${meta.parentIndex ?: 0} E${meta.index ?: 0} · ${meta.title}"
+            else -> meta.title
+        }
 
         val headers = srv?.let { app.plex.plexHeaders(it.clientId, it.token) } ?: emptyMap()
         val p = PlaybackEngine.build(this, app.http, app.mediaCache, settings, headers)
