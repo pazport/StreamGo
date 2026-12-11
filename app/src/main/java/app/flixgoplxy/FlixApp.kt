@@ -44,6 +44,7 @@ class FlixApp : Application(), ImageLoaderFactory {
     val plex by lazy { PlexClient(http) }
     val settings by lazy { SettingsStore(this) }
     val downloads by lazy { DownloadRepository(this) }
+    val updates by lazy { app.flixgoplxy.update.UpdateManager(this) }
 
     /** Disk cache for streamed media (seek-back without re-downloading). */
     val mediaCache: SimpleCache by lazy {
@@ -60,6 +61,7 @@ class FlixApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        updates.startPolling()
         appScope.launch {
             settings.flow.collect { s ->
                 _serverState.value = if (s.serverUri != null && s.serverToken != null)

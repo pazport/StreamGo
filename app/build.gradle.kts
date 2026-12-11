@@ -18,6 +18,11 @@ android {
         // CI passes -PappVersionName=1.0.7 -PappVersionCode=1000007 for each release.
         versionName = (findProperty("appVersionName") as String?) ?: "1.0.1"
         versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 1_000_001
+
+        // Where the app looks for updates: a small version.json published with each release.
+        val updateRepo = (findProperty("updateRepo") as String?) ?: "pazport/flixgoplxy-releases"
+        buildConfigField("String", "UPDATE_URL",
+            "\"https://github.com/$updateRepo/releases/latest/download/version.json\"")
     }
 
     // Release signing. Every release must use the same key, or Android refuses to install
@@ -80,6 +85,7 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.8.9")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-process:2.8.7")
     implementation("androidx.datastore:datastore-preferences:1.1.4")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
 

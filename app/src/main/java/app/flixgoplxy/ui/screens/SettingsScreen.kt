@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import app.flixgoplxy.BuildConfig
 import app.flixgoplxy.data.AppSettings
 import app.flixgoplxy.data.Diagnostics
+import app.flixgoplxy.update.UpdateManager
+import app.flixgoplxy.update.UpdateState
 import app.flixgoplxy.ui.components.app
 import app.flixgoplxy.ui.theme.Flix
 import kotlinx.coroutines.launch
@@ -82,6 +84,9 @@ fun SettingsScreen(onChangeServer: () -> Unit, onSignOut: () -> Unit) {
         OutlinedButton(onClick = { scope.launch { app.settings.signOut(); onSignOut() } }, modifier = Modifier.fillMaxWidth()) { Text("Sign out") }
 
         Spacer(Modifier.height(16.dp))
+        UpdatesSection(settings.autoUpdate)
+
+        Spacer(Modifier.height(16.dp))
         val errors by Diagnostics.entries.collectAsState()
         Text("Recent errors", style = MaterialTheme.typography.titleLarge)
         if (errors.isEmpty()) {
@@ -99,6 +104,42 @@ fun SettingsScreen(onChangeServer: () -> Unit, onSignOut: () -> Unit) {
         Spacer(Modifier.height(16.dp))
         Text("FlixGoPlxy ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
     }
+}
+
+@Composable
+private fun UpdatesSection(autoUpdate: Boolean) {
+    val app = app()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val state by app.updates.state.collectAsState()
+    Text("Updates", style = MaterialTheme.typography.titleLarge)
+    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text("Install updates automatically", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        androidx.compose.material3.Switch(
+            checked = autoUpdate,
+            onCheckedChange = { scope.launch { app.settings.setAutoUpdate(it) } },
+            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Flix.Cyan),
+        )
+    }
+    Text("Checks every ${UpdateManager.POLL_SECONDS} s while the app is open. Never interrupts playback.",
+        style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+    val status = when (val s = state) {
+        UpdateState.Idle -> "Version ${BuildConfig.VERSION_NAME}"
+        UpdateState.Checking -> "Checking…"
+        is UpdateState.UpToDate -> "Up to date (${BuildConfig.VERSION_NAME})"
+        is UpdateState.Downloading -> "Downloading ${s.info.versionName}… ${(s.progress * 100).toInt()}%"
+        is UpdateState.WaitingForPlayback -> "${s.info.versionName} ready, installs when playback stops"
+        is UpdateState.NeedsPermission -> "${s.info.versionName} available. Allow FlixGoPlxy to install apps to update."
+        is UpdateState.Installing -> "Installing ${s.info.versionName}…"
+        is UpdateState.Failed -> s.message
+    }
+    Text(status, style = MaterialTheme.typography.bodyMedium)
+    if (state is UpdateState.NeedsPermission) {
+        OutlinedButton(onClick = { context.startActivity(app.updates.permissionIntent()) }, modifier = Modifier.fillMaxWidth()) {
+            Text("Allow installing updates")
+        }
+    }
+    OutlinedButton(onClick = { app.updates.checkNow() }, modifier = Modifier.fillMaxWidth()) { Text("Check for updates") }
 }
 
 @Composable

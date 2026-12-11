@@ -169,9 +169,15 @@ class PlayerActivity : ComponentActivity() {
         app.appScope.launch { app.plex.reportTimeline(srv, meta, state, pos, dur) }
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as FlixApp).updates.playbackActive = true
+    }
+
     override fun onStop() {
         super.onStop()
         player?.pause()
+        (application as FlixApp).updates.playbackActive = false
     }
 
     override fun onDestroy() {

@@ -26,6 +26,8 @@ data class AppSettings(
     val maxBufferMb: Int,
     /** 0 = original quality (direct play), otherwise transcode to this many kbps. */
     val maxBitrateKbps: Int,
+    /** Check for and install new versions automatically. */
+    val autoUpdate: Boolean,
 ) {
     val isSignedIn get() = !userToken.isNullOrBlank()
     val hasServer get() = !serverUri.isNullOrBlank() && !serverToken.isNullOrBlank()
@@ -42,6 +44,7 @@ class SettingsStore(private val context: Context) {
         val connections = intPreferencesKey("connections")
         val maxBufferMb = intPreferencesKey("max_buffer_mb")
         val maxBitrate = intPreferencesKey("max_bitrate_kbps")
+        val autoUpdate = androidx.datastore.preferences.core.booleanPreferencesKey("auto_update")
     }
 
     companion object {
@@ -61,6 +64,7 @@ class SettingsStore(private val context: Context) {
             connections = p[Keys.connections] ?: DEFAULT_CONNECTIONS,
             maxBufferMb = p[Keys.maxBufferMb] ?: DEFAULT_MAX_BUFFER_MB,
             maxBitrateKbps = p[Keys.maxBitrate] ?: 0,
+            autoUpdate = p[Keys.autoUpdate] ?: true,
         )
     }
 
@@ -89,5 +93,6 @@ class SettingsStore(private val context: Context) {
     suspend fun setBufferAhead(seconds: Int) = context.dataStore.edit { it[Keys.bufferAhead] = seconds.coerceIn(10, 600) }
     suspend fun setConnections(n: Int) = context.dataStore.edit { it[Keys.connections] = n.coerceIn(1, 16) }
     suspend fun setMaxBufferMb(mb: Int) = context.dataStore.edit { it[Keys.maxBufferMb] = mb.coerceIn(64, 2048) }
+    suspend fun setAutoUpdate(on: Boolean) = context.dataStore.edit { it[Keys.autoUpdate] = on }
     suspend fun setMaxBitrate(kbps: Int) = context.dataStore.edit { it[Keys.maxBitrate] = kbps.coerceAtLeast(0) }
 }

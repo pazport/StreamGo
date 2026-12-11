@@ -101,7 +101,10 @@ private fun Root() {
     Scaffold(
         containerColor = Flix.Background,
         topBar = {
-            if (showBar && route != Tab.Settings.route) Box(Modifier.padding(start = 16.dp, top = 36.dp, bottom = 4.dp)) { Logo() }
+            androidx.compose.foundation.layout.Column {
+                if (showBar && route != Tab.Settings.route) Box(Modifier.padding(start = 16.dp, top = 36.dp, bottom = 4.dp)) { Logo() }
+                if (showBar) UpdateBanner()
+            }
         },
         bottomBar = {
             if (showBar) NavigationBar(containerColor = Flix.Surface) {
@@ -131,6 +134,27 @@ private fun Root() {
                 DetailsScreen(entry.arguments?.getString("key") ?: "", ::open, onBack = { nav.popBackStack() })
             }
         }
+    }
+}
+
+/** Shown only when an update needs the user: Android's "install unknown apps" switch. */
+@Composable
+private fun UpdateBanner() {
+    val app = app()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val state by app.updates.state.collectAsState()
+    val s = state as? app.flixgoplxy.update.UpdateState.NeedsPermission ?: return
+    androidx.compose.material3.Surface(
+        onClick = { context.startActivity(app.updates.permissionIntent()) },
+        color = Flix.SurfaceHigh,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+    ) {
+        Text(
+            "FlixGoPlxy ${s.info.versionName} is available. Tap to allow updates to install.",
+            modifier = Modifier.padding(12.dp),
+            color = Flix.Cyan,
+        )
     }
 }
 
