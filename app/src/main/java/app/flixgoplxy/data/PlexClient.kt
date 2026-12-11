@@ -1,0 +1,187 @@
+package app.flixgoplxy.data
+
+import android.net.Uri
+import android.os.Build
+import app.flixgoplxy.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+/**
+ * Talks to plex.tv (account, PIN sign-in, server discovery) and to a Plex Media Server.
+ */
+class PlexClient(val http: OkHttpClient) {
+
+    val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true; explicitNulls = false }
+
+    fun plexHeaders(clientId: String, token: String? = null): Map<String, String> = buildMap {
+        put("Accept", "application/json")
+        put("X-Plex-Product", "FlixGoPlxy")
+        put("X-Plex-Version", BuildConfig.VERSION_NAME)
+        put("X-Plex-Client-Identifier", clientId)
+        put("X-Plex-Platform", "Android")
+        put("X-Plex-Platform-Version", Build.VERSION.RELEASE ?: "")
+        put("X-Plex-Device", Build.MODEL ?: "Android")
+        put("X-Plex-Device-Name", "FlixGoPlxy (${Build.MODEL})")
+        if (token != null) put("X-Plex-Token", token)
+    }
+
+    private suspend fun call(req: Request): String = withContext(Dispatchers.IO) {
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} for ${req.url.encodedPath}")
+            resp.body?.string() ?: ""
+        }
+    }
+
+    private fun request(url: String, headers: Map<String, String>) =
+        Request.Builder().url(url).apply { headers.forEach { (k, v) -> header(k, v) } }
+
+    // ---- plex.tv ----------------------------------------------------------------------------
+
+    /** Creates a short 4-character PIN the user enters at plex.tv/link. */
+    suspend fun createPin(clientId: String): Pin {
+        val body = call(
+            request("https://plex.tv/api/v2/pins", plexHeaders(clientId))
+                .post(ByteArray(0).toRequestBody()).build()
+        )
+        return json.decodeFromString(body)
+    }
+
+    suspend fun checkPin(clientId: String, pin: Pin): Pin {
+        val body = call(request("https://plex.tv/api/v2/pins/${pin.id}", plexHeaders(clientId)).build())
+        return json.decodeFromString(body)
+    }
+
+    fun authUrl(clientId: String, pin: Pin): String =
+        "https://app.plex.tv/auth#?clientID=${Uri.encode(clientId)}&code=${Uri.encode(pin.code)}" +
+            "&context%5Bdevice%5D%5Bproduct%5D=FlixGoPlxy"
+
+    suspend fun servers(clientId: String, userToken: String): List<PlexResource> {
+        val body = call(
+            request(
+                "https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1",
+                plexHeaders(clientId, userToken)
+            ).build()
+        )
+        return json.decodeFromString<List<PlexResource>>(body).filter { "server" in it.provides }
+    }
+
+    /**
+     * Tries every connection of a server at once and returns the best one that answers:
+     * local first, then remote, then relay.
+     */
+    suspend fun pickConnection(clientId: String, server: PlexResource): String? = coroutineScope {
+        val quick = http.newBuilder().connectTimeout(4, TimeUnit.SECONDS).readTimeout(4, TimeUnit.SECONDS).build()
+        val ordered = server.connections.sortedWith(compareBy({ it.relay }, { !it.local }))
+        val results = ordered.map { c ->
+            async(Dispatchers.IO) {
+                runCatching {
+                    quick.newCall(
+                        request("${c.uri}/identity", plexHeaders(clientId, server.accessToken)).build()
+                    ).execute().use { it.isSuccessful }
+                }.getOrDefault(false)
+            }
+        }.awaitAll()
+        ordered.zip(results).firstOrNull { it.second }?.first?.uri
+    }
+
+    // ---- Plex Media Server ------------------------------------------------------------------
+
+    data class Server(val uri: String, val token: String, val clientId: String)
+
+    private suspend fun get(server: Server, path: String): MediaContainer {
+        val sep = if ('?' in path) '&' else '?'
+        val body = call(
+            request("${server.uri}$path${sep}X-Plex-Container-Size=200&X-Plex-Container-Start=0",
+                plexHeaders(server.clientId, server.token)).build()
+        )
+        return json.decodeFromString<ContainerResponse>(body).container
+    }
+
+    suspend fun hubs(server: Server): List<Hub> {
+        val continueWatching = runCatching { get(server, "/hubs/continueWatching").hubs }.getOrDefault(emptyList())
+        val home = get(server, "/hubs?count=20").hubs
+        return (continueWatching + home)
+            .distinctBy { it.hubIdentifier.ifEmpty { it.title } }
+            .filter { it.metadata.isNotEmpty() }
+    }
+
+    suspend fun sections(server: Server): List<Directory> =
+        get(server, "/library/sections").directories.filter { it.type == "movie" || it.type == "show" }
+
+    suspend fun sectionItems(server: Server, key: String, sort: String = "titleSort"): List<Metadata> =
+        get(server, "/library/sections/$key/all?sort=$sort").metadata
+
+    suspend fun metadata(server: Server, ratingKey: String): Metadata? =
+        get(server, "/library/metadata/$ratingKey").metadata.firstOrNull()
+
+    suspend fun children(server: Server, ratingKey: String): List<Metadata> =
+        get(server, "/library/metadata/$ratingKey/children").metadata
+
+    suspend fun search(server: Server, query: String): List<Metadata> =
+        get(server, "/hubs/search?query=${Uri.encode(query)}&limit=30").hubs
+            .flatMap { it.metadata }
+            .filter { it.type in setOf("movie", "show", "episode") }
+
+    /** Reports playback position so "continue watching" stays in sync. */
+    suspend fun reportTimeline(server: Server, item: Metadata, state: String, timeMs: Long, durationMs: Long) {
+        runCatching {
+            call(
+                request(
+                    "${server.uri}/:/timeline?ratingKey=${item.ratingKey}&key=${Uri.encode("/library/metadata/${item.ratingKey}")}" +
+                        "&state=$state&time=$timeMs&duration=$durationMs",
+                    plexHeaders(server.clientId, server.token)
+                ).build()
+            )
+        }
+    }
+
+    // ---- URLs -------------------------------------------------------------------------------
+
+    fun imageUrl(server: Server, path: String?, width: Int, height: Int): String? {
+        if (path.isNullOrBlank()) return null
+        return "${server.uri}/photo/:/transcode".toHttpUrl().newBuilder()
+            .addQueryParameter("width", width.toString())
+            .addQueryParameter("height", height.toString())
+            .addQueryParameter("minSize", "1")
+            .addQueryParameter("upscale", "1")
+            .addQueryParameter("url", path)
+            .addQueryParameter("X-Plex-Token", server.token)
+            .build().toString()
+    }
+
+    /** Original file, byte-range capable: used for direct play and for downloads. */
+    fun directUrl(server: Server, part: Part): String =
+        "${server.uri}${part.key}?X-Plex-Token=${Uri.encode(server.token)}"
+
+    /** HLS transcode, used when a max bitrate is set. */
+    fun transcodeUrl(server: Server, item: Metadata, maxKbps: Int, offsetMs: Long): String =
+        "${server.uri}/video/:/transcode/universal/start.m3u8".toHttpUrl().newBuilder()
+            .addQueryParameter("path", "/library/metadata/${item.ratingKey}")
+            .addQueryParameter("mediaIndex", "0")
+            .addQueryParameter("partIndex", "0")
+            .addQueryParameter("protocol", "hls")
+            .addQueryParameter("fastSeek", "1")
+            .addQueryParameter("directPlay", "0")
+            .addQueryParameter("directStream", "1")
+            .addQueryParameter("directStreamAudio", "1")
+            .addQueryParameter("videoQuality", "100")
+            .addQueryParameter("maxVideoBitrate", maxKbps.toString())
+            .addQueryParameter("offset", (offsetMs / 1000).toString())
+            .addQueryParameter("session", UUID.randomUUID().toString())
+            .addQueryParameter("X-Plex-Client-Identifier", server.clientId)
+            .addQueryParameter("X-Plex-Product", "FlixGoPlxy")
+            .addQueryParameter("X-Plex-Platform", "Android")
+            .addQueryParameter("X-Plex-Token", server.token)
+            .build().toString()
+}

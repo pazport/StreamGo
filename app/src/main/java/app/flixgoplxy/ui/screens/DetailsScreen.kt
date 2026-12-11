@@ -1,0 +1,180 @@
+package app.flixgoplxy.ui.screens
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.flixgoplxy.data.Metadata
+import app.flixgoplxy.player.PlayerActivity
+import app.flixgoplxy.ui.components.FocusCard
+import app.flixgoplxy.ui.components.LoadView
+import app.flixgoplxy.ui.components.PlexImage
+import app.flixgoplxy.ui.components.ProgressBar
+import app.flixgoplxy.ui.components.SectionRow
+import app.flixgoplxy.ui.components.app
+import app.flixgoplxy.ui.components.formatDuration
+import app.flixgoplxy.ui.components.rememberServerLoad
+import app.flixgoplxy.ui.theme.Flix
+import kotlinx.coroutines.launch
+
+private data class Details(val item: Metadata, val children: List<Metadata>)
+
+@Composable
+fun DetailsScreen(ratingKey: String, onOpen: (Metadata) -> Unit, onBack: () -> Unit) {
+    val state = rememberServerLoad(ratingKey) { app, server ->
+        val item = app.plex.metadata(server, ratingKey) ?: error("Not found")
+        val children = if (item.type == "show" || item.type == "season") app.plex.children(server, ratingKey) else emptyList()
+        Details(item, children)
+    }
+    Box(Modifier.fillMaxSize()) {
+        LoadView(state) { (item, children) ->
+            LazyColumn(Modifier.fillMaxSize()) {
+                item { Header(item) }
+                when (item.type) {
+                    "show" -> item { SectionRow("Seasons", children, wide = false, onOpen = onOpen) }
+                    "season" -> items(children, key = { it.ratingKey }) { ep -> EpisodeRow(ep) { onOpen(ep) } }
+                }
+                item { Spacer(Modifier.height(32.dp)) }
+            }
+        }
+        IconButton(onClick = onBack, modifier = Modifier.padding(8.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.4f))) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Header(item: Metadata) {
+    val context = LocalContext.current
+    val app = app()
+    val scope = rememberCoroutineScope()
+    var downloaded by remember(item.ratingKey) { mutableStateOf(app.downloads.completedFile(item.ratingKey) != null) }
+
+    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+        PlexImage(item.backdropPath, 1280, 720, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to Flix.Background)))
+    }
+    Row(Modifier.padding(horizontal = 16.dp).offset(y = (-60).dp)) {
+        PlexImage(item.posterPath, 300, 450, Modifier.width(110.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)))
+        Column(Modifier.padding(start = 14.dp, top = 56.dp)) {
+            Text(item.displayTitle, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (item.type == "episode") Text(item.subtitle ?: "", color = Flix.TextSecondary)
+            val facts = listOfNotNull(
+                item.year?.toString(),
+                formatDuration(item.duration),
+                item.contentRating,
+                item.media.firstOrNull()?.videoResolution?.let { if (it.all(Char::isDigit)) "${it}p" else it.uppercase() },
+                (item.audienceRating ?: item.rating)?.let { "★ %.1f".format(it) },
+            )
+            Text(facts.joinToString("  ·  "), style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+        }
+    }
+    Column(Modifier.padding(horizontal = 16.dp).offset(y = (-44).dp)) {
+        if (item.isPlayable) {
+            item.progress?.let { ProgressBar(it, Modifier.clip(RoundedCornerShape(2.dp))); Spacer(Modifier.height(10.dp)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = {
+                        context.startActivity(PlayerActivity.intent(context, item.ratingKey, localFile = app.downloads.completedFile(item.ratingKey)))
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Flix.Cyan),
+                ) {
+                    Icon(Icons.Filled.PlayArrow, null)
+                    Text(if (item.progress != null) "Resume" else "Play")
+                }
+                if (item.progress != null) OutlinedButton(onClick = {
+                    context.startActivity(PlayerActivity.intent(context, item.ratingKey, fromStart = true, localFile = app.downloads.completedFile(item.ratingKey)))
+                }) { Icon(Icons.Filled.Replay, null) }
+                OutlinedButton(enabled = !downloaded, onClick = {
+                    scope.launch {
+                        val server = app.server() ?: return@launch
+                        val part = item.media.firstOrNull()?.parts?.firstOrNull() ?: return@launch
+                        val settings = app.settings.current()
+                        app.downloads.enqueue(item, app.plex.directUrl(server, part), settings.connections)
+                        downloaded = true
+                        Toast.makeText(context, "Downloading with ${settings.connections} connections", Toast.LENGTH_SHORT).show()
+                    }
+                }) {
+                    Icon(if (downloaded) Icons.Filled.DownloadDone else Icons.Filled.Download, null)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+        item.tagline?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = Flix.Cyan); Spacer(Modifier.height(6.dp)) }
+        item.summary?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        if (item.genres.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                item.genres.forEach { g ->
+                    Text(g.tag, style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Flix.Surface).padding(horizontal = 10.dp, vertical = 4.dp))
+                }
+            }
+        }
+        if (item.directors.isNotEmpty() || item.roles.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            if (item.directors.isNotEmpty()) Text("Directed by " + item.directors.joinToString { it.tag }, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+            if (item.roles.isNotEmpty()) Text("Starring " + item.roles.take(5).joinToString { it.tag }, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+        }
+    }
+}
+
+@Composable
+private fun EpisodeRow(ep: Metadata, onClick: () -> Unit) {
+    FocusCard(onClick, Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Row(Modifier.fillMaxWidth().background(Flix.Surface)) {
+            Box(Modifier.width(150.dp).aspectRatio(16f / 9f)) {
+                PlexImage(ep.thumb, 320, 180, Modifier.fillMaxSize())
+                ep.progress?.let { ProgressBar(it, Modifier.align(Alignment.BottomCenter)) }
+            }
+            Column(Modifier.padding(10.dp)) {
+                Text("${ep.index ?: ""}. ${ep.title}", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                formatDuration(ep.duration)?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary) }
+                ep.summary?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            }
+        }
+    }
+}

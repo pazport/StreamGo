@@ -1,0 +1,142 @@
+package app.flixgoplxy
+
+import android.Manifest
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import app.flixgoplxy.data.Metadata
+import app.flixgoplxy.ui.components.app
+import app.flixgoplxy.ui.screens.DetailsScreen
+import app.flixgoplxy.ui.screens.DownloadsScreen
+import app.flixgoplxy.ui.screens.HomeScreen
+import app.flixgoplxy.ui.screens.LibraryScreen
+import app.flixgoplxy.ui.screens.Logo
+import app.flixgoplxy.ui.screens.SearchScreen
+import app.flixgoplxy.ui.screens.ServerPickerScreen
+import app.flixgoplxy.ui.screens.SettingsScreen
+import app.flixgoplxy.ui.screens.SignInScreen
+import app.flixgoplxy.ui.theme.Flix
+import app.flixgoplxy.ui.theme.FlixTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent { FlixTheme { Root() } }
+    }
+}
+
+private enum class Tab(val route: String, val label: String, val icon: ImageVector) {
+    Home("home", "Home", Icons.Filled.Home),
+    Library("library", "Library", Icons.Filled.VideoLibrary),
+    Search("search", "Search", Icons.Filled.Search),
+    Downloads("downloads", "Downloads", Icons.Filled.Download),
+    Settings("settings", "Settings", Icons.Filled.Settings),
+}
+
+@Composable
+private fun Root() {
+    val app = app()
+    val settings by app.settings.flow.collectAsState(initial = null)
+    val nav = rememberNavController()
+
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        app.settings.current() // makes sure a client id exists
+        if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    val s = settings
+    if (s == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Flix.Cyan) }
+        return
+    }
+    val start = when {
+        !s.isSignedIn -> "signin"
+        !s.hasServer -> "servers"
+        else -> Tab.Home.route
+    }
+
+    val backStack by nav.currentBackStackEntryAsState()
+    val route = backStack?.destination?.route
+    val showBar = Tab.entries.any { it.route == route }
+
+    fun open(m: Metadata) = nav.navigate("details/${m.ratingKey}")
+    fun resetTo(dest: String) = nav.navigate(dest) { popUpTo(0) { inclusive = true } }
+
+    Scaffold(
+        containerColor = Flix.Background,
+        topBar = {
+            if (showBar && route != Tab.Settings.route) Box(Modifier.padding(start = 16.dp, top = 36.dp, bottom = 4.dp)) { Logo() }
+        },
+        bottomBar = {
+            if (showBar) NavigationBar(containerColor = Flix.Surface) {
+                Tab.entries.forEach { tab ->
+                    NavigationBarItem(
+                        selected = route == tab.route,
+                        onClick = { nav.navigateTab(tab.route) },
+                        icon = { Icon(tab.icon, null) },
+                        label = { Text(tab.label) },
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Flix.Cyan, selectedTextColor = Flix.Cyan, indicatorColor = Flix.SurfaceHigh),
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        NavHost(nav, startDestination = start, modifier = Modifier.padding(padding)) {
+            composable("signin") { SignInScreen(onSignedIn = { resetTo("servers") }) }
+            composable("servers") { ServerPickerScreen(onPicked = { resetTo(Tab.Home.route) }, onSignOut = { resetTo("signin") }) }
+            composable(Tab.Home.route) { HomeScreen(::open) }
+            composable(Tab.Library.route) { LibraryScreen(::open) }
+            composable(Tab.Search.route) { SearchScreen(::open) }
+            composable(Tab.Downloads.route) { DownloadsScreen() }
+            composable(Tab.Settings.route) {
+                SettingsScreen(onChangeServer = { nav.navigate("servers") }, onSignOut = { resetTo("signin") })
+            }
+            composable("details/{key}") { entry ->
+                DetailsScreen(entry.arguments?.getString("key") ?: "", ::open, onBack = { nav.popBackStack() })
+            }
+        }
+    }
+}
+
+private fun NavHostController.navigateTab(route: String) = navigate(route) {
+    popUpTo(graph.findStartDestination().id) { saveState = true }
+    launchSingleTop = true
+    restoreState = true
+}
+

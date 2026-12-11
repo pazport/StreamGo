@@ -1,0 +1,93 @@
+package app.flixgoplxy.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import java.util.UUID
+
+private val Context.dataStore by preferencesDataStore("flixgoplxy")
+
+data class AppSettings(
+    val clientId: String,
+    val userToken: String?,
+    val serverName: String?,
+    val serverUri: String?,
+    val serverToken: String?,
+    /** Seconds of video to keep buffered ahead of the playhead. */
+    val bufferAheadSeconds: Int,
+    /** Parallel HTTP connections used for streaming and downloads. */
+    val connections: Int,
+    /** Upper bound for the in-memory playback buffer, in MB. */
+    val maxBufferMb: Int,
+    /** 0 = original quality (direct play), otherwise transcode to this many kbps. */
+    val maxBitrateKbps: Int,
+) {
+    val isSignedIn get() = !userToken.isNullOrBlank()
+    val hasServer get() = !serverUri.isNullOrBlank() && !serverToken.isNullOrBlank()
+}
+
+class SettingsStore(private val context: Context) {
+    private object Keys {
+        val clientId = stringPreferencesKey("client_id")
+        val userToken = stringPreferencesKey("user_token")
+        val serverName = stringPreferencesKey("server_name")
+        val serverUri = stringPreferencesKey("server_uri")
+        val serverToken = stringPreferencesKey("server_token")
+        val bufferAhead = intPreferencesKey("buffer_ahead_s")
+        val connections = intPreferencesKey("connections")
+        val maxBufferMb = intPreferencesKey("max_buffer_mb")
+        val maxBitrate = intPreferencesKey("max_bitrate_kbps")
+    }
+
+    companion object {
+        const val DEFAULT_BUFFER_AHEAD_S = 120
+        const val DEFAULT_CONNECTIONS = 4
+        const val DEFAULT_MAX_BUFFER_MB = 512
+    }
+
+    val flow: Flow<AppSettings> = context.dataStore.data.map { p ->
+        AppSettings(
+            clientId = p[Keys.clientId] ?: "",
+            userToken = p[Keys.userToken],
+            serverName = p[Keys.serverName],
+            serverUri = p[Keys.serverUri],
+            serverToken = p[Keys.serverToken],
+            bufferAheadSeconds = p[Keys.bufferAhead] ?: DEFAULT_BUFFER_AHEAD_S,
+            connections = p[Keys.connections] ?: DEFAULT_CONNECTIONS,
+            maxBufferMb = p[Keys.maxBufferMb] ?: DEFAULT_MAX_BUFFER_MB,
+            maxBitrateKbps = p[Keys.maxBitrate] ?: 0,
+        )
+    }
+
+    suspend fun current(): AppSettings {
+        val s = flow.first()
+        if (s.clientId.isNotEmpty()) return s
+        val id = UUID.randomUUID().toString()
+        context.dataStore.edit { it[Keys.clientId] = id }
+        return s.copy(clientId = id)
+    }
+
+    suspend fun setUserToken(token: String?) = context.dataStore.edit {
+        if (token == null) it.remove(Keys.userToken) else it[Keys.userToken] = token
+    }
+
+    suspend fun setServer(name: String, uri: String, token: String) = context.dataStore.edit {
+        it[Keys.serverName] = name
+        it[Keys.serverUri] = uri
+        it[Keys.serverToken] = token
+    }
+
+    suspend fun signOut() = context.dataStore.edit {
+        it.remove(Keys.userToken); it.remove(Keys.serverName); it.remove(Keys.serverUri); it.remove(Keys.serverToken)
+    }
+
+    suspend fun setBufferAhead(seconds: Int) = context.dataStore.edit { it[Keys.bufferAhead] = seconds.coerceIn(10, 600) }
+    suspend fun setConnections(n: Int) = context.dataStore.edit { it[Keys.connections] = n.coerceIn(1, 16) }
+    suspend fun setMaxBufferMb(mb: Int) = context.dataStore.edit { it[Keys.maxBufferMb] = mb.coerceIn(64, 2048) }
+    suspend fun setMaxBitrate(kbps: Int) = context.dataStore.edit { it[Keys.maxBitrate] = kbps.coerceAtLeast(0) }
+}
