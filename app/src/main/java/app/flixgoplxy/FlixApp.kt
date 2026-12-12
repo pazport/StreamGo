@@ -61,16 +61,47 @@ class FlixApp : Application(), ImageLoaderFactory {
     @Volatile var userToken: String? = null
         private set
 
+    private val _account = MutableStateFlow<app.flixgoplxy.data.PlexUser?>(null)
+    /** Signed-in user's name and avatar, for the top bar. */
+    val account: StateFlow<app.flixgoplxy.data.PlexUser?> = _account
+
+    /**
+     * Switches the whole app to another user token: reconnects to the same server as that user,
+     * or returns false if they can't reach it (then the user picks a server).
+     */
+    suspend fun switchToToken(newToken: String): Boolean {
+        val s = settings.current()
+        settings.setUserToken(newToken)
+        app.flixgoplxy.data.MetadataCache.clear()
+        val servers = runCatching { plex.servers(s.clientId, newToken) }.getOrDefault(emptyList())
+        val same = servers.firstOrNull { it.clientIdentifier == s.serverId }
+            ?: servers.firstOrNull { it.name == s.serverName }
+        val uri = same?.let { plex.pickConnection(s.clientId, it) }
+        return if (same != null && uri != null && same.accessToken != null) {
+            settings.setServer(same.name, uri, same.accessToken, same.clientIdentifier)
+            true
+        } else {
+            settings.setServer("", "", "")
+            false
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         plex.attachArtCache(java.io.File(filesDir, "online-artwork.json"))
         updates.startPolling()
         appScope.launch {
             settings.flow.collect { s ->
+                if (s.userToken != userToken) {
+                    _account.value = null
+                    s.userToken?.let { tok ->
+                        launch { _account.value = runCatching { plex.account(s.clientId, tok) }.getOrNull() }
+                    }
+                }
                 userToken = s.userToken
                 if (s.serverUri != _serverState.value?.uri) app.flixgoplxy.data.MetadataCache.clear()
-                _serverState.value = if (s.serverUri != null && s.serverToken != null)
-                    PlexClient.Server(s.serverUri, s.serverToken, s.clientId) else null
+                _serverState.value = if (!s.serverUri.isNullOrBlank() && !s.serverToken.isNullOrBlank())
+                    PlexClient.Server(s.serverUri!!, s.serverToken!!, s.clientId) else null
             }
         }
     }

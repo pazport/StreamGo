@@ -83,6 +83,55 @@ class PlexClient(val http: OkHttpClient) {
         return json.decodeFromString<List<PlexResource>>(body).filter { "server" in it.provides }
     }
 
+    /** The signed-in account: name and avatar. */
+    suspend fun account(clientId: String, userToken: String): PlexUser =
+        json.decodeFromString(call(request("https://plex.tv/api/v2/user", plexHeaders(clientId, userToken)).build()))
+
+    /** Members of the account's Plex Home (empty if it isn't a Plex Home). */
+    suspend fun homeUsers(clientId: String, userToken: String): List<HomeUser> {
+        val body = call(
+            request("https://plex.tv/api/home/users", plexHeaders(clientId, userToken))
+                .header("Accept", "application/xml").build()
+        )
+        return xmlElements(body, "User").map { a ->
+            HomeUser(
+                id = a["id"] ?: "",
+                uuid = a["uuid"] ?: "",
+                title = a["title"]?.takeIf { it.isNotBlank() } ?: a["username"] ?: "User",
+                thumb = a["thumb"],
+                protected = a["protected"] == "1" || a["protected"] == "true",
+                admin = a["admin"] == "1" || a["admin"] == "true",
+            )
+        }.filter { it.id.isNotEmpty() }
+    }
+
+    /** Switches to another Plex Home member; returns that member's token. */
+    suspend fun switchHomeUser(clientId: String, userToken: String, user: HomeUser, pin: String?): String {
+        val url = "https://plex.tv/api/home/users/${Uri.encode(user.id)}/switch" +
+            (if (!pin.isNullOrBlank()) "?pin=${Uri.encode(pin)}" else "")
+        val body = call(
+            request(url, plexHeaders(clientId, userToken))
+                .header("Accept", "application/xml")
+                .post(ByteArray(0).toRequestBody()).build()
+        )
+        val attrs = xmlElements(body, "user").firstOrNull() ?: xmlElements(body, "User").firstOrNull()
+        return attrs?.get("authenticationToken") ?: attrs?.get("authToken")
+            ?: throw IOException("No token in switch response")
+    }
+
+    /** Attributes of every <[tag]> element in an XML document. */
+    private fun xmlElements(xml: String, tag: String): List<Map<String, String>> {
+        val parser = android.util.Xml.newPullParser()
+        parser.setInput(java.io.StringReader(xml))
+        val out = mutableListOf<Map<String, String>>()
+        while (parser.next() != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+            if (parser.eventType == org.xmlpull.v1.XmlPullParser.START_TAG && parser.name == tag) {
+                out += (0 until parser.attributeCount).associate { parser.getAttributeName(it) to parser.getAttributeValue(it) }
+            }
+        }
+        return out
+    }
+
     /**
      * Tries every connection of a server at once and returns the best one that answers:
      * local first, then remote, then relay.

@@ -50,6 +50,10 @@ import app.flixgoplxy.ui.screens.SearchScreen
 import app.flixgoplxy.ui.screens.ServerPickerScreen
 import app.flixgoplxy.ui.screens.SettingsScreen
 import app.flixgoplxy.ui.screens.SignInScreen
+import app.flixgoplxy.ui.screens.AccountButton
+import app.flixgoplxy.ui.screens.SwitchUserScreen
+import androidx.compose.foundation.layout.fillMaxWidth
+import kotlinx.coroutines.launch
 import app.flixgoplxy.ui.theme.Flix
 import app.flixgoplxy.ui.theme.FlixTheme
 import app.flixgoplxy.update.UpdateState
@@ -77,6 +81,7 @@ private fun Root() {
     val app = app()
     val settings by app.settings.flow.collectAsState(initial = null)
     val nav = rememberNavController()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(Unit) {
@@ -109,7 +114,18 @@ private fun Root() {
         containerColor = Flix.Background,
         topBar = {
             androidx.compose.foundation.layout.Column {
-                if (showBar && route != Tab.Settings.route) Box(Modifier.padding(start = 16.dp, top = 36.dp, bottom = 4.dp)) { Logo() }
+                if (showBar) androidx.compose.foundation.layout.Row(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 30.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Logo()
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                    AccountButton(
+                        onSwitchUser = { nav.navigate("switch-user") },
+                        onSettings = { nav.navigateTab(Tab.Settings.route) },
+                        onSignOut = { scope.launch { app.settings.signOut(); MetadataCache.clear(); resetTo("signin") } },
+                    )
+                }
                 if (showBar) UpdateBanner()
             }
         },
@@ -129,6 +145,13 @@ private fun Root() {
     ) { padding ->
         NavHost(nav, startDestination = start, modifier = Modifier.padding(padding)) {
             composable("signin") { SignInScreen(onSignedIn = { resetTo("servers") }) }
+            composable("switch-user") {
+                SwitchUserScreen(
+                    onSwitched = { sameServer -> resetTo(if (sameServer) Tab.Home.route else "servers") },
+                    onOtherAccount = { scope.launch { app.settings.signOut(); MetadataCache.clear(); resetTo("signin") } },
+                    onBack = { nav.popBackStack() },
+                )
+            }
             composable("servers") { ServerPickerScreen(onPicked = { resetTo(Tab.Home.route) }, onSignOut = { resetTo("signin") }) }
             composable(Tab.Home.route) { HomeScreen(::open) }
             composable(Tab.Library.route) { LibraryScreen(::open) }

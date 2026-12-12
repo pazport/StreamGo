@@ -160,7 +160,7 @@ fun ServerPickerScreen(onPicked: () -> Unit, onSignOut: () -> Unit) {
                             val clientId = app.settings.current().clientId
                             val uri = app.plex.pickConnection(clientId, srv)
                             if (uri != null && srv.accessToken != null) {
-                                app.settings.setServer(srv.name, uri, srv.accessToken)
+                                app.settings.setServer(srv.name, uri, srv.accessToken, srv.clientIdentifier)
                                 onPicked()
                             } else {
                                 error = "${srv.name} isn't reachable right now."

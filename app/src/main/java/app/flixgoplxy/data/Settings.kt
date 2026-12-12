@@ -16,6 +16,8 @@ data class AppSettings(
     val clientId: String,
     val userToken: String?,
     val serverName: String?,
+    /** Plex machine ID of the chosen server, used to reconnect after switching user. */
+    val serverId: String?,
     val serverUri: String?,
     val serverToken: String?,
     /** Seconds of video to keep buffered ahead of the playhead. */
@@ -42,6 +44,7 @@ class SettingsStore(private val context: Context) {
         val clientId = stringPreferencesKey("client_id")
         val userToken = stringPreferencesKey("user_token")
         val serverName = stringPreferencesKey("server_name")
+        val serverId = stringPreferencesKey("server_id")
         val serverUri = stringPreferencesKey("server_uri")
         val serverToken = stringPreferencesKey("server_token")
         val bufferAhead = intPreferencesKey("buffer_ahead_s")
@@ -65,6 +68,7 @@ class SettingsStore(private val context: Context) {
             clientId = p[Keys.clientId] ?: "",
             userToken = p[Keys.userToken],
             serverName = p[Keys.serverName],
+            serverId = p[Keys.serverId],
             serverUri = p[Keys.serverUri],
             serverToken = p[Keys.serverToken],
             bufferAheadSeconds = p[Keys.bufferAhead] ?: DEFAULT_BUFFER_AHEAD_S,
@@ -89,14 +93,15 @@ class SettingsStore(private val context: Context) {
         if (token == null) it.remove(Keys.userToken) else it[Keys.userToken] = token
     }
 
-    suspend fun setServer(name: String, uri: String, token: String) = context.dataStore.edit {
+    suspend fun setServer(name: String, uri: String, token: String, id: String? = null) = context.dataStore.edit {
         it[Keys.serverName] = name
+        if (id != null) it[Keys.serverId] = id
         it[Keys.serverUri] = uri
         it[Keys.serverToken] = token
     }
 
     suspend fun signOut() = context.dataStore.edit {
-        it.remove(Keys.userToken); it.remove(Keys.serverName); it.remove(Keys.serverUri); it.remove(Keys.serverToken)
+        it.remove(Keys.userToken); it.remove(Keys.serverName); it.remove(Keys.serverUri); it.remove(Keys.serverToken); it.remove(Keys.serverId)
     }
 
     suspend fun setBufferAhead(seconds: Int) = context.dataStore.edit { it[Keys.bufferAhead] = seconds.coerceIn(10, 600) }
