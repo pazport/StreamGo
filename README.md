@@ -140,8 +140,13 @@ The APK includes:
 - mpv: [`dev.jdtech.mpv:libmpv`](https://github.com/jarnedemeulemeester/libmpv-android) (GPL-3.0 or later),
   with FFmpeg and libplacebo.
 
-Because the APK contains GPL-3.0 libraries, the app as distributed is covered by GPL-3.0.
 The APK is ARM only (arm64-v8a and armeabi-v7a), which covers Android TVs, boxes and phones.
+
+## License
+
+FlixGoPlxy (the Android app and the Roku channel) is licensed under the
+[GNU General Public License v3.0](LICENSE). The APK includes GPL-3.0 libraries, so it is
+distributed under the same license.
 
 ## Not affiliated
 
