@@ -11,3 +11,4 @@ splash_screen_fhd=pkg:/images/splash_fhd.jpg
 splash_color=#070B18
 splash_min_time=600
 ui_resolutions=fhd
+update_repo=pazport/flixgoplxy

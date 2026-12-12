@@ -22,7 +22,7 @@ sub start()
     m.options.observeField("itemSelected", "onOption")
     m.qualities = [[0, "Original (play the file directly)"], [20000, "20 Mbps"], [12000, "12 Mbps"], [8000, "8 Mbps"], [4000, "4 Mbps"], [2000, "2 Mbps"]]
     buildOptions()
-    addLabel(m.top, "FlixGoPlxy " + appVersionString() + " for Roku  ·  Server: " + currentServer().name, 90, 1000, 24, t.muted)
+    addLabel(m.top, "FlixGoPlxy " + appVersionName() + " for Roku  ·  Server: " + currentServer().name, 90, 1000, 24, t.muted)
     m.focusThemes = true
 end sub
 
@@ -32,7 +32,9 @@ sub buildOptions()
         if q[0] = m.global.quality then label = q[1]
     end for
     content = CreateObject("roSGNode", "ContentNode")
-    for each text in ["Quality: " + label, "Switch user", "Change server", "Sign out"]
+    news = "What's new"
+    if m.global.update.version <> invalid then news = "Update available: v" + m.global.update.version
+    for each text in ["Quality: " + label, news, "Switch user", "Change server", "Sign out"]
         n = content.createChild("ContentNode")
         n.title = text
     end for
@@ -63,10 +65,12 @@ sub onOption()
         buildOptions()
         m.options.jumpToItem = 0
     else if i = 1
-        navigate({ to: "users" })
+        navigate({ to: "whatsnew" })
     else if i = 2
-        navigate({ to: "servers" })
+        navigate({ to: "users" })
     else if i = 3
+        navigate({ to: "servers" })
+    else if i = 4
         regDelete("userToken")
         regDelete("server")
         m.global.userToken = ""

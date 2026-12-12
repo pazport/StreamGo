@@ -60,7 +60,7 @@ jobs:
           # Bundled in the APK for the "What's new" popup, and used for the release page.
           mkdir -p dist app/src/main/assets
           python3 tools/release_notes.py "${{ steps.version.outputs.name }}" \
-            app/src/main/assets/whats_new.json "$RUNNER_TEMP/notes.md"
+            app/src/main/assets/whats_new.json "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP/roku_whats_new.json"
           cat "$RUNNER_TEMP/notes.md"
 
       - name: Decode signing key from secrets (optional)
@@ -121,7 +121,9 @@ jobs:
             --arg signer "$signer" \
             --arg release "https://github.com/$UPDATE_REPO/releases/tag/v${{ steps.version.outputs.name }}" \
             --arg notes "$(python3 -c 'import json,sys; c=json.load(open(sys.argv[1]))[0]["changes"]; print("; ".join(x["title"] for x in c))' app/src/main/assets/whats_new.json)" \
-            '{versionCode: $code, versionName: $name, apkUrl: $url, sha256: $sha, signerSha256: $signer, releaseUrl: $release, notes: $notes}' > dist/version.json
+            --arg rokuZip "https://github.com/$UPDATE_REPO/releases/latest/download/FlixGoPlxy-Roku.zip" \
+            --slurpfile rokuReleases "$RUNNER_TEMP/roku_whats_new.json" \
+            '{versionCode: $code, versionName: $name, apkUrl: $url, sha256: $sha, signerSha256: $signer, releaseUrl: $release, notes: $notes, rokuZipUrl: $rokuZip, rokuReleases: $rokuReleases[0]}' > dist/version.json
           cat dist/version.json
 
       - uses: actions/setup-node@v4
@@ -142,10 +144,13 @@ jobs:
           cp -r roku/manifest roku/source roku/components roku/images "$stage/"
           sed -i -e "s/^major_version=.*/major_version=$major/" \
                  -e "s/^minor_version=.*/minor_version=$minor/" \
-                 -e "s/^build_version=.*/build_version=$patch/" "$stage/manifest"
+                 -e "s/^build_version=.*/build_version=$patch/" \
+                 -e "s|^update_repo=.*|update_repo=$UPDATE_REPO|" "$stage/manifest"
+          # What's new after an update, as in the Android app.
+          cp "$RUNNER_TEMP/roku_whats_new.json" "$stage/whats_new.json"
           mkdir -p dist
           zip_name="FlixGoPlxy-Roku-v${{ steps.version.outputs.name }}.zip"
-          (cd "$stage" && zip -qr -X "$GITHUB_WORKSPACE/dist/$zip_name" manifest source components images)
+          (cd "$stage" && zip -qr -X "$GITHUB_WORKSPACE/dist/$zip_name" manifest whats_new.json source components images)
           unzip -l "dist/$zip_name" | tail -1
           cp "dist/$zip_name" dist/FlixGoPlxy-Roku.zip
 

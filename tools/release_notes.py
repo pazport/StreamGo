@@ -6,10 +6,11 @@ previous tag. Each commit's subject is the headline; its body, unwrapped, is the
 Commits that only touch docs, tooling or CI are left out, and the Android notes leave out
 Roku-only changes.
 
-    python3 tools/release_notes.py NEW_VERSION APP_JSON RELEASE_MD
+    python3 tools/release_notes.py NEW_VERSION APP_JSON RELEASE_MD [ROKU_JSON]
 
 APP_JSON gets the notes for the newest releases (this one first) for the app to bundle.
 RELEASE_MD gets this release's notes in Markdown, for the GitHub release page.
+ROKU_JSON, if given, gets the same as APP_JSON with the Roku channel's changes.
 """
 import json
 import re
@@ -87,6 +88,10 @@ def main():
     ]
     with open(app_json, "w") as f:
         json.dump(app_notes, f, indent=1, ensure_ascii=False)
+    if len(sys.argv) > 4:
+        roku_notes = [{"version": v, "changes": changes(r, ROKU)} for v, r in releases(new_version, ROKU)]
+        with open(sys.argv[4], "w") as f:
+            json.dump(roku_notes, f, indent=1, ensure_ascii=False)
 
     current = changes(releases(new_version, ANDROID + ROKU)[0][1], ANDROID + ROKU)
     lines = ["## What's new", ""]

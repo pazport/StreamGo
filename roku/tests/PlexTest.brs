@@ -8,6 +8,7 @@ sub Main()
     testArt()
     testFormats()
     testDetails()
+    testVersions()
     print "TESTS " + m.count.ToStr() + " FAILURES " + m.failures.ToStr()
 end sub
 
@@ -119,4 +120,15 @@ sub testDetails()
     seen = {}
     a = newItems([{ ratingKey: "1" }, { ratingKey: "2" }, { ratingKey: "1" }], seen, "2")
     check("new items", a.Count() = 1 and newItems([{ ratingKey: "1" }, { ratingKey: "3" }], seen).Count() = 1)
+end sub
+
+sub testVersions()
+    check("versions", compareVersions("1.0.9", "1.0.10") = -1 and compareVersions("1.0.28", "1.0.00028") = 0 and compareVersions("v1.1", "1.0.99") = 1 and compareVersions("1.0.1", "") = 1)
+    all = ParseJson("[{""version"":""1.0.30"",""changes"":[{""title"":""C"",""details"":""""}]},{""version"":""1.0.29"",""changes"":[]},{""version"":""1.0.28"",""changes"":[{""title"":""B"",""details"":""One.\n\nTwo.""}]},{""version"":""1.0.27"",""changes"":[{""title"":""A"",""details"":""""}]}]")
+    got = notesSince(all, "1.0.27", "1.0.30")
+    check("notes since", got.Count() = 2 and got[0].version = "1.0.30" and got[1].version = "1.0.28")
+    check("notes up to current", notesSince(all, "1.0.27", "1.0.28").Count() = 1 and notesSince(invalid, "", "1").Count() = 0)
+    t = whatsNewText(got)
+    check("whats new text", t = "Version 1.0.30" + Chr(10) + "•  C" + Chr(10) + Chr(10) + "Version 1.0.28" + Chr(10) + "•  B" + Chr(10) + "    One." + Chr(10) + "    Two.")
+    check("single release has no heading", whatsNewText([all[3]]) = "•  A")
 end sub

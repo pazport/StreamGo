@@ -631,3 +631,60 @@ function isDigits(s as string) as boolean
     end for
     return true
 end function
+
+' ---- Versions and What's new ---------------------------------------------------------------
+
+' "1.0.28": the manifest's version (GetVersion pads the build number, e.g. "1.0.00028").
+function appVersionName() as string
+    a = CreateObject("roAppInfo")
+    return a.GetValue("major_version") + "." + a.GetValue("minor_version") + "." + Int(Val(a.GetValue("build_version"))).ToStr()
+end function
+
+' -1, 0 or 1, comparing "1.0.9" with "1.0.10" by number. Missing parts count as 0.
+function compareVersions(a as dynamic, b as dynamic) as integer
+    pa = strOr(a, "").Replace("v", "").Split(".")
+    pb = strOr(b, "").Replace("v", "").Split(".")
+    n = pa.Count()
+    if pb.Count() > n then n = pb.Count()
+    for i = 0 to n - 1
+        x = 0
+        y = 0
+        if i < pa.Count() then x = Int(Val(pa[i]))
+        if i < pb.Count() then y = Int(Val(pb[i]))
+        if x < y then return -1
+        if x > y then return 1
+    end for
+    return 0
+end function
+
+' Releases newer than [lastSeen], up to [current], that changed something; newest first.
+' [all] is whats_new.json: [{ version, changes: [{ title, details }] }].
+function notesSince(all as dynamic, lastSeen as string, current as string) as object
+    out = []
+    if type(all) <> "roArray" then return out
+    for each r in all
+        v = strOr(r.version, "")
+        if compareVersions(v, lastSeen) > 0 and compareVersions(v, current) <= 0 and r.changes <> invalid and r.changes.Count() > 0
+            out.Push(r)
+        end if
+    end for
+    return out
+end function
+
+' Text for the What's new dialog: each release's changes as bullets, with the version as a
+' heading when there's more than one.
+function whatsNewText(releasesList as object) as string
+    lines = []
+    for each r in releasesList
+        if releasesList.Count() > 1
+            if lines.Count() > 0 then lines.Push("")
+            lines.Push("Version " + strOr(r.version, ""))
+        end if
+        for each c in r.changes
+            lines.Push("•  " + strOr(c.title, ""))
+            d = strOr(c.details, "")
+            if d <> "" then lines.Push("    " + d.Replace(Chr(10) + Chr(10), Chr(10) + "    "))
+        end for
+    end for
+    return lines.Join(Chr(10))
+end function

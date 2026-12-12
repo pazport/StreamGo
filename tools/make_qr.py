@@ -5,6 +5,8 @@ BASE = "https://github.com/pazport/flixgoplxy/releases/latest/download/"
 CODES = {
     "docs/qr-android.png": BASE + "FlixGoPlxy.apk",
     "docs/qr-roku.png": BASE + "FlixGoPlxy-Roku.zip",
+    # Shown by the Roku channel when an update is out.
+    "roku/images/qr_roku.png": BASE + "FlixGoPlxy-Roku.zip",
 }
 
 for path, url in CODES.items():

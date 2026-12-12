@@ -10,5 +10,6 @@
     <children>
         <Poster id="bg" width="1920" height="1080" />
         <Group id="screens" />
+        <WhatsNewDialog id="dialog" visible="false" />
     </children>
 </component>

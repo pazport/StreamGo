@@ -5,6 +5,10 @@ sub start()
     m.serverLabel = addLabel(m.top, currentServer().name, 1230, 56, 26, t.muted, false, 600)
     m.serverLabel.horizAlign = "right"
     m.status = addLabel(m.top, "Loading…", 90, 200, 30, t.muted)
+    m.updateLabel = addLabel(m.top, "", 1230, 92, 22, t.primary, true, 600)
+    m.updateLabel.horizAlign = "right"
+    m.global.observeFieldScoped("update", "onUpdate")
+    onUpdate()
     m.rows = m.top.findNode("rows")
     m.rows.rowLabelColor = t.text
     m.rows.rowLabelFont = sysFont(32, true)
@@ -129,4 +133,10 @@ sub onSelected()
     else
         navigate({ to: "details", ratingKey: node.ratingKey, item: node.raw })
     end if
+end sub
+
+' A newer version on GitHub (MainScene checks): a reminder in the corner.
+sub onUpdate()
+    v = m.global.update.version
+    if v <> invalid then m.updateLabel.text = "Update v" + v + " is out: see Settings"
 end sub

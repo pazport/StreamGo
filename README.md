@@ -235,7 +235,10 @@ How it differs from the Android app:
 - Roku decides buffering itself, so there's no buffer size or parallel-connection setting.
 - Files the Roku can't play directly are converted by the server, stepping down from direct
   play to converting audio, then to converting everything if playback fails.
-- No downloads and no self-updating: install new versions from the release zip.
+- No downloads, and a Roku can't install updates itself. The channel checks for a new release
+  when it starts and tells you (with a QR code for the new zip); upload it the same way you
+  installed it. After an update it shows what's new, like the Android app. Both are always
+  released together at the same version number.
 
 Source is in `roku/`. CI compile-checks it with BrighterScript, checks the component wiring
 (`roku/tools/check_components.py`) and runs the logic tests in `roku/tests/`. The theme

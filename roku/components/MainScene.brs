@@ -8,6 +8,7 @@ sub init()
         theme: themeById(regRead("theme", "glass"))
         quality: Val(regRead("quality", "0"), 10)
         artFails: 0
+        update: {}
     })
     saved = regRead("server")
     if saved <> ""
@@ -25,7 +26,110 @@ sub init()
     applyTheme()
     m.global.observeField("theme", "onThemeChanged")
     m.top.setFocus(true)
+    m.dialog = m.top.findNode("dialog")
+    m.dialog.observeField("closed", "onDialogClosed")
+    m.dialogQueue = []
     goStart()
+    showInstalledNotes()
+    checkForUpdate()
+end sub
+
+' ---- What's new and updates (as in the Android app) ----------------------------------------
+
+function bundledNotes() as dynamic
+    return ParseJson(ReadAsciiFile("pkg:/whats_new.json"))
+end function
+
+' After an update: what changed since the version last opened.
+sub showInstalledNotes()
+    current = appVersionName()
+    last = regRead("lastSeenVersion")
+    regWrite("lastSeenVersion", current)
+    if last = current then return
+    all = bundledNotes()
+    if last = ""
+        ' A fresh install has nothing to show. Signed in already: updated from a version
+        ' before this popup, so show this version's changes.
+        if m.global.userToken = "" then return
+        list = []
+        for each r in notesSince(all, "0", current)
+            if compareVersions(r.version, current) = 0 then list.Push(r)
+        end for
+    else
+        list = notesSince(all, last, current)
+    end if
+    if list.Count() = 0 then return
+    note = ""
+    if list.Count() > 1 then note = "Including " + (list.Count() - 1).ToStr() + " earlier updates you skipped."
+    openDialog({ heading: "What's new in v" + current, note: note, body: whatsNewText(list), showQr: false })
+end sub
+
+' Asks GitHub for the latest release. A Roku can't install it itself, so say how.
+sub checkForUpdate()
+    repo = CreateObject("roAppInfo").GetValue("update_repo")
+    if repo = "" then return
+    startRequest({ url: "https://github.com/" + repo + "/releases/latest/download/version.json", parse: "json", timeout: 30000 }, "onUpdateInfo")
+end sub
+
+sub onUpdateInfo(event as object)
+    r = event.getData()
+    if r = invalid or r.json = invalid then return
+    j = r.json
+    latest = strOr(j.versionName, "")
+    current = appVersionName()
+    if compareVersions(latest, current) <= 0 then return
+    list = notesSince(j.rokuReleases, current, latest)
+    body = whatsNewText(list)
+    if body = "" then body = "No changes to the Roku channel itself in this one: updating keeps it on the same version as the Android app."
+    repo = CreateObject("roAppInfo").GetValue("update_repo")
+    note = "You have v" + current + ". To update, download FlixGoPlxy-Roku.zip (scan the code, or go to github.com/" + repo + "/releases/latest) and upload it on your Roku's installer page, the same way you installed it."
+    upd = { version: latest, heading: "Update available: v" + latest, note: note, body: body, showQr: true }
+    m.global.update = upd
+    if regRead("updateShown") <> latest
+        regWrite("updateShown", latest)
+        openDialog(upd)
+    end if
+end sub
+
+' Settings' "What's new": the update if there is one, else the recent changes.
+sub showWhatsNew()
+    upd = m.global.update
+    if upd.version <> invalid
+        openDialog(upd)
+        return
+    end if
+    current = appVersionName()
+    list = []
+    for each r in notesSince(bundledNotes(), "0", current)
+        if list.Count() < 5 then list.Push(r)
+    end for
+    body = whatsNewText(list)
+    if body = "" then body = "No notes in this version."
+    openDialog({ heading: "Recent updates", note: "You have v" + current + ", the latest version.", body: body, showQr: false })
+end sub
+
+sub openDialog(d as object)
+    m.dialogQueue.Push(d)
+    if not m.dialog.visible then nextDialog()
+end sub
+
+sub nextDialog()
+    if m.dialogQueue.Count() = 0
+        m.dialog.visible = false
+        if m.stack.Count() > 0 then m.stack.Peek().takeFocus = true
+        return
+    end if
+    d = m.dialogQueue.Shift()
+    m.dialog.heading = d.heading
+    m.dialog.note = d.note
+    m.dialog.showQr = d.showQr
+    m.dialog.body = d.body
+    m.dialog.visible = true
+    m.dialog.setFocus(true)
+end sub
+
+sub onDialogClosed()
+    nextDialog()
 end sub
 
 sub goStart()
@@ -103,6 +207,8 @@ sub onNavigate(event as object)
         resetTo("ServerScreen", nav)
     else if target = "details"
         push("DetailsScreen", nav)
+    else if target = "whatsnew"
+        showWhatsNew()
     else if target = "person"
         push("PersonScreen", nav)
     else if target = "library"

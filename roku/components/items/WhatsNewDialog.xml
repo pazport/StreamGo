@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What's new after an update, or "an update is out" with a QR code for the new zip.
+     Up/down scroll the text; OK or Back closes it (sets closed). -->
+<component name="WhatsNewDialog" extends="Group">
+    <interface>
+        <field id="heading" type="string" onChange="layout" />
+        <field id="note" type="string" onChange="layout" />
+        <field id="body" type="string" onChange="layout" />
+        <field id="showQr" type="boolean" onChange="layout" />
+        <field id="closed" type="boolean" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="WhatsNewDialog.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/Plex.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/Theme.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/App.brs" />
+    <children>
+        <Rectangle id="dim" width="1920" height="1080" color="0x000000C0" />
+        <Rectangle id="panel" translation="[260, 120]" width="1400" height="840" />
+        <Rectangle id="accent" translation="[260, 120]" width="1400" height="6" />
+        <Label id="headingLabel" translation="[320, 170]" width="1280" />
+        <Label id="noteLabel" translation="[320, 240]" width="1280" wrap="true" maxLines="3" />
+        <ScrollableText id="text" translation="[320, 300]" width="1280" height="520" />
+        <Poster id="qr" uri="pkg:/images/qr_roku.png" width="300" height="300" visible="false" />
+        <Label id="qrLabel" width="300" horizAlign="center" wrap="true" visible="false"
+            text="Scan to download the new zip" />
+        <Label id="hint" translation="[320, 880]" width="1280" text="Press OK to close" />
+    </children>
+</component>

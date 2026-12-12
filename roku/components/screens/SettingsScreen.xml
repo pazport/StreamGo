@@ -4,6 +4,6 @@
     <children>
         <MarkupGrid id="themes" translation="[90, 240]" itemComponentName="ThemeItem" numColumns="5" numRows="1"
             itemSize="[300, 260]" itemSpacing="[40, 0]" drawFocusFeedback="false" />
-        <LabelList id="options" translation="[90, 600]" itemSize="[900, 72]" itemSpacing="[0, 10]" numRows="6" />
+        <LabelList id="options" translation="[90, 580]" itemSize="[900, 64]" itemSpacing="[0, 10]" numRows="6" />
     </children>
 </component>
