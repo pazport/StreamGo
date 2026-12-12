@@ -98,6 +98,46 @@ To update, download the newer zip and do steps 3–4 again (the button says **Re
 zip**). A Roku keeps one developer channel at a time; it stays after restarts but is removed by
 a factory reset. If you forget the Roku's address: Settings → Network → About.
 
+#### Automatic Roku updates
+
+A Roku can't update a developer channel by itself, but a computer on the same network can do
+it for you overnight. The updater script asks the Roku which version it has, and if there's a
+newer release on GitHub it installs it, exactly as you would in the browser. If the Roku or the
+computer is off, it tries again next time.
+
+**Windows:** download [`roku-update.ps1`](tools/roku-updater/roku-update.ps1) (on that page,
+**Download raw file**) to a folder you'll keep, e.g. `Documents\FlixGoPlxy`. Open PowerShell in
+that folder (in File Explorer: File → Open Windows PowerShell, or type `powershell` in the
+address bar) and run, with your Roku's address and developer password:
+
+```bash
+powershell -ExecutionPolicy Bypass -File .\roku-update.ps1 -Roku 192.168.1.50 -Password yourpassword -Schedule
+```
+
+That checks straight away and then every night at 04:00 (add `-At "02:30"` for another time).
+If the PC is off at that time, it checks when it's next on. What it did is written to
+`roku-update.log` in the same folder. To stop it: Task Scheduler → **FlixGoPlxy Roku update** →
+Delete.
+
+**Linux, macOS, Raspberry Pi or a NAS** (needs `curl` and `cron`): download the script and set
+it up with your Roku's address and developer password:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/pazport/flixgoplxy/main/tools/roku-updater/roku-update.sh
+```
+
+```bash
+sh roku-update.sh --install 192.168.1.50 yourpassword
+```
+
+That checks straight away and adds a cron job for 04:00 every night (for another time, put
+`ROKU_UPDATE_AT="30 2"`, minute then hour, in front of the command). The settings are kept in
+`~/.config/flixgoplxy/roku-update.env`, readable only by you, and each run is logged to
+`~/.config/flixgoplxy/roku-update.log`. To remove it: `sh ~/.config/flixgoplxy/roku-update.sh --uninstall`.
+
+On Windows the password is stored in the scheduled task; on Linux in the settings file. Giving the Roku a
+fixed address in your router's settings stops the address changing after a restart.
+
 ### First start (all devices)
 
 1. Open FlixGoPlxy. It shows a code.
