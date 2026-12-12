@@ -1,8 +1,10 @@
 ' Type with the on-screen keyboard; results update as you type. Right moves to the results.
+' Searches every server on the account at once. Titles from a server other than the selected
+' one say which server they're on, and opening one makes that server the selected one.
 sub start()
     t = currentTheme()
     addLabel(m.top, "Search", 90, 60, 52, t.text, true)
-    m.status = addLabel(m.top, "Movies, shows and episodes on " + currentServer().name, 700, 100, 26, t.muted, false, 1100)
+    m.status = addLabel(m.top, "Movies, shows and episodes on all your servers", 700, 100, 26, t.muted, false, 1100)
     m.keyboard = m.top.findNode("keyboard")
     m.keyboard.observeField("text", "onText")
     m.grid = m.top.findNode("grid")
@@ -12,11 +14,70 @@ sub start()
     m.debounce.observeField("fire", "search")
     m.top.appendChild(m.debounce)
     m.query = ""
+    m.reqs = {}
+    m.seq = 0
+    cur = currentServer()
+    m.servers = [{ id: strOr(cur.id, ""), name: strOr(cur.name, ""), uri: cur.uri, token: cur.token, current: true }]
+    findServers()
 end sub
 
 sub focusDefault()
     m.keyboard.setFocus(true)
 end sub
+
+' ---- The account's servers --------------------------------------------------------------------
+
+' The other servers on the account and an address for each that answers; kept for 10 minutes.
+sub findServers()
+    known = m.global.knownServers
+    now = CreateObject("roDateTime").AsSeconds()
+    if known <> invalid and known.list <> invalid
+        if strOr(known.currentId, "") = m.servers[0].id and now - numOr(known.at, 0) < 600
+            m.servers = known.list
+            return
+        end if
+    end if
+    startRequest({ url: "https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1", headers: plexHeaders(appClientId(), m.global.userToken), parse: "json" }, "onResources")
+end sub
+
+sub onResources(event as object)
+    r = event.getData()
+    if r = invalid or not r.ok or type(r.json) <> "roArray" then return
+    m.picking = {}
+    for each res in r.json
+        id = strOr(res.clientIdentifier, "")
+        if Instr(1, strOr(res.provides, ""), "server") > 0 and id <> m.servers[0].id and res.connections <> invalid and res.accessToken <> invalid
+            conns = []
+            for each c in res.connections
+                conns.Push({ uri: c.uri, local: isTrue(c.local), relay: isTrue(c.relay), protocol: strOr(c.protocol, "") })
+            end for
+            m.picking[id] = { id: id, name: strOr(res.name, ""), token: res.accessToken, current: false }
+            startRequest({ kind: "pickConnection", connections: conns, token: res.accessToken, clientId: appClientId(), id: id }, "onPicked")
+        end if
+    end for
+end sub
+
+sub onPicked(event as object)
+    r = event.getData()
+    id = strOr(r.id, "")
+    srv = m.picking[id]
+    if srv = invalid then return
+    m.picking.Delete(id)
+    if r.ok
+        srv.uri = r.uri
+        m.servers.Push(srv)
+    end if
+    if m.picking.Count() = 0
+        m.global.knownServers = { at: CreateObject("roDateTime").AsSeconds(), currentId: m.servers[0].id, list: m.servers }
+        ' Text typed before every server was found: search again, now on all of them.
+        if m.query <> ""
+            m.query = ""
+            search()
+        end if
+    end if
+end sub
+
+' ---- Searching ----------------------------------------------------------------------------------
 
 sub onText()
     m.debounce.control = "stop"
@@ -27,38 +88,104 @@ sub search()
     q = m.keyboard.text.Trim()
     if q = m.query then return
     m.query = q
+    m.hits = []
+    m.waiting = 0
     if Len(q) < 2
         m.grid.content = CreateObject("roSGNode", "ContentNode")
+        m.status.text = "Movies, shows and episodes on all your servers"
         return
     end if
     m.status.text = "Searching…"
-    req = serverRequest("/hubs/search", [["query", q], ["limit", 30]])
-    req.id = q
-    startRequest(req, "onResults")
+    for i = 0 to m.servers.Count() - 1
+        m.hits.Push(invalid)
+        m.waiting = m.waiting + 1
+        ask(i, "hub")
+    end for
+end sub
+
+' Plex's hub search first; when that finds nothing, the newer library search (servers differ in
+' which one answers).
+sub ask(i as integer, stage as string)
+    srv = m.servers[i]
+    if stage = "hub"
+        url = withQuery(srv.uri + "/hubs/search", [["query", m.query], ["limit", 30]])
+    else
+        url = withQuery(srv.uri + "/library/search", [["query", m.query], ["limit", 50], ["searchTypes", "movies,tv"], ["includeMetadata", 1]])
+    end if
+    m.seq = m.seq + 1
+    id = "s" + m.seq.ToStr()
+    m.reqs[id] = { q: m.query, i: i, stage: stage }
+    startRequest({ url: url, headers: plexHeaders(appClientId(), srv.token), parse: "json", id: id }, "onResults")
 end sub
 
 sub onResults(event as object)
     r = event.getData()
-    if r.id <> m.query then return ' an older search
+    info = m.reqs[strOr(r.id, "")]
+    if info = invalid then return
+    m.reqs.Delete(r.id)
+    if info.q <> m.query then return ' an older search
+    items = []
+    if r.ok then items = searchItemsOf(r.json)
+    if items.Count() = 0 and info.stage = "hub"
+        ask(info.i, "library")
+        return
+    end if
+    if r.ok
+        m.hits[info.i] = { items: items }
+    else
+        m.hits[info.i] = { items: [], error: "error " + strOr(r.code, "?") }
+    end if
+    m.waiting = m.waiting - 1
+    showResults()
+end sub
+
+sub showResults()
     root = CreateObject("roSGNode", "ContentNode")
-    for each h in hubsOf(r)
-        if h.Metadata <> invalid
-            for each it in h.Metadata
-                t = strOr(it.type, "")
-                if t = "movie" or t = "show" or t = "episode" then root.appendChild(itemNode(it, "poster"))
+    failed = []
+    for i = 0 to m.servers.Count() - 1
+        srv = m.servers[i]
+        h = m.hits[i]
+        if h <> invalid
+            if h.error <> invalid then failed.Push(srv.name)
+            for each it in h.items
+                if srv.current
+                    n = itemNode(it, "poster")
+                else
+                    n = itemNode(withServerArt(it, srv), "poster")
+                    n.subtitle = "on " + srv.name
+                end if
+                n.addFields({ serverIndex: i })
+                root.appendChild(n)
             end for
         end if
     end for
     m.grid.content = root
-    if root.getChildCount() = 0
-        m.status.text = "Nothing found for " + Chr(34) + m.query + Chr(34) + "."
-    else
-        m.status.text = root.getChildCount().ToStr() + " results"
+    n = root.getChildCount()
+    text = ""
+    if n = 0 and m.waiting = 0
+        text = "Nothing found for " + Chr(34) + m.query + Chr(34)
+    else if n = 1
+        text = "1 result"
+    else if n > 1
+        text = n.ToStr() + " results"
     end if
+    if m.servers.Count() > 1 and text <> "" then text = text + " on your " + m.servers.Count().ToStr() + " servers"
+    if m.waiting > 0 then text = text + "  (still searching…)"
+    if failed.Count() > 0 then text = text + "  ·  Couldn't search " + failed.Join(", ")
+    m.status.text = text.Trim()
 end sub
 
 sub onSelected()
     node = m.grid.content.getChild(m.grid.itemSelected)
+    srv = m.servers[node.serverIndex]
+    if not srv.current
+        ' Open it on its own server: that server becomes the selected one.
+        s = { uri: srv.uri, token: srv.token, name: srv.name, id: srv.id }
+        regWrite("server", FormatJson(s))
+        m.global.server = s
+        m.global.artFails = 0
+        m.global.knownServers = {}
+    end if
     navigate({ to: "details", ratingKey: node.ratingKey, item: node.raw })
 end sub
 

@@ -9,6 +9,7 @@ sub init()
         quality: Val(regRead("quality", "0"), 10)
         artFails: 0
         update: {}
+        knownServers: {}
     })
     saved = regRead("server")
     if saved <> ""

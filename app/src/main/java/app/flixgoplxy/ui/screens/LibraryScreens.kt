@@ -1,5 +1,10 @@
 package app.flixgoplxy.ui.screens
 
+import androidx.compose.material3.MaterialTheme
+import app.flixgoplxy.data.SearchResults
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import app.flixgoplxy.data.MetadataCache
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -83,24 +88,68 @@ fun PosterGrid(items: List<Metadata>, onOpen: (Metadata) -> Unit) {
 @Composable
 fun SearchScreen(onOpen: (Metadata) -> Unit) {
     val app = app()
+    val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
-    var results by remember { mutableStateOf<Load<List<Metadata>>?>(null) }
+    var results by remember { mutableStateOf<Load<List<SearchResults.ServerHits>>?>(null) }
     LaunchedEffect(query) {
         if (query.length < 2) { results = null; return@LaunchedEffect }
         delay(350)
         results = Load.Loading
         results = try {
-            val server = app.server() ?: error("No server")
-            Load.Ready(app.plex.search(server, query).also { MetadataCache.seed(it) })
+            Load.Ready(app.searchAll(query))
         } catch (e: Exception) { Load.Failed(e.message ?: "error") }
     }
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(
             value = query, onValueChange = { query = it }, singleLine = true,
             leadingIcon = { Icon(Icons.Filled.Search, null) },
-            placeholder = { Text("Movies, shows, episodes") },
+            placeholder = { Text("Movies, shows, episodes on all your servers") },
             modifier = Modifier.fillMaxWidth().padding(16.dp),
         )
-        results?.let { r -> LoadView(r) { PosterGrid(it, onOpen) } }
+        results?.let { r ->
+            LoadView(r) { all ->
+                SearchHits(all, query) { hits, item ->
+                    scope.launch {
+                        app.openOn(hits)
+                        onOpen(item)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Results by server: a heading per server when there's more than one, then its posters. */
+@Composable
+private fun SearchHits(all: List<SearchResults.ServerHits>, query: String, onOpen: (SearchResults.ServerHits, Metadata) -> Unit) {
+    val total = all.sumOf { it.items.size }
+    val headings = all.size > 1
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(112.dp),
+        contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        if (total == 0) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text("Nothing found for \"$query\"" + if (headings) " on your ${all.size} servers." else ".", color = Flix.TextSecondary)
+            }
+        }
+        for (hits in all) {
+            if (headings && (hits.items.isNotEmpty() || hits.error != null)) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "h-${hits.id}") {
+                    Column(Modifier.padding(top = 8.dp)) {
+                        Text(hits.name, style = MaterialTheme.typography.titleMedium, color = Flix.TextPrimary)
+                        Text(
+                            hits.error?.let { "Couldn't search this server: $it" }
+                                ?: "${hits.items.size} result${if (hits.items.size == 1) "" else "s"}" + if (hits.current) "" else " · opens on this server",
+                            style = MaterialTheme.typography.bodySmall, color = Flix.TextSecondary,
+                        )
+                    }
+                }
+            }
+            items(hits.items, key = { "${hits.id}-${it.ratingKey}" }) { m -> PosterCard(m, { onOpen(hits, m) }, width = null) }
+        }
     }
 }

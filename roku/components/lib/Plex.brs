@@ -704,3 +704,62 @@ function connectionRank(c as object) as integer
     if isTrue(c.relay) then rank = rank + 4
     return rank
 end function
+
+' ---- Search ------------------------------------------------------------------------------------
+
+' Movies, shows and episodes in a Plex search answer, whichever form it takes: /hubs/search
+' (MediaContainer.Hub[].Metadata[]) or /library/search (MediaContainer.SearchResult[].Metadata,
+' one item each). Each title once.
+function searchItemsOf(json as dynamic) as object
+    out = []
+    if json = invalid or json.MediaContainer = invalid then return out
+    mc = json.MediaContainer
+    found = []
+    if mc.Hub <> invalid
+        for each h in mc.Hub
+            addSearchItems(found, h.Metadata)
+        end for
+    end if
+    if mc.SearchResult <> invalid
+        for each r in mc.SearchResult
+            addSearchItems(found, r.Metadata)
+        end for
+    end if
+    addSearchItems(found, mc.Metadata)
+    seen = {}
+    for each it in found
+        t = strOr(it.type, "")
+        k = strOr(it.ratingKey, "")
+        if (t = "movie" or t = "show" or t = "episode") and k <> "" and not seen.DoesExist(k)
+            seen[k] = true
+            out.Push(it)
+        end if
+    end for
+    return out
+end function
+
+sub addSearchItems(found as object, v as dynamic)
+    if type(v) = "roArray"
+        for each it in v
+            if type(it) = "roAssociativeArray" then found.Push(it)
+        end for
+    else if type(v) = "roAssociativeArray"
+        found.Push(v)
+    end if
+end sub
+
+' The item with its artwork as full addresses on [server], so it shows while another server is
+' the selected one.
+function withServerArt(item as object, server as object) as object
+    out = {}
+    out.Append(item)
+    for each f in ["thumb", "art", "parentThumb", "grandparentThumb", "grandparentArt"]
+        p = strOr(item[f], "")
+        if Left(p, 1) = "/"
+            sep = "?"
+            if Instr(1, p, "?") > 0 then sep = "&"
+            out[f] = server.uri + p + sep + "X-Plex-Token=" + urlEscape(strOr(server.token, ""))
+        end if
+    end for
+    return out
+end function

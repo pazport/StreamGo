@@ -8,6 +8,9 @@ import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import app.flixgoplxy.data.Diagnostics
 import app.flixgoplxy.data.PlexClient
+import app.flixgoplxy.data.SearchResults
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import app.flixgoplxy.data.SettingsStore
 import app.flixgoplxy.download.DownloadRepository
 import coil.ImageLoader
@@ -103,6 +106,66 @@ class FlixApp : Application(), ImageLoaderFactory {
             Diagnostics.record("Connection", "${s.serverUri} -> $uri")
             settings.setServer(same.name, uri, same.accessToken, same.clientIdentifier)
         }
+    }
+
+    private var serversCache: Pair<Long, List<Triple<app.flixgoplxy.data.PlexResource, String, PlexClient.Server>>>? = null
+
+    /**
+     * Every server on the account that answers, as (server, name, address), the selected one
+     * first. Kept for 10 minutes so searching again doesn't reconnect to each one.
+     */
+    private suspend fun reachableServers(): List<Triple<app.flixgoplxy.data.PlexResource, String, PlexClient.Server>> {
+        serversCache?.let { (at, list) -> if (System.currentTimeMillis() - at < 10 * 60_000) return list }
+        val s = settings.current()
+        val token = s.userToken ?: return emptyList()
+        val resources = runCatching { plex.servers(s.clientId, token) }.getOrDefault(emptyList())
+        val list = kotlinx.coroutines.coroutineScope {
+            resources.map { res ->
+                async {
+                    val tok = res.accessToken ?: return@async null
+                    val uri = if (res.clientIdentifier == s.serverId && !s.serverUri.isNullOrBlank()) s.serverUri
+                        else runCatching { plex.pickConnection(s.clientId, res) }.getOrNull()
+                    uri?.let { Triple(res, res.name, PlexClient.Server(it, tok, s.clientId)) }
+                }
+            }.awaitAll().filterNotNull()
+        }.sortedBy { it.first.clientIdentifier != s.serverId }
+        if (list.isNotEmpty()) serversCache = System.currentTimeMillis() to list
+        return list
+    }
+
+    /**
+     * Searches every server on the account at once. Results from servers other than the
+     * selected one carry full artwork addresses; open them with [openOn].
+     */
+    suspend fun searchAll(query: String): List<SearchResults.ServerHits> {
+        val s = settings.current()
+        val servers = reachableServers()
+        if (servers.isEmpty()) {
+            val current = server() ?: error("No server")
+            return listOf(SearchResults.ServerHits(s.serverId ?: "", s.serverName ?: "", current, true, plex.search(current, query)))
+        }
+        return kotlinx.coroutines.coroutineScope {
+            servers.map { (res, name, srv) ->
+                async {
+                    val current = res.clientIdentifier == s.serverId
+                    runCatching { plex.search(srv, query) }.fold(
+                        { items -> SearchResults.ServerHits(res.clientIdentifier, name, srv, current,
+                            if (current) items else items.map { SearchResults.withServerArt(it, srv) }) },
+                        { e ->
+                            Diagnostics.record("Search $name", e.message ?: e.javaClass.simpleName)
+                            SearchResults.ServerHits(res.clientIdentifier, name, srv, current, emptyList(), e.message ?: "error")
+                        },
+                    )
+                }
+            }.awaitAll()
+        }
+    }
+
+    /** Makes [hits]' server the selected one (if it isn't already), so its titles open there. */
+    suspend fun openOn(hits: SearchResults.ServerHits) {
+        val srv = hits.server ?: return
+        if (hits.current) return
+        settings.setServer(hits.name, srv.uri, srv.token, hits.id)
     }
 
     override fun onCreate() {

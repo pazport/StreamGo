@@ -232,10 +232,23 @@ class PlexClient(val http: OkHttpClient) {
         return c to items
     }
 
-    suspend fun search(server: Server, query: String): List<Metadata> =
-        get(server, "/hubs/search?query=${Uri.encode(query)}&limit=30").hubs
-            .flatMap { it.metadata }
-            .filter { it.type in setOf("movie", "show", "episode") }
+    /**
+     * Movies, shows and episodes matching [query] on one server. Asks Plex's hub search first
+     * and, if that finds nothing or fails, the newer library search (servers differ in which
+     * one answers).
+     */
+    suspend fun search(server: Server, query: String): List<Metadata> {
+        val q = Uri.encode(query)
+        val headers = plexHeaders(server.clientId, server.token)
+        val hubs = runCatching { SearchResults.parse(json, call(request("${server.uri}/hubs/search?query=$q&limit=30", headers).build())) }
+        hubs.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
+        val library = runCatching {
+            SearchResults.parse(json, call(request("${server.uri}/library/search?query=$q&limit=50&searchTypes=movies,tv&includeMetadata=1", headers).build()))
+        }
+        library.getOrNull()?.let { if (it.isNotEmpty() || hubs.isFailure) return it }
+        hubs.getOrNull()?.let { return it }
+        throw hubs.exceptionOrNull() ?: library.exceptionOrNull() ?: IOException("Search failed")
+    }
 
     /** Reports playback position so "continue watching" stays in sync. */
     suspend fun reportTimeline(server: Server, item: Metadata, state: String, timeMs: Long, durationMs: Long) {

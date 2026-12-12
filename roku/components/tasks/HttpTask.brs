@@ -5,7 +5,9 @@ end sub
 sub go()
     req = m.top.request
     if strOr(req.kind, "") = "pickConnection"
-        m.top.response = pickConnection(req)
+        resp = pickConnection(req)
+        resp.id = req.id
+        m.top.response = resp
         return
     end if
 

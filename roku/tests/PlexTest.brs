@@ -10,6 +10,7 @@ sub Main()
     testDetails()
     testVersions()
     testConnections()
+    testSearch()
     print "TESTS " + m.count.ToStr() + " FAILURES " + m.failures.ToStr()
 end sub
 
@@ -144,4 +145,16 @@ sub testConnections()
     check("https before http, relay last", r[0] < r[1] and r[1] < r[2] and r[2] < r[3] and r[3] < r[4])
     check("own domain beats local http", connectionRank(domain) < connectionRank(localHttp))
     check("https from the address alone", connectionRank({ uri: "HTTPS://x" }) < connectionRank({ uri: "http://x", local: true }))
+end sub
+
+sub testSearch()
+    hubs = ParseJson("{""MediaContainer"":{""Hub"":[{""type"":""movie"",""Metadata"":[{""ratingKey"":""1"",""type"":""movie""}]},{""type"":""actor"",""Directory"":[{""tag"":""X""}]},{""type"":""episode"",""Metadata"":[{""ratingKey"":""3"",""type"":""episode""},{""ratingKey"":""1"",""type"":""movie""}]}]}}")
+    got = searchItemsOf(hubs)
+    check("hub search", got.Count() = 2 and got[0].ratingKey = "1" and got[1].ratingKey = "3")
+    lib = ParseJson("{""MediaContainer"":{""SearchResult"":[{""score"":0.9,""Metadata"":{""ratingKey"":""7"",""type"":""movie""}},{""Directory"":{""tag"":""Alien""}},{""Metadata"":{""ratingKey"":""9"",""type"":""artist""}},{""Metadata"":{""ratingKey"":""8"",""type"":""show""}}]}}")
+    got = searchItemsOf(lib)
+    check("library search", got.Count() = 2 and got[0].ratingKey = "7" and got[1].ratingKey = "8")
+    check("empty search", searchItemsOf(ParseJson("{""MediaContainer"":{""size"":0}}")).Count() = 0 and searchItemsOf(invalid).Count() = 0)
+    a = withServerArt({ ratingKey: "1", thumb: "/library/metadata/1/thumb/9", art: "https://x/y.jpg" }, { uri: "https://plex.example.co.uk", token: "tok" })
+    check("art on another server", a.thumb = "https://plex.example.co.uk/library/metadata/1/thumb/9?X-Plex-Token=tok" and a.art = "https://x/y.jpg" and a.ratingKey = "1")
 end sub
