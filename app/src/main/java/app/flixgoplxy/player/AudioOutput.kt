@@ -24,7 +24,7 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 object AudioOutput {
 
     /**
-     * Renderers with decoder fallback on. With [passthrough] on, ExoPlayer reads what the
+     * Renderers with decoder fallback on, FFmpeg audio decoders after the device's own. With [passthrough] on, ExoPlayer reads what the
      * HDMI/optical output reports and sends AC3, E-AC3 (Atmos), DTS, DTS-HD and TrueHD to it
      * undecoded. With it off, the device always decodes (stereo or PCM surround).
      */
@@ -56,6 +56,8 @@ object AudioOutput {
                     context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback,
                     eventHandler, eventListener, allowedVideoJoiningTimeMs, built,
                 )
+                // FFmpeg's experimental video renderer is left out: mpv handles those files.
+                built.removeAll { it.javaClass.name.contains(".ffmpeg.") }
                 val i = built.indexOfFirst { it is MediaCodecVideoRenderer }
                 if (i >= 0) {
                     built[i] = DolbyVision.Renderer.build(
@@ -66,6 +68,8 @@ object AudioOutput {
                 out.addAll(built)
             }
         }.setEnableDecoderFallback(true)
+            // FFmpeg decodes any audio the device can't decode or pass through itself.
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
 
     /** Whether this output takes [mime] as a bitstream right now. */
     fun canPassThrough(context: Context, mime: String, channels: Int = 6): Boolean = runCatching {

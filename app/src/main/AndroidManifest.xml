@@ -44,6 +44,14 @@
             android:screenOrientation="sensorLandscape"
             android:theme="@style/Theme.FlixGoPlxy.Player" />
 
+        <activity
+            android:name=".player.MpvPlayerActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Theme.FlixGoPlxy.Player" />
+
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"

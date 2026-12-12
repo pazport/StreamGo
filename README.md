@@ -28,6 +28,16 @@ Jetpack Compose and Media3 ExoPlayer.
     and most streaming rips) play their HDR10 picture directly in full 4K instead of being
     converted by the server. The stats overlay then shows "Dolby Vision 7, playing its HDR10
     layer". Profile 5 has no HDR10 picture inside, so on such devices it's still converted.
+  - **FFmpeg audio decoders:** any audio the device can't decode or pass through itself
+    (TrueHD, DTS, DTS-HD, E-AC3, Opus, FLAC and more) is decoded in the app, so the server never
+    has to convert audio. The overlay shows "decoded (FFmpeg)" when this happens.
+  - **mpv for difficult files** (Settings, on by default): when the main player
+    can't decode a file's video (Dolby Vision profile 5, VC-1, MPEG-4 ASP/DivX, unusual codecs
+    or containers), the file opens in the built-in mpv player at the same position. mpv shows
+    Dolby Vision profile 5 in the correct colours (tone-mapped to SDR, decoded in software, so
+    it can stutter on slower devices). If mpv can't play it either, the server converts it.
+    mpv's controls: OK/Enter pauses, Left/Right seek 10 s back / 30 s forward, Up/Down show
+    the controls.
   - **Automatic fallback:** if the device can't play a file, the server converts the audio only
     (the 4K/HDR video is kept as it is), or the video too if needed, and playback carries on
     from the same point.
@@ -119,6 +129,19 @@ How it differs from the Android app:
 Source is in `roku/`. CI compile-checks it with BrighterScript, checks the component wiring
 (`roku/tools/check_components.py`) and runs the logic tests in `roku/tests/`. The theme
 images are made by `roku/tools/make_images.py`.
+
+## Third-party software
+
+The APK includes:
+
+- [Media3 / ExoPlayer](https://github.com/androidx/media) (Apache 2.0).
+- FFmpeg audio decoders: Jellyfin's build of the Media3 FFmpeg extension,
+  [`org.jellyfin.media3:media3-ffmpeg-decoder`](https://github.com/jellyfin/jellyfin-androidx-media) (GPL-3.0).
+- mpv: [`dev.jdtech.mpv:libmpv`](https://github.com/jarnedemeulemeester/libmpv-android) (GPL-3.0 or later),
+  with FFmpeg and libplacebo.
+
+Because the APK contains GPL-3.0 libraries, the app as distributed is covered by GPL-3.0.
+The APK is ARM only (arm64-v8a and armeabi-v7a), which covers Android TVs, boxes and phones.
 
 ## Not affiliated
 

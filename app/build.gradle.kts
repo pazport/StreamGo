@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "app.flixgoplxy"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "app.flixgoplxy"
@@ -23,6 +23,19 @@ android {
         val updateRepo = (findProperty("updateRepo") as String?) ?: "pazport/flixgoplxy"
         buildConfigField("String", "UPDATE_URL",
             "\"https://github.com/$updateRepo/releases/latest/download/version.json\"")
+
+        // Android TVs, boxes and phones are ARM. Leaving out x86 keeps the FFmpeg and mpv
+        // libraries from doubling the APK.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+    }
+
+    packaging {
+        jniLibs {
+            // FFmpeg and mpv both bring the C++ runtime.
+            pickFirsts += "**/libc++_shared.so"
+            // Store the native libraries compressed: a much smaller download.
+            useLegacyPackaging = true
+        }
     }
 
     // Release signing. Every release must use the same key, or Android refuses to install
@@ -94,12 +107,16 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.4")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
 
-    val media3 = "1.6.0"
+    val media3 = "1.8.0"
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-datasource-okhttp:$media3")
     implementation("androidx.media3:media3-database:$media3")
     implementation("androidx.media3:media3-ui:$media3")
+    // FFmpeg audio decoders for formats the device can't decode (Jellyfin's build, matches Media3).
+    implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.8.0+1")
+    // mpv, the second player for files the main one can't decode.
+    implementation("dev.jdtech.mpv:libmpv:1.0.0")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.0")

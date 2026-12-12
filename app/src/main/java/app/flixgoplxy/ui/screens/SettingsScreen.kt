@@ -96,6 +96,9 @@ fun SettingsScreen(onChangeServer: () -> Unit, onSignOut: () -> Unit) {
         SwitchRow("Automatic fallback", settings.autoFallback) { scope.launch { app.settings.setAutoFallback(it) } }
         Text("If this device can't play a file, the server converts the audio, or the video too, and playback carries on.",
             style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+        SwitchRow("mpv for difficult files", settings.useMpv) { scope.launch { app.settings.setUseMpv(it) } }
+        Text("Files the main player can't decode (such as Dolby Vision profile 5, VC-1 or old DivX) open in the built-in mpv player before asking the server to convert them.",
+            style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
 
         Spacer(Modifier.height(8.dp))
         Text("Quality", style = MaterialTheme.typography.titleMedium)

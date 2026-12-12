@@ -44,12 +44,19 @@ class PlayerActivity : ComponentActivity() {
         private const val EXTRA_RATING_KEY = "ratingKey"
         private const val EXTRA_LOCAL_FILE = "localFile"
         private const val EXTRA_FROM_START = "fromStart"
+        private const val EXTRA_MODE = "mode"
+        private const val EXTRA_POSITION = "positionMs"
+        private const val EXTRA_REASON = "reason"
 
         fun intent(context: Context, ratingKey: String, fromStart: Boolean = false, localFile: File? = null) =
             Intent(context, PlayerActivity::class.java)
                 .putExtra(EXTRA_RATING_KEY, ratingKey)
                 .putExtra(EXTRA_FROM_START, fromStart)
                 .putExtra(EXTRA_LOCAL_FILE, localFile?.absolutePath)
+
+        /** Start straight in [mode] at [positionMs], e.g. when mpv hands a file back. */
+        fun withMode(intent: Intent, mode: PlaybackMode, positionMs: Long, reason: String): Intent =
+            intent.putExtra(EXTRA_MODE, mode.name).putExtra(EXTRA_POSITION, positionMs).putExtra(EXTRA_REASON, reason)
     }
 
     private var player: ExoPlayer? = null
@@ -67,6 +74,7 @@ class PlayerActivity : ComponentActivity() {
     private var fallbackNote: String? = null
     private var audioTarget = "aac"
     @Volatile private var audioDecoder: String? = null
+    private var handedToMpv = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -157,7 +165,12 @@ class PlayerActivity : ComponentActivity() {
         playerView.player = p
         audioTarget = AudioOutput.conversionTarget(this, settings.audioPassthrough)
 
-        val resumeMs = if (fromStart) 0L else meta?.viewOffset ?: 0L
+        val forcedMode = intent.getStringExtra(EXTRA_MODE)?.let { n -> PlaybackMode.entries.firstOrNull { it.name == n } }
+        val resumeMs = when {
+            forcedMode != null -> intent.getLongExtra(EXTRA_POSITION, 0L)
+            fromStart -> 0L
+            else -> meta?.viewOffset ?: 0L
+        }
         val mediaItem = when {
             localFile != null -> MediaItem.fromUri(android.net.Uri.fromFile(localFile))
             srv == null || meta == null -> {
@@ -165,7 +178,8 @@ class PlayerActivity : ComponentActivity() {
                 return
             }
             else -> {
-                mode = if (settings.maxBitrateKbps > 0) PlaybackMode.USER_QUALITY else PlaybackMode.DIRECT
+                mode = forcedMode ?: if (settings.maxBitrateKbps > 0) PlaybackMode.USER_QUALITY else PlaybackMode.DIRECT
+                if (forcedMode != null) fallbackNote = "${forcedMode.label} (${intent.getStringExtra(EXTRA_REASON) ?: ""})"
                 if (mode == PlaybackMode.DIRECT && meta.media.firstOrNull()?.parts?.firstOrNull() == null) {
                     stats.text = "No playable file."; return
                 }
@@ -183,12 +197,17 @@ class PlayerActivity : ComponentActivity() {
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) = report(if (isPlaying) "playing" else "paused")
             override fun onTracksChanged(tracks: Tracks) {
-                if (!settings.autoFallback || localFile != null) return
-                Fallback.fromTracks(mode, tracks)?.let { (next, why) -> playerView.post { switchTo(next, why) } }
+                val next = Fallback.fromTracks(mode, tracks) ?: return
+                playerView.post {
+                    // Video this device can't decode: mpv first, then the server.
+                    if (next.first == PlaybackMode.CONVERT_ALL && tryMpv(next.second)) return@post
+                    fallBack(next)
+                }
             }
             override fun onPlayerError(error: PlaybackException) {
-                val next = if (settings.autoFallback && localFile == null) Fallback.fromError(mode, error) else null
-                if (next != null) {
+                val next = Fallback.fromError(mode, error)
+                if (next != null && mode == PlaybackMode.DIRECT && next.first == PlaybackMode.CONVERT_ALL && tryMpv(next.second)) return
+                if (next != null && settings.autoFallback && localFile == null) {
                     switchTo(next.first, next.second)
                     return
                 }
@@ -274,6 +293,33 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    private fun fallBack(next: Pair<PlaybackMode, String>) {
+        val s = settings ?: return
+        if (s.autoFallback && intent.getStringExtra(EXTRA_LOCAL_FILE) == null) switchTo(next.first, next.second)
+    }
+
+    /**
+     * Hands the file to mpv at the current position when the setting allows it and this is
+     * still the original file. Returns false when mpv isn't an option.
+     */
+    private fun tryMpv(reason: String): Boolean {
+        val s = settings ?: return false
+        if (!s.useMpv || !MpvConfig.isSupported() || mode != PlaybackMode.DIRECT || isFinishing) return false
+        val ratingKey = intent.getStringExtra(EXTRA_RATING_KEY) ?: return false
+        val p = player ?: return false
+        val localFile = intent.getStringExtra(EXTRA_LOCAL_FILE)?.let(::File)
+        val video = p.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO }?.takeIf { it.length > 0 }?.getTrackFormat(0)
+        val dolbyVision = video?.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION
+        val pos = p.currentPosition.takeIf { it > 0 }
+            ?: if (intent.getBooleanExtra(EXTRA_FROM_START, false)) 0L else item?.viewOffset ?: 0L
+        Diagnostics.record("Playback in mpv", reason)
+        p.stop()
+        startActivity(MpvPlayerActivity.intent(this, ratingKey, pos, reason, localFile, dolbyVision))
+        handedToMpv = true
+        finish()
+        return true
+    }
+
     /** Moves to server conversion, carrying on from the same position. */
     private fun switchTo(next: PlaybackMode, reason: String) {
         val p = player ?: return
@@ -306,6 +352,7 @@ class PlayerActivity : ComponentActivity() {
             (DolbyVision.describe(trackFormat)?.let { "\n$it" } ?: "")
         val audio = p.audioFormat?.let { f ->
             val how = when {
+                audioDecoder?.contains("ffmpeg", ignoreCase = true) == true -> "decoded (FFmpeg)"
                 audioDecoder != null -> "decoded"
                 p.isPlaying -> "passthrough"
                 else -> "…"
@@ -338,7 +385,8 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        report("stopped")
+        // mpv carries on with the same session, so don't tell the server playback stopped.
+        if (!handedToMpv) report("stopped")
         tickerJob?.cancel()
         readAhead?.stop()
         player?.release()

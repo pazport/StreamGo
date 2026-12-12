@@ -1,0 +1,72 @@
+package app.flixgoplxy.player
+
+import android.os.Build
+
+/** mpv's options for a file, kept apart from the activity so they can be tested. */
+object MpvConfig {
+
+    /** The ABIs the bundled mpv libraries are built for. */
+    private val ABIS = setOf("arm64-v8a", "armeabi-v7a")
+
+    /** Whether this device can run the bundled mpv. */
+    fun isSupported(abis: Array<String> = Build.SUPPORTED_ABIS): Boolean = abis.any { it in ABIS }
+
+    /**
+     * Options set before mpv starts.
+     *  - [dolbyVision]: the file is Dolby Vision. Its colours are only right after mpv's
+     *    libplacebo renderer (gpu-next) applies the Dolby Vision data, which needs software
+     *    decoding: Android's hardware decoders drop that data.
+     *  - [passthrough]: codecs to send undecoded to the TV/receiver, in mpv's names.
+     *  - [headers]: HTTP headers for the server.
+     */
+    fun options(
+        dolbyVision: Boolean,
+        bufferSeconds: Int,
+        bufferMb: Int,
+        passthrough: List<String>,
+        headers: Map<String, String>,
+    ): List<Pair<String, String>> = buildList {
+        add("config" to "no")
+        add("gpu-context" to "android")
+        add("opengl-es" to "yes")
+        add("vo" to "gpu-next")
+        add("hwdec" to if (dolbyVision) "no" else "mediacodec,mediacodec-copy")
+        add("hwdec-codecs" to "all")
+        add("vd-lavc-threads" to "0")
+        add("framedrop" to "vo")
+        add("tone-mapping" to "auto")
+        add("ao" to "audiotrack,opensles")
+        if (passthrough.isNotEmpty()) add("audio-spdif" to passthrough.joinToString(","))
+        add("cache" to "yes")
+        add("cache-secs" to bufferSeconds.toString())
+        add("demuxer-readahead-secs" to bufferSeconds.toString())
+        add("demuxer-max-bytes" to "${bufferMb}MiB")
+        add("demuxer-max-back-bytes" to "64MiB")
+        add("keep-open" to "no")
+        add("idle" to "yes")
+        add("force-window" to "no")
+        add("input-default-bindings" to "no")
+        add("save-position-on-quit" to "no")
+        add("network-timeout" to "30")
+        // A list option: each entry is "Name: value", and commas inside values must be escaped.
+        if (headers.isNotEmpty()) {
+            add("http-header-fields" to headers.entries.joinToString(",") { (k, v) -> "$k: ${v.replace(",", "\\,")}" })
+        }
+    }
+
+    /** mpv's names for the codecs this output takes as bitstreams. */
+    fun passthroughCodecs(canPass: (String) -> Boolean): List<String> = buildList {
+        if (canPass(androidx.media3.common.MimeTypes.AUDIO_AC3)) add("ac3")
+        if (canPass(androidx.media3.common.MimeTypes.AUDIO_E_AC3)) add("eac3")
+        if (canPass(androidx.media3.common.MimeTypes.AUDIO_DTS)) add("dts")
+        if (canPass(androidx.media3.common.MimeTypes.AUDIO_DTS_HD)) add("dts-hd")
+        if (canPass(androidx.media3.common.MimeTypes.AUDIO_TRUEHD)) add("truehd")
+    }
+
+    /** "1:02:03" or "2:03". */
+    fun clock(seconds: Double): String {
+        val t = seconds.coerceAtLeast(0.0).toLong()
+        val h = t / 3600; val m = (t % 3600) / 60; val s = t % 60
+        return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+    }
+}
