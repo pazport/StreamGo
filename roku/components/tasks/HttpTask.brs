@@ -58,7 +58,8 @@ sub go()
 end sub
 
 ' Tries every connection of a server at once; keeps the best that answers (see connectionRank:
-' HTTPS before plain HTTP, local before remote, relay last).
+' HTTPS before plain HTTP, local before remote, relay last). Doesn't wait for the slow ones:
+' it stops once no better connection is still trying, or 0.7 s after the first one answered.
 function pickConnection(req as object) as object
     port = CreateObject("roMessagePort")
     pending = {}
@@ -66,29 +67,32 @@ function pickConnection(req as object) as object
         x = newTransfer(c.uri + "/identity", plexHeaders(req.clientId, req.token))
         x.SetMessagePort(port)
         if x.AsyncGetToString()
-            pending[x.GetIdentity().ToStr()] = { xfer: x, conn: c }
+            pending[x.GetIdentity().ToStr()] = { xfer: x, conn: c, rank: connectionRank(c) }
         end if
     end for
 
     best = invalid
     bestRank = 99
     clock = CreateObject("roTimespan")
-    while pending.Count() > 0 and clock.TotalMilliseconds() < 6000 and bestRank > 0
-        msg = wait(250, port)
+    firstAt = -1
+    while pending.Count() > 0 and clock.TotalMilliseconds() < 6000
+        if firstAt >= 0 and clock.TotalMilliseconds() - firstAt > 700 then exit while
+        msg = wait(100, port)
         if type(msg) = "roUrlEvent"
             key = msg.GetSourceIdentity().ToStr()
             entry = pending[key]
             if entry <> invalid
                 pending.Delete(key)
                 if msg.GetResponseCode() = 200
-                    rank = connectionRank(entry.conn)
-                    if rank < bestRank
-                        bestRank = rank
+                    if firstAt < 0 then firstAt = clock.TotalMilliseconds()
+                    if entry.rank < bestRank
+                        bestRank = entry.rank
                         best = entry.conn
                     end if
                 end if
             end if
         end if
+        if best <> invalid and not betterPending(pending, bestRank) then exit while
     end while
     for each k in pending
         pending[k].xfer.AsyncCancel()
@@ -97,4 +101,9 @@ function pickConnection(req as object) as object
     return { ok: true, code: 200, uri: best.uri }
 end function
 
-
+function betterPending(pending as object, rank as integer) as boolean
+    for each k in pending
+        if pending[k].rank < rank then return true
+    end for
+    return false
+end function

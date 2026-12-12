@@ -31,4 +31,17 @@ class ConnectionOrderTest {
     fun httpsFromTheAddressWhenProtocolIsMissing() {
         assertEquals(listOf(domain.uri, localHttp.uri), order(localHttp.copy(protocol = ""), domain.copy(protocol = "")))
     }
+
+    @Test
+    fun answersWithoutWaitingForSlowConnections() {
+        // Best one answered: use it, whatever the others are doing.
+        assertEquals(0, PlexClient.chooseConnection(listOf(true, null, null), graceOver = false))
+        // A worse one answered while a better one is still trying: wait, until the grace is over.
+        assertEquals(null, PlexClient.chooseConnection(listOf(null, true), graceOver = false))
+        assertEquals(1, PlexClient.chooseConnection(listOf(null, true), graceOver = true))
+        // Every better one failed: no need to wait.
+        assertEquals(2, PlexClient.chooseConnection(listOf(false, false, true, null), graceOver = false))
+        assertEquals(-1, PlexClient.chooseConnection(listOf(false, false), graceOver = false))
+        assertEquals(null, PlexClient.chooseConnection(listOf(false, null), graceOver = true))
+    }
 }

@@ -231,6 +231,7 @@ function subtitleOf(item as object) as string
     t = strOr(item.type, "")
     if t = "episode" then return episodeCode(item) + " — " + strOr(item.title, "")
     if t = "season" then return strOr(item.parentTitle, "")
+    if t = "collection" then return collectionCount(item)
     return strOr(item.year, "")
 end function
 
@@ -707,9 +708,29 @@ end function
 
 ' ---- Search ------------------------------------------------------------------------------------
 
-' Movies, shows and episodes in a Plex search answer, whichever form it takes: /hubs/search
+' Movies, shows, episodes and collections in a Plex search answer, whichever form it takes: /hubs/search
 ' (MediaContainer.Hub[].Metadata[]) or /library/search (MediaContainer.SearchResult[].Metadata,
 ' one item each). Each title once.
+' "Collection · 12 titles" (or just "Collection").
+function collectionCount(item as object) as string
+    n = numOr(item.childCount, 0)
+    if n = 1 then return "Collection · 1 title"
+    if n > 1 then return "Collection · " + n.ToStr() + " titles"
+    return "Collection"
+end function
+
+' Which search answer to use for one server, once one or both are in. [hub] and [library] are
+' invalid while waiting, else { ok, items }. Returns { items, mode, error } or invalid to wait:
+'  - hub search found something: use it (and keep asking hub search on this server);
+'  - otherwise library search's answer, once in (and ask library search first next time).
+function chooseSearch(hub as dynamic, library as dynamic) as dynamic
+    if hub <> invalid and hub.ok and hub.items.Count() > 0 then return { items: hub.items, mode: "hub" }
+    if hub = invalid or library = invalid then return invalid
+    if library.ok and library.items.Count() > 0 then return { items: library.items, mode: "library" }
+    if library.ok or hub.ok then return { items: [], mode: "" }
+    return { items: [], mode: "", error: true }
+end function
+
 function searchItemsOf(json as dynamic) as object
     out = []
     if json = invalid or json.MediaContainer = invalid then return out
@@ -730,7 +751,7 @@ function searchItemsOf(json as dynamic) as object
     for each it in found
         t = strOr(it.type, "")
         k = strOr(it.ratingKey, "")
-        if (t = "movie" or t = "show" or t = "episode") and k <> "" and not seen.DoesExist(k)
+        if (t = "movie" or t = "show" or t = "episode" or t = "collection") and k <> "" and not seen.DoesExist(k)
             seen[k] = true
             out.Push(it)
         end if

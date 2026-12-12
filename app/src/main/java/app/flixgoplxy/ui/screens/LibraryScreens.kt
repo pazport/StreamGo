@@ -91,19 +91,23 @@ fun SearchScreen(onOpen: (Metadata) -> Unit) {
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf<Load<List<SearchResults.ServerHits>>?>(null) }
+    // Find the servers while the user is still typing.
+    LaunchedEffect(Unit) { app.warmUpSearch() }
     LaunchedEffect(query) {
         if (query.length < 2) { results = null; return@LaunchedEffect }
-        delay(350)
+        delay(250)
         results = Load.Loading
-        results = try {
-            Load.Ready(app.searchAll(query))
-        } catch (e: Exception) { Load.Failed(e.message ?: "error") }
+        try {
+            app.searchAll(query).collect { results = Load.Ready(it) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) { results = Load.Failed(e.message ?: "error") }
     }
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(
             value = query, onValueChange = { query = it }, singleLine = true,
             leadingIcon = { Icon(Icons.Filled.Search, null) },
-            placeholder = { Text("Movies, shows, episodes on all your servers") },
+            placeholder = { Text("Movies, shows, episodes, collections on all your servers") },
             modifier = Modifier.fillMaxWidth().padding(16.dp),
         )
         results?.let { r ->
@@ -123,6 +127,7 @@ fun SearchScreen(onOpen: (Metadata) -> Unit) {
 @Composable
 private fun SearchHits(all: List<SearchResults.ServerHits>, query: String, onOpen: (SearchResults.ServerHits, Metadata) -> Unit) {
     val total = all.sumOf { it.items.size }
+    val searching = all.any { it.loading }
     val headings = all.size > 1
     LazyVerticalGrid(
         columns = GridCells.Adaptive(112.dp),
@@ -131,18 +136,23 @@ private fun SearchHits(all: List<SearchResults.ServerHits>, query: String, onOpe
         verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        if (total == 0) {
+        if (total == 0 && !searching) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text("Nothing found for \"$query\"" + if (headings) " on your ${all.size} servers." else ".", color = Flix.TextSecondary)
             }
         }
         for (hits in all) {
-            if (headings && (hits.items.isNotEmpty() || hits.error != null)) {
+            if (!headings && hits.loading) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "l-${hits.id}") {
+                    Text("Searching…", color = Flix.TextSecondary)
+                }
+            }
+            if (headings && (hits.items.isNotEmpty() || hits.error != null || hits.loading)) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "h-${hits.id}") {
                     Column(Modifier.padding(top = 8.dp)) {
                         Text(hits.name, style = MaterialTheme.typography.titleMedium, color = Flix.TextPrimary)
                         Text(
-                            hits.error?.let { "Couldn't search this server: $it" }
+                            if (hits.loading) "Searching…" else hits.error?.let { "Couldn't search this server: $it" }
                                 ?: "${hits.items.size} result${if (hits.items.size == 1) "" else "s"}" + if (hits.current) "" else " · opens on this server",
                             style = MaterialTheme.typography.bodySmall, color = Flix.TextSecondary,
                         )

@@ -10,6 +10,7 @@ sub init()
         artFails: 0
         update: {}
         knownServers: {}
+        searchModes: {}
     })
     saved = regRead("server")
     if saved <> ""
@@ -256,6 +257,8 @@ sub onNavigate(event as object)
         showWhatsNew()
     else if target = "person"
         push("PersonScreen", nav)
+    else if target = "collection"
+        push("CollectionScreen", nav)
     else if target = "library"
         push("LibraryScreen", nav)
     else if target = "player"

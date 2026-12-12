@@ -43,4 +43,27 @@ class SearchResultsTest {
         assertEquals("https://plex.example.co.uk/library/metadata/1/thumb/9?X-Plex-Token=tok", out.thumb)
         assertEquals("https://x/y.jpg", out.art)
     }
+
+    @Test
+    fun collectionsAreFound() {
+        val body = """{"MediaContainer":{"Hub":[
+            {"type":"collection","Metadata":[{"ratingKey":"40","type":"collection","title":"Alien Collection","childCount":4}]}]}}"""
+        val got = SearchResults.parse(json, body)
+        assertEquals(listOf("40"), got.map { it.ratingKey })
+        assertEquals("Collection · 4 titles", got[0].subtitle)
+    }
+
+    @Test
+    fun choosingAnAnswer() {
+        val one = Result.success(listOf(Metadata(ratingKey = "1", type = "movie")))
+        val none = Result.success(emptyList<Metadata>())
+        val bad = Result.failure<List<Metadata>>(java.io.IOException("x"))
+        assertEquals(SearchResults.Mode.HUB, SearchResults.choose(one, null)?.getOrNull()?.mode)
+        assertEquals(null, SearchResults.choose(none, null))
+        assertEquals(null, SearchResults.choose(null, one))
+        assertEquals(SearchResults.Mode.LIBRARY, SearchResults.choose(none, one)?.getOrNull()?.mode)
+        assertEquals(SearchResults.Mode.LIBRARY, SearchResults.choose(bad, one)?.getOrNull()?.mode)
+        assertEquals(SearchResults.Answer(emptyList(), null), SearchResults.choose(none, bad)?.getOrNull())
+        assertEquals(true, SearchResults.choose(bad, bad)?.isFailure)
+    }
 }

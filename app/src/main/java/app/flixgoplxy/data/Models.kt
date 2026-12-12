@@ -85,6 +85,7 @@ data class Metadata(
     val index: Int? = null,
     val parentIndex: Int? = null,
     val leafCount: Int? = null,
+    val childCount: Int? = null,
     val viewedLeafCount: Int? = null,
     val contentRating: String? = null,
     val rating: Double? = null,
@@ -127,6 +128,11 @@ data class Metadata(
         get() = when (type) {
             "episode" -> "S${parentIndex ?: 0} · E${index ?: 0} — $title"
             "season" -> parentTitle
+            "collection" -> when (val n = childCount ?: 0) {
+                0 -> "Collection"
+                1 -> "Collection · 1 title"
+                else -> "Collection · $n titles"
+            }
             else -> year?.toString()
         }
 

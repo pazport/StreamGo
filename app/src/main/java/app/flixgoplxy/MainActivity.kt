@@ -46,6 +46,7 @@ import app.flixgoplxy.data.Metadata
 import app.flixgoplxy.ui.components.app
 import app.flixgoplxy.ui.screens.DetailsScreen
 import app.flixgoplxy.ui.screens.PersonScreen
+import app.flixgoplxy.ui.screens.CollectionScreen
 import app.flixgoplxy.ui.screens.DownloadsScreen
 import app.flixgoplxy.ui.screens.HomeScreen
 import app.flixgoplxy.ui.screens.LibraryScreen
@@ -143,6 +144,10 @@ private fun Root() {
     val showBar = Tab.entries.any { it.route == route }
 
     fun open(m: Metadata) {
+        if (m.type == "collection") {
+            nav.navigate("collection/${m.ratingKey}?title=${android.net.Uri.encode(m.title)}")
+            return
+        }
         MetadataCache.seed(m)
         nav.navigate("details/${m.ratingKey}")
     }
@@ -195,6 +200,14 @@ private fun Root() {
                 DetailsScreen(
                     entry.arguments?.getString("key") ?: "", ::open,
                     onPerson = { p -> if (p.id != null) nav.navigate("person/${p.kind}/${p.id}?name=${android.net.Uri.encode(p.name)}") },
+                    onBack = { nav.popBackStack() },
+                )
+            }
+            composable("collection/{key}?title={title}") { entry ->
+                CollectionScreen(
+                    title = entry.arguments?.getString("title") ?: "",
+                    ratingKey = entry.arguments?.getString("key") ?: "",
+                    onOpen = ::open,
                     onBack = { nav.popBackStack() },
                 )
             }

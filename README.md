@@ -149,7 +149,7 @@ fixed address in your router's settings stops the address changing after a resta
 - Sign in with your Plex account (plex.tv/link code or browser) and pick a server.
   The app tests every connection at once and uses the best one: local, then remote, then relay.
 - Home (continue watching plus your server's hubs), Library (poster grid, sorting),
-  Search, Details (seasons and episodes), resume position synced back to the server.
+  Search across all your servers (titles and collections), Details (seasons and episodes), resume position synced back to the server.
 - **Buffer ahead:** keeps 120 s of video loaded ahead of the playhead by default
   (adjustable from 30 to 300 s in Settings). The player overlay shows the live "buffered ahead" figure.
 - **Parallel connections:** streams and downloads use several HTTP range connections at

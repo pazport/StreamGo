@@ -4,7 +4,7 @@
 sub start()
     t = currentTheme()
     addLabel(m.top, "Search", 90, 60, 52, t.text, true)
-    m.status = addLabel(m.top, "Movies, shows and episodes on all your servers", 700, 100, 26, t.muted, false, 1100)
+    m.status = addLabel(m.top, "Movies, shows, episodes and collections on all your servers", 700, 100, 26, t.muted, false, 1100)
     m.keyboard = m.top.findNode("keyboard")
     m.keyboard.observeField("text", "onText")
     m.grid = m.top.findNode("grid")
@@ -89,28 +89,41 @@ sub search()
     if q = m.query then return
     m.query = q
     m.hits = []
+    m.answers = []
     m.waiting = 0
     if Len(q) < 2
         m.grid.content = CreateObject("roSGNode", "ContentNode")
-        m.status.text = "Movies, shows and episodes on all your servers"
+        m.status.text = "Movies, shows, episodes and collections on all your servers"
         return
     end if
     m.status.text = "Searching…"
     for i = 0 to m.servers.Count() - 1
         m.hits.Push(invalid)
         m.waiting = m.waiting + 1
-        ask(i, "hub")
+        ' A server that answered before is asked the way that worked; a new one both ways at once.
+        mode = strOr(m.global.searchModes[m.servers[i].id], "")
+        skipped = { ok: false, items: [] }
+        if mode = "library"
+            m.answers.Push({ hub: skipped })
+            ask(i, "library")
+        else if mode = "hub"
+            m.answers.Push({ library: skipped })
+            ask(i, "hub")
+        else
+            m.answers.Push({})
+            ask(i, "hub")
+            ask(i, "library")
+        end if
     end for
 end sub
 
-' Plex's hub search first; when that finds nothing, the newer library search (servers differ in
-' which one answers).
+' Plex's hub search or the newer library search (servers differ in which one answers).
 sub ask(i as integer, stage as string)
     srv = m.servers[i]
     if stage = "hub"
         url = withQuery(srv.uri + "/hubs/search", [["query", m.query], ["limit", 30]])
     else
-        url = withQuery(srv.uri + "/library/search", [["query", m.query], ["limit", 50], ["searchTypes", "movies,tv"], ["includeMetadata", 1]])
+        url = withQuery(srv.uri + "/library/search", [["query", m.query], ["limit", 50], ["searchTypes", "movies,tv"], ["includeCollections", 1], ["includeMetadata", 1]])
     end if
     m.seq = m.seq + 1
     id = "s" + m.seq.ToStr()
@@ -123,15 +136,20 @@ sub onResults(event as object)
     info = m.reqs[strOr(r.id, "")]
     if info = invalid then return
     m.reqs.Delete(r.id)
-    if info.q <> m.query then return ' an older search
+    if info.q <> m.query or m.hits[info.i] <> invalid then return ' an older search, or already answered
     items = []
     if r.ok then items = searchItemsOf(r.json)
-    if items.Count() = 0 and info.stage = "hub"
-        ask(info.i, "library")
-        return
+    ans = m.answers[info.i]
+    ans[info.stage] = { ok: r.ok, items: items, code: r.code }
+    pick = chooseSearch(ans.hub, ans.library)
+    if pick = invalid then return
+    if pick.mode <> ""
+        modes = m.global.searchModes
+        modes[m.servers[info.i].id] = pick.mode
+        m.global.searchModes = modes
     end if
-    if r.ok
-        m.hits[info.i] = { items: items }
+    if pick.error = invalid
+        m.hits[info.i] = { items: pick.items }
     else
         m.hits[info.i] = { items: [], error: "error " + strOr(r.code, "?") }
     end if
@@ -153,6 +171,7 @@ sub showResults()
                 else
                     n = itemNode(withServerArt(it, srv), "poster")
                     n.subtitle = "on " + srv.name
+                    if strOr(it.type, "") = "collection" then n.subtitle = "Collection · on " + srv.name
                 end if
                 n.addFields({ serverIndex: i })
                 root.appendChild(n)
@@ -186,7 +205,11 @@ sub onSelected()
         m.global.artFails = 0
         m.global.knownServers = {}
     end if
-    navigate({ to: "details", ratingKey: node.ratingKey, item: node.raw })
+    if node.itemType = "collection"
+        navigate({ to: "collection", ratingKey: node.ratingKey, title: node.title, item: node.raw })
+    else
+        navigate({ to: "details", ratingKey: node.ratingKey, item: node.raw })
+    end if
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean

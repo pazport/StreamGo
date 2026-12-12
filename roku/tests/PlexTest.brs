@@ -157,4 +157,16 @@ sub testSearch()
     check("empty search", searchItemsOf(ParseJson("{""MediaContainer"":{""size"":0}}")).Count() = 0 and searchItemsOf(invalid).Count() = 0)
     a = withServerArt({ ratingKey: "1", thumb: "/library/metadata/1/thumb/9", art: "https://x/y.jpg" }, { uri: "https://plex.example.co.uk", token: "tok" })
     check("art on another server", a.thumb = "https://plex.example.co.uk/library/metadata/1/thumb/9?X-Plex-Token=tok" and a.art = "https://x/y.jpg" and a.ratingKey = "1")
+    col = ParseJson("{""MediaContainer"":{""Hub"":[{""type"":""collection"",""Metadata"":[{""ratingKey"":""40"",""type"":""collection"",""title"":""Alien Collection"",""childCount"":4}]}]}}")
+    got = searchItemsOf(col)
+    check("collections found", got.Count() = 1 and got[0].ratingKey = "40")
+    check("collection subtitle", subtitleOf(got[0]) = "Collection · 4 titles" and collectionCount({}) = "Collection")
+    one = { ok: true, items: [{ ratingKey: "1" }] }
+    none = { ok: true, items: [] }
+    bad = { ok: false, items: [] }
+    check("hub answer used at once", chooseSearch(one, invalid).mode = "hub")
+    check("waits for library when hub is empty", chooseSearch(none, invalid) = invalid and chooseSearch(invalid, one) = invalid)
+    check("library used when hub is empty", chooseSearch(none, one).mode = "library" and chooseSearch(bad, one).items.Count() = 1)
+    check("nothing found", chooseSearch(none, none).items.Count() = 0 and chooseSearch(none, none).error = invalid)
+    check("both failed", chooseSearch(bad, bad).error = true)
 end sub

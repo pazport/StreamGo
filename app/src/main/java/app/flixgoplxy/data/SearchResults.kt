@@ -8,13 +8,13 @@ import kotlinx.serialization.json.jsonObject
 
 /** Reading Plex search answers, and the results of searching every server. */
 object SearchResults {
-    val TYPES = setOf("movie", "show", "episode")
+    val TYPES = setOf("movie", "show", "episode", "collection")
 
     /**
      * Titles in a Plex search answer, whichever form it takes:
      * `/hubs/search` (MediaContainer.Hub[].Metadata[]) or `/library/search`
-     * (MediaContainer.SearchResult[].Metadata, one item each). Only movies, shows and episodes,
-     * each once.
+     * (MediaContainer.SearchResult[].Metadata, one item each). Only movies, shows, episodes and
+     * collections, each once.
      */
     fun parse(json: Json, body: String): List<Metadata> {
         val mc = runCatching { json.parseToJsonElement(body).jsonObject["MediaContainer"] as? JsonObject }.getOrNull()
@@ -47,7 +47,7 @@ object SearchResults {
             grandparentThumb = abs(m.grandparentThumb), grandparentArt = abs(m.grandparentArt))
     }
 
-    /** One server's answer: its titles, or why it couldn't be searched. */
+    /** One server's answer: its titles, or why it couldn't be searched; [loading] until it answers. */
     data class ServerHits(
         val id: String,
         val name: String,
@@ -55,5 +55,24 @@ object SearchResults {
         val current: Boolean,
         val items: List<Metadata>,
         val error: String? = null,
+        val loading: Boolean = false,
     )
+
+    /** Which of Plex's two searches gave a server's answer; asked first next time. */
+    enum class Mode { HUB, LIBRARY }
+
+    /** A server's titles and the search that found them (null when neither found anything). */
+    data class Answer(val items: List<Metadata>, val mode: Mode?)
+
+    /**
+     * Picks a server's answer once one or both searches are in (null = still waiting for one):
+     * hub search's as soon as it finds something, otherwise library search's.
+     */
+    fun choose(hub: Result<List<Metadata>>?, library: Result<List<Metadata>>?): Result<Answer>? {
+        hub?.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return Result.success(Answer(it, Mode.HUB)) }
+        if (hub == null || library == null) return null
+        library.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return Result.success(Answer(it, Mode.LIBRARY)) }
+        if (hub.isSuccess || library.isSuccess) return Result.success(Answer(emptyList(), null))
+        return Result.failure(hub.exceptionOrNull() ?: library.exceptionOrNull() ?: java.io.IOException("Search failed"))
+    }
 }

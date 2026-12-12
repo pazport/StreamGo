@@ -17,7 +17,10 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
@@ -109,13 +112,26 @@ class FlixApp : Application(), ImageLoaderFactory {
     }
 
     private var serversCache: Pair<Long, List<Triple<app.flixgoplxy.data.PlexResource, String, PlexClient.Server>>>? = null
+    private val serversLock = kotlinx.coroutines.sync.Mutex()
+    private var serversLoad: kotlinx.coroutines.Deferred<List<Triple<app.flixgoplxy.data.PlexResource, String, PlexClient.Server>>>? = null
+
+    /** Per server, the Plex search that answered there last time; asked alone next time. */
+    private val searchModes = java.util.concurrent.ConcurrentHashMap<String, SearchResults.Mode>()
 
     /**
      * Every server on the account that answers, as (server, name, address), the selected one
-     * first. Kept for 10 minutes so searching again doesn't reconnect to each one.
+     * first. Kept for 10 minutes so searching again doesn't reconnect to each one; callers
+     * arriving while it's being worked out share the one lookup.
      */
     private suspend fun reachableServers(): List<Triple<app.flixgoplxy.data.PlexResource, String, PlexClient.Server>> {
         serversCache?.let { (at, list) -> if (System.currentTimeMillis() - at < 10 * 60_000) return list }
+        val load = serversLock.withLock {
+            serversLoad?.takeIf { it.isActive } ?: appScope.async { findServers() }.also { serversLoad = it }
+        }
+        return load.await()
+    }
+
+    private suspend fun findServers(): List<Triple<app.flixgoplxy.data.PlexResource, String, PlexClient.Server>> {
         val s = settings.current()
         val token = s.userToken ?: return emptyList()
         val resources = runCatching { plex.servers(s.clientId, token) }.getOrDefault(emptyList())
@@ -133,31 +149,50 @@ class FlixApp : Application(), ImageLoaderFactory {
         return list
     }
 
+    /** Starts finding the account's servers, so the first search doesn't wait for it. */
+    fun warmUpSearch() {
+        appScope.launch { runCatching { reachableServers() } }
+    }
+
     /**
-     * Searches every server on the account at once. Results from servers other than the
+     * Searches every server on the account at once, giving the results so far each time a
+     * server answers: the selected server straight away, the others as they're found. Servers
+     * still searching are listed with loading set. Results from servers other than the
      * selected one carry full artwork addresses; open them with [openOn].
      */
-    suspend fun searchAll(query: String): List<SearchResults.ServerHits> {
+    fun searchAll(query: String): Flow<List<SearchResults.ServerHits>> = channelFlow {
         val s = settings.current()
-        val servers = reachableServers()
-        if (servers.isEmpty()) {
-            val current = server() ?: error("No server")
-            return listOf(SearchResults.ServerHits(s.serverId ?: "", s.serverName ?: "", current, true, plex.search(current, query)))
+        val currentId = s.serverId ?: ""
+        val hits = LinkedHashMap<String, SearchResults.ServerHits>()
+        val lock = kotlinx.coroutines.sync.Mutex()
+        suspend fun put(h: SearchResults.ServerHits) = lock.withLock {
+            hits[h.id] = h
+            send(hits.values.toList())
         }
-        return kotlinx.coroutines.coroutineScope {
-            servers.map { (res, name, srv) ->
-                async {
-                    val current = res.clientIdentifier == s.serverId
-                    runCatching { plex.search(srv, query) }.fold(
-                        { items -> SearchResults.ServerHits(res.clientIdentifier, name, srv, current,
-                            if (current) items else items.map { SearchResults.withServerArt(it, srv) }) },
-                        { e ->
-                            Diagnostics.record("Search $name", e.message ?: e.javaClass.simpleName)
-                            SearchResults.ServerHits(res.clientIdentifier, name, srv, current, emptyList(), e.message ?: "error")
-                        },
-                    )
-                }
-            }.awaitAll()
+        suspend fun searchOn(id: String, name: String, srv: PlexClient.Server, current: Boolean) {
+            try {
+                val answer = plex.search(srv, query, searchModes[id])
+                answer.mode?.let { searchModes[id] = it }
+                put(SearchResults.ServerHits(id, name, srv, current,
+                    if (current) answer.items else answer.items.map { SearchResults.withServerArt(it, srv) }))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Diagnostics.record("Search $name", e.message ?: e.javaClass.simpleName)
+                put(SearchResults.ServerHits(id, name, srv, current, emptyList(), e.message ?: "error"))
+            }
+        }
+        fun start(id: String, name: String, srv: PlexClient.Server, current: Boolean) {
+            hits[id] = SearchResults.ServerHits(id, name, srv, current, emptyList(), loading = true)
+            launch { searchOn(id, name, srv, current) }
+        }
+        val current = server()
+        if (current != null) start(currentId, s.serverName ?: "", current, true)
+        val others = reachableServers().filter { current == null || it.first.clientIdentifier != currentId }
+        if (current == null && others.isEmpty()) error("No server")
+        lock.withLock {
+            for ((res, name, srv) in others) start(res.clientIdentifier, name, srv, false)
+            send(hits.values.toList())
         }
     }
 

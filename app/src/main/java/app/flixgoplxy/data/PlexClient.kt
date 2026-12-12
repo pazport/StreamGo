@@ -6,18 +6,26 @@ import app.flixgoplxy.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Talks to plex.tv (account, PIN sign-in, server discovery) and to a Plex Media Server.
@@ -38,16 +46,34 @@ class PlexClient(val http: OkHttpClient) {
         if (token != null) put("X-Plex-Token", token)
     }
 
-    private suspend fun call(req: Request): String = withContext(Dispatchers.IO) {
+    private suspend fun call(req: Request, client: OkHttpClient = http): String =
         try {
-            http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} for ${req.url.encodedPath}")
-                resp.body?.string() ?: ""
-            }
+            client.newCall(req).await()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Diagnostics.record("API ${req.url.encodedPath}", e.message ?: e.javaClass.simpleName)
             throw e
         }
+
+    /** Runs the request; stopping the coroutine stops the request too. */
+    private suspend fun Call.await(): String = suspendCancellableCoroutine { cont ->
+        cont.invokeOnCancellation { cancel() }
+        enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) cont.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                val body = runCatching {
+                    response.use { r ->
+                        if (!r.isSuccessful) throw IOException("HTTP ${r.code} for ${r.request.url.encodedPath}")
+                        r.body?.string() ?: ""
+                    }
+                }
+                if (cont.isActive) body.fold({ cont.resume(it) }, { cont.resumeWithException(it) })
+            }
+        })
     }
 
     private fun request(url: String, headers: Map<String, String>) =
@@ -139,16 +165,25 @@ class PlexClient(val http: OkHttpClient) {
     suspend fun pickConnection(clientId: String, server: PlexResource): String? = coroutineScope {
         val quick = http.newBuilder().connectTimeout(4, TimeUnit.SECONDS).readTimeout(4, TimeUnit.SECONDS).build()
         val ordered = preferred(server.connections)
-        val results = ordered.map { c ->
-            async(Dispatchers.IO) {
-                runCatching {
-                    quick.newCall(
-                        request("${c.uri}/identity", plexHeaders(clientId, server.accessToken)).build()
-                    ).execute().use { it.isSuccessful }
-                }.getOrDefault(false)
+        val states = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
+        val checks = ordered.mapIndexed { i, c ->
+            launch {
+                states[i] = runCatching { quick.newCall(request("${c.uri}/identity", plexHeaders(clientId, server.accessToken)).build()).await() }.isSuccess
             }
-        }.awaitAll()
-        ordered.zip(results).firstOrNull { it.second }?.first?.uri
+        }
+        // Answer as soon as the best connection that works is known, or shortly after the
+        // first one answers, rather than waiting for the slowest.
+        var firstOkAt = 0L
+        var pick: Int?
+        while (true) {
+            val now = ordered.indices.map { states[it] }
+            if (firstOkAt == 0L && now.any { it == true }) firstOkAt = System.currentTimeMillis()
+            pick = chooseConnection(now, firstOkAt != 0L && System.currentTimeMillis() - firstOkAt > 700)
+            if (pick != null) break
+            delay(50)
+        }
+        checks.forEach { it.cancel() }
+        pick?.takeIf { it >= 0 }?.let { ordered[it].uri }
     }
 
     companion object {
@@ -158,6 +193,19 @@ class PlexClient(val http: OkHttpClient) {
          */
         fun preferred(connections: List<PlexConnection>): List<PlexConnection> =
             connections.sortedWith(compareBy({ it.relay }, { !isHttps(it) }, { !it.local }))
+
+        /**
+         * Given each connection's check so far (best first; true = answered, false = failed,
+         * null = still trying): the index to use, -1 when none works, or null to keep waiting.
+         * Waits only while a better connection than the best working one is still trying, and
+         * not once [graceOver].
+         */
+        fun chooseConnection(states: List<Boolean?>, graceOver: Boolean): Int? {
+            val firstOk = states.indexOfFirst { it == true }
+            if (firstOk >= 0 && (graceOver || states.take(firstOk).none { it == null })) return firstOk
+            if (states.all { it == false }) return -1
+            return null
+        }
 
         fun isHttps(c: PlexConnection) = c.uri.startsWith("https://", ignoreCase = true) || c.protocol.equals("https", true)
     }
@@ -232,22 +280,31 @@ class PlexClient(val http: OkHttpClient) {
         return c to items
     }
 
+    /** Everything in a collection, in release order. */
+    suspend fun collectionItems(server: Server, ratingKey: String): List<Metadata> =
+        get(server, "/library/collections/$ratingKey/children").metadata
+            .sortedWith(compareBy({ it.originallyAvailableAt ?: "" }, { it.year ?: 0 }))
+
     /**
-     * Movies, shows and episodes matching [query] on one server. Asks Plex's hub search first
-     * and, if that finds nothing or fails, the newer library search (servers differ in which
-     * one answers).
+     * Movies, shows, episodes and collections matching [query] on one server. Servers differ
+     * in which of Plex's two searches answers, so both are asked at once (or only [mode], the
+     * one that worked here before). See [SearchResults.choose].
      */
-    suspend fun search(server: Server, query: String): List<Metadata> {
+    suspend fun search(server: Server, query: String, mode: SearchResults.Mode? = null): SearchResults.Answer = coroutineScope {
         val q = Uri.encode(query)
         val headers = plexHeaders(server.clientId, server.token)
-        val hubs = runCatching { SearchResults.parse(json, call(request("${server.uri}/hubs/search?query=$q&limit=30", headers).build())) }
-        hubs.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
-        val library = runCatching {
-            SearchResults.parse(json, call(request("${server.uri}/library/search?query=$q&limit=50&searchTypes=movies,tv&includeMetadata=1", headers).build()))
+        val skipped = Result.failure<List<Metadata>>(IOException("not asked"))
+        val hub = if (mode == SearchResults.Mode.LIBRARY) null else async {
+            runCatching { SearchResults.parse(json, call(request("${server.uri}/hubs/search?query=$q&limit=30", headers).build())) }
         }
-        library.getOrNull()?.let { if (it.isNotEmpty() || hubs.isFailure) return it }
-        hubs.getOrNull()?.let { return it }
-        throw hubs.exceptionOrNull() ?: library.exceptionOrNull() ?: IOException("Search failed")
+        val library = if (mode == SearchResults.Mode.HUB) null else async {
+            runCatching {
+                SearchResults.parse(json, call(request("${server.uri}/library/search?query=$q&limit=50&searchTypes=movies,tv&includeCollections=1&includeMetadata=1", headers).build()))
+            }
+        }
+        val hubResult = hub?.await() ?: skipped
+        SearchResults.choose(hubResult, null)?.let { library?.cancel(); return@coroutineScope it.getOrThrow() }
+        SearchResults.choose(hubResult, library?.await() ?: skipped)!!.getOrThrow()
     }
 
     /** Reports playback position so "continue watching" stays in sync. */
