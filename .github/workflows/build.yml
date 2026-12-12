@@ -128,7 +128,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Check and package Roku channel
         run: |
@@ -157,7 +157,11 @@ jobs:
           npm i -s --no-save --prefix "$RUNNER_TEMP/emu" brs-node@2.7.3
           timeout 25 "$RUNNER_TEMP/emu/node_modules/.bin/brs-cli" "dist/$zip_name" -c 0 > "$RUNNER_TEMP/emu.txt" 2>&1 || true
           grep -v "Network Gateway\|spawnSync" "$RUNNER_TEMP/emu.txt" | grep -v "^\[" | tail -20
-          if grep -q "EXIT_BRIGHTSCRIPT_CRASH\|attempted with invalid\|Runtime Error" "$RUNNER_TEMP/emu.txt"; then
+          if ! grep -q "^Executing " "$RUNNER_TEMP/emu.txt"; then
+            echo "::error::The Roku emulator didn't start"; exit 1
+          fi
+          # A crash prints its place in the code (pkg:/file(line,col): message) and ends the run.
+          if grep -q "EXIT_BRIGHTSCRIPT_CRASH\|^pkg:/.*): " "$RUNNER_TEMP/emu.txt"; then
             echo "::error::The Roku channel crashed in the emulator"; exit 1
           fi
 
