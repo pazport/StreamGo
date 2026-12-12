@@ -26,8 +26,12 @@ data class AppSettings(
     val maxBufferMb: Int,
     /** 0 = original quality (direct play), otherwise transcode to this many kbps. */
     val maxBitrateKbps: Int,
-    /** Check for and install new versions automatically. */
+    /** Check for new versions automatically. */
     val autoUpdate: Boolean,
+    /** How often to check, in seconds (minimum 10). */
+    val updateIntervalSeconds: Long,
+    /** Install found updates by itself; otherwise show an "Install update" button. */
+    val autoInstall: Boolean,
 ) {
     val isSignedIn get() = !userToken.isNullOrBlank()
     val hasServer get() = !serverUri.isNullOrBlank() && !serverToken.isNullOrBlank()
@@ -45,12 +49,15 @@ class SettingsStore(private val context: Context) {
         val maxBufferMb = intPreferencesKey("max_buffer_mb")
         val maxBitrate = intPreferencesKey("max_bitrate_kbps")
         val autoUpdate = androidx.datastore.preferences.core.booleanPreferencesKey("auto_update")
+        val updateInterval = androidx.datastore.preferences.core.longPreferencesKey("update_interval_s")
+        val autoInstall = androidx.datastore.preferences.core.booleanPreferencesKey("auto_install")
     }
 
     companion object {
         const val DEFAULT_BUFFER_AHEAD_S = 120
         const val DEFAULT_CONNECTIONS = 4
         const val DEFAULT_MAX_BUFFER_MB = 512
+        const val DEFAULT_UPDATE_INTERVAL_S = 10L
     }
 
     val flow: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -65,6 +72,8 @@ class SettingsStore(private val context: Context) {
             maxBufferMb = p[Keys.maxBufferMb] ?: DEFAULT_MAX_BUFFER_MB,
             maxBitrateKbps = p[Keys.maxBitrate] ?: 0,
             autoUpdate = p[Keys.autoUpdate] ?: true,
+            updateIntervalSeconds = p[Keys.updateInterval] ?: DEFAULT_UPDATE_INTERVAL_S,
+            autoInstall = p[Keys.autoInstall] ?: true,
         )
     }
 
@@ -94,5 +103,7 @@ class SettingsStore(private val context: Context) {
     suspend fun setConnections(n: Int) = context.dataStore.edit { it[Keys.connections] = n.coerceIn(1, 16) }
     suspend fun setMaxBufferMb(mb: Int) = context.dataStore.edit { it[Keys.maxBufferMb] = mb.coerceIn(64, 2048) }
     suspend fun setAutoUpdate(on: Boolean) = context.dataStore.edit { it[Keys.autoUpdate] = on }
+    suspend fun setUpdateInterval(seconds: Long) = context.dataStore.edit { it[Keys.updateInterval] = seconds.coerceAtLeast(10) }
+    suspend fun setAutoInstall(on: Boolean) = context.dataStore.edit { it[Keys.autoInstall] = on }
     suspend fun setMaxBitrate(kbps: Int) = context.dataStore.edit { it[Keys.maxBitrate] = kbps.coerceAtLeast(0) }
 }

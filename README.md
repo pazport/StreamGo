@@ -52,23 +52,25 @@ but not released.
 
 ## In-app updates
 
-The installed app checks for a new version every 20 seconds while it's open, and when you tap
-**Settings → Check for updates**. When it finds one, it downloads it, checks the SHA-256,
-waits until nothing is playing, then installs it. You can turn this off in Settings.
+Settings → Updates:
+
+- **Check for updates automatically:** on by default. Checks every 10 seconds while the app is
+  open. You can set any interval in seconds, minutes, hours or days (minimum 10 seconds).
+- **Install updates automatically:** on by default. When it's off, Home and Settings show an
+  **Install update** button.
+- **Check for updates now:** checks straight away.
+
+The app reads `version.json` from this repo's latest release. It contains the version number,
+the APK link, the APK's SHA-256 and the signing-key fingerprint. Before installing, the app checks the
+download against the SHA-256 and waits until nothing is playing.
 
 - Android 12 and newer: the first in-app update asks you to confirm. Later updates install without a prompt.
 - Android 11 and older: Android always asks you to confirm.
 - The first time, Android asks you to let FlixGoPlxy "install unknown apps".
 
-The app reads `version.json` from the latest release of the public repo
-`pazport/flixgoplxy-releases`, which holds only APKs. This code repo stays private. One-time setup:
-
-1. Create the public repo `pazport/flixgoplxy-releases` with a README, so it isn't empty.
-2. Create a fine-grained personal access token: Repository access → only `flixgoplxy-releases`;
-   Permissions → Contents: Read and write.
-3. Add it to this repo as the Actions secret `RELEASES_TOKEN`.
-4. Add the signing secrets (below). Updates are only published when the APK is signed with
-   the real key, because Android rejects updates signed with a different key.
+Android only installs an update signed with the same key as the installed app. If a release is
+signed with a different key (for example, built before the signing secrets were set), the app
+says so and links to the release page instead of trying to install it.
 
 ## Signing
 

@@ -1,9 +1,9 @@
 package app.flixgoplxy.update
 
 import android.app.PendingIntent
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -34,6 +34,9 @@ data class UpdateInfo(
     val versionName: String,
     val apkUrl: String,
     val sha256: String,
+    /** SHA-256 of the signing certificate. Android only accepts updates signed with the same key. */
+    val signerSha256: String? = null,
+    val releaseUrl: String? = null,
     val notes: String? = null,
 )
 
@@ -41,8 +44,11 @@ sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
     data class UpToDate(val checkedAt: Long) : UpdateState
+    /** A newer version exists; auto-install is off, so it waits for the user. */
+    data class Available(val info: UpdateInfo) : UpdateState
+    /** Signed with a different key: Android won't install it over this app. */
+    data class SignedDifferently(val info: UpdateInfo) : UpdateState
     data class Downloading(val info: UpdateInfo, val progress: Float) : UpdateState
-    /** Downloaded, waiting for playback to finish before installing. */
     data class WaitingForPlayback(val info: UpdateInfo) : UpdateState
     data class NeedsPermission(val info: UpdateInfo) : UpdateState
     data class Installing(val info: UpdateInfo) : UpdateState
@@ -50,25 +56,25 @@ sealed interface UpdateState {
 }
 
 /**
- * Checks for a newer release every [POLL_SECONDS] while the app is open, downloads it,
- * checks its SHA-256, and installs it with PackageInstaller.
+ * Checks for a newer release on the user's schedule (every 10 s by default) while the app is
+ * open. With auto-install on it downloads, verifies and installs the update by itself; with it
+ * off it shows an "Install update" button.
  *
- * On Android 12+ updates install with no prompt once FlixGoPlxy installed the current
- * version itself. The first in-app update (and every update on Android 11 and older)
- * shows Android's "Update" confirmation.
+ * On Android 12+ installs need no prompt once FlixGoPlxy installed the current version itself.
+ * The first in-app update (and every update on Android 11 and older) shows Android's prompt.
  */
 class UpdateManager(private val app: FlixApp) {
 
     companion object {
-        const val POLL_SECONDS = 20L
+        const val MIN_INTERVAL_SECONDS = 10L
     }
 
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state
     private val lock = Mutex()
 
-    /** Versions the user already saw a prompt for; don't re-prompt every 20 s. */
-    private val promptedVersions = mutableSetOf<Int>()
+    /** Versions already offered automatically; never re-prompt on every check. */
+    private val autoPrompted = mutableSetOf<Int>()
 
     /** Set by the player so updates never interrupt something you're watching. */
     @Volatile var playbackActive = false
@@ -80,27 +86,33 @@ class UpdateManager(private val app: FlixApp) {
             ProcessLifecycleOwner.get().lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 withContext(Dispatchers.IO) {
                     while (true) {
-                        if (app.settings.current().autoUpdate) checkAndInstall(manual = false)
-                        delay(POLL_SECONDS * 1000)
+                        val s = app.settings.current()
+                        if (s.autoUpdate) check(manual = false, install = s.autoInstall)
+                        delay(s.updateIntervalSeconds.coerceAtLeast(MIN_INTERVAL_SECONDS) * 1000)
                     }
                 }
             }
         }
     }
 
+    /** "Check for updates" button. Installs too if auto-install is on. */
     fun checkNow() {
-        app.appScope.launch { checkAndInstall(manual = true) }
+        app.appScope.launch { check(manual = true, install = app.settings.current().autoInstall) }
     }
 
-    private suspend fun checkAndInstall(manual: Boolean) = lock.withLock {
+    /** "Install update" button. */
+    fun installNow() {
+        app.appScope.launch { check(manual = true, install = true) }
+    }
+
+    private suspend fun check(manual: Boolean, install: Boolean) = lock.withLock {
         val current = _state.value
-        if (current is UpdateState.Installing) return@withLock
+        if (current is UpdateState.Installing || current is UpdateState.Downloading) return@withLock
         if (manual) _state.value = UpdateState.Checking
 
         val info = try {
             fetchInfo()
         } catch (e: Exception) {
-            // Background checks fail quietly (offline, releases repo not set up yet).
             if (manual) _state.value = UpdateState.Failed("Couldn't check: ${e.message}")
             return@withLock
         }
@@ -108,7 +120,18 @@ class UpdateManager(private val app: FlixApp) {
             _state.value = UpdateState.UpToDate(System.currentTimeMillis())
             return@withLock
         }
-        if (!manual && info.versionCode in promptedVersions) return@withLock
+
+        val mine = ownSignerSha256()
+        if (info.signerSha256 != null && mine != null && !info.signerSha256.equals(mine, ignoreCase = true)) {
+            _state.value = UpdateState.SignedDifferently(info)
+            return@withLock
+        }
+
+        // Automatic checks offer each version once; after that the user installs it from the button.
+        if (!install || (!manual && info.versionCode in autoPrompted)) {
+            _state.value = UpdateState.Available(info)
+            return@withLock
+        }
 
         if (!app.packageManager.canRequestPackageInstalls()) {
             _state.value = UpdateState.NeedsPermission(info)
@@ -128,7 +151,7 @@ class UpdateManager(private val app: FlixApp) {
             delay(5_000)
         }
 
-        promptedVersions += info.versionCode
+        autoPrompted += info.versionCode
         _state.value = UpdateState.Installing(info)
         try {
             install(apk)
@@ -139,7 +162,6 @@ class UpdateManager(private val app: FlixApp) {
     }
 
     private suspend fun fetchInfo(): UpdateInfo = withContext(Dispatchers.IO) {
-        // Cache-buster so a CDN never hides a fresh release.
         val req = Request.Builder().url("${BuildConfig.UPDATE_URL}?t=${System.currentTimeMillis() / 10_000}")
             .header("Cache-Control", "no-cache").build()
         app.http.newCall(req).execute().use { resp ->
@@ -156,8 +178,7 @@ class UpdateManager(private val app: FlixApp) {
         ParallelDownloader(app.http).download(info.apkUrl, target, connections = 4) { done, total ->
             if (total > 0) _state.value = UpdateState.Downloading(info, done.toFloat() / total)
         }
-        val actual = sha256(target)
-        if (!actual.equals(info.sha256, ignoreCase = true)) {
+        if (!sha256(target).equals(info.sha256, ignoreCase = true)) {
             target.delete()
             throw SecurityException("Checksum mismatch, update discarded")
         }
@@ -179,25 +200,43 @@ class UpdateManager(private val app: FlixApp) {
             }
             val intent = Intent(app, InstallResultReceiver::class.java)
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-            val pending = PendingIntent.getBroadcast(app, sessionId, intent, flags)
-            session.commit(pending.intentSender)
+            session.commit(PendingIntent.getBroadcast(app, sessionId, intent, flags).intentSender)
         }
     }
 
     /** Called by [InstallResultReceiver]. Success never arrives here: the app is replaced. */
     internal fun onInstallResult(status: Int, message: String?) {
-        if (status != PackageInstaller.STATUS_SUCCESS) {
-            val hint = if (status == PackageInstaller.STATUS_FAILURE_CONFLICT || status == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE)
-                " (the new version may be signed with a different key)" else ""
-            Diagnostics.record("Update install", "status $status: ${message ?: ""}$hint")
-            _state.value = if (status == PackageInstaller.STATUS_FAILURE_ABORTED) UpdateState.Idle
-                else UpdateState.Failed("Install failed: ${message ?: status}$hint")
+        if (status == PackageInstaller.STATUS_SUCCESS) return
+        val hint = if (status == PackageInstaller.STATUS_FAILURE_CONFLICT || status == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE)
+            " (the new version may be signed with a different key)" else ""
+        Diagnostics.record("Update install", "status $status: ${message ?: ""}$hint")
+        val info = (_state.value as? UpdateState.Installing)?.info
+        _state.value = when {
+            // User cancelled Android's prompt: keep the update one tap away.
+            status == PackageInstaller.STATUS_FAILURE_ABORTED && info != null -> UpdateState.Available(info)
+            else -> UpdateState.Failed("Install failed: ${message ?: status}$hint")
         }
     }
 
     fun permissionIntent(): Intent =
         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    fun releasePageIntent(info: UpdateInfo): Intent =
+        Intent(Intent.ACTION_VIEW, Uri.parse(info.releaseUrl ?: info.apkUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    /** SHA-256 of this app's signing certificate, in the same form as apksigner prints. */
+    private fun ownSignerSha256(): String? = runCatching {
+        val pm = app.packageManager
+        val cert = if (Build.VERSION.SDK_INT >= 28) {
+            pm.getPackageInfo(app.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                .signingInfo?.apkContentsSigners?.firstOrNull()
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(app.packageName, PackageManager.GET_SIGNATURES).signatures?.firstOrNull()
+        } ?: return null
+        MessageDigest.getInstance("SHA-256").digest(cert.toByteArray()).joinToString("") { "%02x".format(it) }
+    }.getOrNull()
 
     private fun sha256(f: File): String {
         val md = MessageDigest.getInstance("SHA-256")

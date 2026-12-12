@@ -10,8 +10,8 @@ permissions:
   contents: write
 
 env:
-  # Public repo the app checks for updates. Holds only APKs and version.json.
-  UPDATE_REPO: pazport/flixgoplxy-releases
+  # The installed app checks this repo's latest release for version.json.
+  UPDATE_REPO: ${{ github.repository }}
 
 # One release at a time, so two quick pushes never get the same version number.
 concurrency:
@@ -78,14 +78,19 @@ jobs:
           mkdir -p dist
           apk="FlixGoPlxy-v${{ steps.version.outputs.name }}.apk"
           cp app/build/outputs/apk/release/app-release.apk "dist/$apk"
+          # Fingerprint of the signing key: the app skips updates it couldn't install anyway.
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+          signer=$("$apksigner" verify --print-certs "dist/$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
           # version.json tells installed apps what's new; the app verifies the APK's SHA-256.
           jq -n \
             --argjson code ${{ steps.version.outputs.code }} \
             --arg name "${{ steps.version.outputs.name }}" \
             --arg url "https://github.com/$UPDATE_REPO/releases/download/v${{ steps.version.outputs.name }}/$apk" \
             --arg sha "$(sha256sum "dist/$apk" | cut -d' ' -f1)" \
+            --arg signer "$signer" \
+            --arg release "https://github.com/$UPDATE_REPO/releases/tag/v${{ steps.version.outputs.name }}" \
             --arg notes "$(git log -1 --pretty=%s)" \
-            '{versionCode: $code, versionName: $name, apkUrl: $url, sha256: $sha, notes: $notes}' > dist/version.json
+            '{versionCode: $code, versionName: $name, apkUrl: $url, sha256: $sha, signerSha256: $signer, releaseUrl: $release, notes: $notes}' > dist/version.json
           cat dist/version.json
 
       - uses: actions/upload-artifact@v4
@@ -105,21 +110,3 @@ jobs:
             --generate-notes \
             --notes "$( [ "$SIGNED_WITH" = debug ] && echo '> ⚠️ Signed with a temporary debug key (signing secrets were not set). Uninstall older versions before installing this one.' )"
 
-      - name: Publish to the public updates repo
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::RELEASES_TOKEN not set: installed apps won't see this update. See README, In-app updates."
-            exit 0
-          fi
-          if [ "$SIGNED_WITH" != release ]; then
-            # An APK signed with a throwaway key can't update an installed app, so don't offer it.
-            echo "::warning::Signing secrets not set: not publishing to $UPDATE_REPO."
-            exit 0
-          fi
-          gh release create "v${{ steps.version.outputs.name }}" dist/*.apk dist/version.json \
-            --repo "$UPDATE_REPO" \
-            --title "FlixGoPlxy v${{ steps.version.outputs.name }}" \
-            --notes "$(git log -1 --pretty=%s)"

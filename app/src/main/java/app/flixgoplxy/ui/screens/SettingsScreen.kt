@@ -21,6 +21,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -84,7 +86,7 @@ fun SettingsScreen(onChangeServer: () -> Unit, onSignOut: () -> Unit) {
         OutlinedButton(onClick = { scope.launch { app.settings.signOut(); onSignOut() } }, modifier = Modifier.fillMaxWidth()) { Text("Sign out") }
 
         Spacer(Modifier.height(16.dp))
-        UpdatesSection(settings.autoUpdate)
+        UpdatesSection(settings)
 
         Spacer(Modifier.height(16.dp))
         val errors by Diagnostics.entries.collectAsState()
@@ -106,40 +108,125 @@ fun SettingsScreen(onChangeServer: () -> Unit, onSignOut: () -> Unit) {
     }
 }
 
+private enum class IntervalUnit(val label: String, val seconds: Long) {
+    Seconds("Seconds", 1), Minutes("Minutes", 60), Hours("Hours", 3600), Days("Days", 86400)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun UpdatesSection(autoUpdate: Boolean) {
+private fun UpdatesSection(settings: AppSettings) {
     val app = app()
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val state by app.updates.state.collectAsState()
+
     Text("Updates", style = MaterialTheme.typography.titleLarge)
+
+    SwitchRow("Check for updates automatically", settings.autoUpdate) { on ->
+        scope.launch { app.settings.setAutoUpdate(on) }
+    }
+
+    if (settings.autoUpdate) {
+        // Show the stored interval in the largest unit that fits exactly (e.g. 7200 s -> 2 hours).
+        val stored = settings.updateIntervalSeconds
+        val initialUnit = IntervalUnit.entries.last { stored % it.seconds == 0L }
+        var unit by remember(stored) { mutableStateOf(initialUnit) }
+        var text by remember(stored) { mutableStateOf((stored / initialUnit.seconds).toString()) }
+        val amount = text.toLongOrNull()
+        val total = amount?.times(unit.seconds)
+        val valid = total != null && total >= UpdateManager.MIN_INTERVAL_SECONDS
+
+        Text("Check every", style = MaterialTheme.typography.titleMedium)
+        androidx.compose.foundation.layout.Row(
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            androidx.compose.material3.OutlinedTextField(
+                value = text,
+                onValueChange = { v ->
+                    text = v.filter(Char::isDigit).take(6)
+                    val t = text.toLongOrNull()?.times(unit.seconds)
+                    if (t != null && t >= UpdateManager.MIN_INTERVAL_SECONDS) scope.launch { app.settings.setUpdateInterval(t) }
+                },
+                singleLine = true,
+                isError = !valid,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                modifier = Modifier.width(110.dp),
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                IntervalUnit.entries.forEach { u ->
+                    FilterChip(selected = unit == u, onClick = {
+                        unit = u
+                        val t = text.toLongOrNull()?.times(u.seconds)
+                        if (t != null && t >= UpdateManager.MIN_INTERVAL_SECONDS) scope.launch { app.settings.setUpdateInterval(t) }
+                    }, label = { Text(u.label) })
+                }
+            }
+        }
+        Text(
+            if (valid) "Checks while the app is open. Never interrupts playback." else "Minimum is ${UpdateManager.MIN_INTERVAL_SECONDS} seconds.",
+            style = MaterialTheme.typography.labelMedium,
+            color = if (valid) Flix.TextSecondary else MaterialTheme.colorScheme.error,
+        )
+    }
+
+    SwitchRow("Install updates automatically", settings.autoInstall) { on ->
+        scope.launch { app.settings.setAutoInstall(on) }
+    }
+    Text(
+        if (settings.autoInstall) "New versions download and install on their own."
+        else "You'll see an Install update button when a new version is out.",
+        style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary,
+    )
+
+    Spacer(Modifier.height(8.dp))
+    Text(updateStatusText(state), style = MaterialTheme.typography.bodyMedium)
+    UpdateActions(state, Modifier.fillMaxWidth())
+    OutlinedButton(onClick = { app.updates.checkNow() }, modifier = Modifier.fillMaxWidth()) { Text("Check for updates now") }
+}
+
+fun updateStatusText(state: UpdateState): String = when (state) {
+    UpdateState.Idle -> "Version ${BuildConfig.VERSION_NAME}"
+    UpdateState.Checking -> "Checking…"
+    is UpdateState.UpToDate -> "Up to date (${BuildConfig.VERSION_NAME})"
+    is UpdateState.Available -> "Version ${state.info.versionName} is available."
+    is UpdateState.SignedDifferently -> "Version ${state.info.versionName} is available but signed with a different key, so it can't update this install. Uninstall, then install it from the release page."
+    is UpdateState.Downloading -> "Downloading ${state.info.versionName}… ${(state.progress * 100).toInt()}%"
+    is UpdateState.WaitingForPlayback -> "${state.info.versionName} is ready and installs when playback stops."
+    is UpdateState.NeedsPermission -> "${state.info.versionName} is available. Allow FlixGoPlxy to install apps to update."
+    is UpdateState.Installing -> "Installing ${state.info.versionName}…"
+    is UpdateState.Failed -> state.message
+}
+
+/** The button that matches the update state, if one is needed. */
+@Composable
+fun UpdateActions(state: UpdateState, modifier: Modifier = Modifier) {
+    val app = app()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    when (state) {
+        is UpdateState.Available -> androidx.compose.material3.Button(
+            onClick = { app.updates.installNow() }, modifier = modifier,
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Flix.Cyan),
+        ) { Text("Install update ${state.info.versionName}") }
+        is UpdateState.NeedsPermission -> OutlinedButton(onClick = { context.startActivity(app.updates.permissionIntent()) }, modifier = modifier) {
+            Text("Allow installing updates")
+        }
+        is UpdateState.SignedDifferently -> OutlinedButton(onClick = { context.startActivity(app.updates.releasePageIntent(state.info)) }, modifier = modifier) {
+            Text("Open release page")
+        }
+        else -> {}
+    }
+}
+
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        Text("Install updates automatically", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
         androidx.compose.material3.Switch(
-            checked = autoUpdate,
-            onCheckedChange = { scope.launch { app.settings.setAutoUpdate(it) } },
+            checked = checked, onCheckedChange = onChange,
             colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Flix.Cyan),
         )
     }
-    Text("Checks every ${UpdateManager.POLL_SECONDS} s while the app is open. Never interrupts playback.",
-        style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
-    val status = when (val s = state) {
-        UpdateState.Idle -> "Version ${BuildConfig.VERSION_NAME}"
-        UpdateState.Checking -> "Checking…"
-        is UpdateState.UpToDate -> "Up to date (${BuildConfig.VERSION_NAME})"
-        is UpdateState.Downloading -> "Downloading ${s.info.versionName}… ${(s.progress * 100).toInt()}%"
-        is UpdateState.WaitingForPlayback -> "${s.info.versionName} ready, installs when playback stops"
-        is UpdateState.NeedsPermission -> "${s.info.versionName} available. Allow FlixGoPlxy to install apps to update."
-        is UpdateState.Installing -> "Installing ${s.info.versionName}…"
-        is UpdateState.Failed -> s.message
-    }
-    Text(status, style = MaterialTheme.typography.bodyMedium)
-    if (state is UpdateState.NeedsPermission) {
-        OutlinedButton(onClick = { context.startActivity(app.updates.permissionIntent()) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Allow installing updates")
-        }
-    }
-    OutlinedButton(onClick = { app.updates.checkNow() }, modifier = Modifier.fillMaxWidth()) { Text("Check for updates") }
 }
 
 @Composable

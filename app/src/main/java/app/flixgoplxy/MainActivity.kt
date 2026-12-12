@@ -51,6 +51,9 @@ import app.flixgoplxy.ui.screens.SettingsScreen
 import app.flixgoplxy.ui.screens.SignInScreen
 import app.flixgoplxy.ui.theme.Flix
 import app.flixgoplxy.ui.theme.FlixTheme
+import app.flixgoplxy.update.UpdateState
+import app.flixgoplxy.ui.screens.UpdateActions
+import app.flixgoplxy.ui.screens.updateStatusText
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -137,24 +140,24 @@ private fun Root() {
     }
 }
 
-/** Shown only when an update needs the user: Android's "install unknown apps" switch. */
+/** Shown on the main tabs when an update needs the user. */
 @Composable
 private fun UpdateBanner() {
     val app = app()
-    val context = androidx.compose.ui.platform.LocalContext.current
     val state by app.updates.state.collectAsState()
-    val s = state as? app.flixgoplxy.update.UpdateState.NeedsPermission ?: return
+    val show = state is UpdateState.Available ||
+        state is UpdateState.NeedsPermission ||
+        state is UpdateState.SignedDifferently
+    if (!show) return
     androidx.compose.material3.Surface(
-        onClick = { context.startActivity(app.updates.permissionIntent()) },
         color = Flix.SurfaceHigh,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
     ) {
-        Text(
-            "FlixGoPlxy ${s.info.versionName} is available. Tap to allow updates to install.",
-            modifier = Modifier.padding(12.dp),
-            color = Flix.Cyan,
-        )
+        androidx.compose.foundation.layout.Column(Modifier.padding(12.dp)) {
+            Text(updateStatusText(state), color = Flix.TextPrimary)
+            UpdateActions(state, Modifier.padding(top = 8.dp))
+        }
     }
 }
 
