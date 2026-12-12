@@ -52,6 +52,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.flixgoplxy.data.Metadata
+import app.flixgoplxy.data.DetailsInfo
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.style.TextAlign
 import app.flixgoplxy.data.MetadataCache
 import app.flixgoplxy.data.NextUp
 import app.flixgoplxy.data.Diagnostics
@@ -78,12 +87,19 @@ import app.flixgoplxy.ui.components.PrimaryButton
 import kotlinx.coroutines.launch
 
 @Composable
-fun DetailsScreen(ratingKey: String, onOpen: (Metadata) -> Unit, onBack: () -> Unit) {
+fun DetailsScreen(
+    ratingKey: String,
+    onOpen: (Metadata) -> Unit,
+    onPerson: (DetailsInfo.Person) -> Unit,
+    onBack: () -> Unit,
+) {
     val app = app()
     // Show what the list already knew straight away; fill in the rest as it arrives.
     var item by remember(ratingKey) { mutableStateOf(MetadataCache.peek(ratingKey)) }
     var children by remember(ratingKey) { mutableStateOf(MetadataCache.childrenOf(ratingKey)) }
     var error by remember(ratingKey) { mutableStateOf<String?>(null) }
+    var full by remember(ratingKey) { mutableStateOf(MetadataCache.fullOrNull(ratingKey) != null) }
+    var more by remember(ratingKey) { mutableStateOf<MoreRows?>(null) }
 
     LaunchedEffect(ratingKey) {
         val server = app.server() ?: run { error = "No server selected"; return@LaunchedEffect }
@@ -95,7 +111,7 @@ fun DetailsScreen(ratingKey: String, onOpen: (Metadata) -> Unit, onBack: () -> U
             } else null
             if (MetadataCache.fullOrNull(ratingKey) == null) {
                 try {
-                    app.plex.metadata(server, ratingKey)?.let { MetadataCache.putFull(it); item = it }
+                    app.plex.metadata(server, ratingKey)?.let { MetadataCache.putFull(it); item = it; full = true }
                         ?: run { if (item == null) error = "Not found" }
                 } catch (e: Exception) {
                     if (item == null) error = e.message ?: "Couldn't load"
@@ -106,6 +122,14 @@ fun DetailsScreen(ratingKey: String, onOpen: (Metadata) -> Unit, onBack: () -> U
                 kids?.await()?.let { MetadataCache.putChildren(ratingKey, it); children = it }
             } else kids?.cancel()
         }
+    }
+
+    // Collection, "More with", related: once the full metadata (cast, collections) is in.
+    LaunchedEffect(ratingKey, full) {
+        val current = item ?: return@LaunchedEffect
+        if (!full || current.type !in setOf("movie", "show")) return@LaunchedEffect
+        val server = app.server() ?: return@LaunchedEffect
+        more = loadMoreRows(app.plex, server, current)
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -121,6 +145,21 @@ fun DetailsScreen(ratingKey: String, onOpen: (Metadata) -> Unit, onBack: () -> U
                     "season" -> if (kids != null) items(kids, key = { it.ratingKey }) { ep -> EpisodeRow(ep) { onOpen(ep) } }
                         else item(key = "loading") { SmallSpinner() }
                 }
+                val people = DetailsInfo.people(current)
+                if (people.isNotEmpty() && current.type != "season") item(key = "cast") { CastRow(people, onPerson) }
+                more?.let { rows ->
+                    rows.collection?.let { (title, list) ->
+                        item(key = "collection") { SectionRow(title, list, wide = false, onOpen = onOpen) }
+                    }
+                    rows.moreWith?.let { (title, list) ->
+                        item(key = "more-with") { SectionRow(title, list, wide = false, onOpen = onOpen) }
+                    }
+                    rows.related.forEachIndexed { i, hub ->
+                        item(key = "related-$i") { SectionRow(hub.title, hub.metadata, wide = false, onOpen = onOpen) }
+                    }
+                }
+                val facts = DetailsInfo.facts(current)
+                if (facts.isNotEmpty() && current.type != "season") item(key = "facts") { Facts(facts) }
                 item(key = "end") { Spacer(Modifier.height(32.dp)) }
             }
             error != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -142,9 +181,10 @@ private fun Header(item: Metadata) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val wide = maxWidth >= 700.dp
         val fullW = maxWidth
-        if (wide) {
+        val heroH = minOf(maxWidth * 9f / 16f, screenH * 0.85f)
+        if (wide) Column {
             // Tablet / TV: artwork fills the top of the screen, details sit on top of it.
-            val h = minOf(maxWidth * 9f / 16f, screenH * 0.85f)
+            val h = heroH
             Box(Modifier.fillMaxWidth().height(h)) {
                 PlexImage(item.backdropPath ?: item.posterPath, ImageSize.BACKDROP_W, ImageSize.BACKDROP_H, Modifier.fillMaxSize(), guid = item.backdropGuid, backdrop = true)
                 Box(Modifier.fillMaxSize().background(
@@ -162,7 +202,7 @@ private fun Header(item: Metadata) {
                     }
                 }
             }
-            Column(Modifier.padding(horizontal = 32.dp)) { Extras(item) }
+            Column(Modifier.padding(horizontal = 16.dp)) { Extras(item) }
         } else {
             // Phone: artwork on top, details below.
             Column {
@@ -201,7 +241,8 @@ private fun TitleBlock(item: Metadata) {
         formatDuration(item.duration),
         item.contentRating,
         item.media.firstOrNull()?.videoResolution?.let { if (it.all(Char::isDigit)) "${it}p" else it.uppercase() },
-        (item.audienceRating ?: item.rating)?.let { "★ %.1f".format(it) },
+        // Ratings with a known source get their own chips under the summary.
+        (item.audienceRating ?: item.rating)?.takeIf { DetailsInfo.ratings(item).isEmpty() }?.let { "★ %.1f".format(it) },
         item.leafCount?.takeIf { item.type == "show" || item.type == "season" }?.let { "$it episodes" },
     )
     if (facts.isNotEmpty()) Text(facts.joinToString("  ·  "), style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
@@ -322,10 +363,100 @@ private fun Extras(item: Metadata) {
             }
         }
     }
-    if (item.directors.isNotEmpty() || item.roles.isNotEmpty()) {
-        Spacer(Modifier.height(12.dp))
-        if (item.directors.isNotEmpty()) Text("Directed by " + item.directors.joinToString { it.tag }, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
-        if (item.roles.isNotEmpty()) Text("Starring " + item.roles.take(6).joinToString { it.tag }, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+    val ratings = DetailsInfo.ratings(item)
+    if (ratings.isNotEmpty()) {
+        Spacer(Modifier.height(8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ratings.forEach { r ->
+                Text(r, style = MaterialTheme.typography.labelMedium, color = Flix.Primary,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, Flix.Primary.copy(alpha = 0.5f), RoundedCornerShape(50))
+                        .padding(horizontal = 10.dp, vertical = 4.dp))
+            }
+        }
+    }
+}
+
+/** The rows under the cast, loaded after the main details. */
+private data class MoreRows(
+    val collection: Pair<String, List<Metadata>>?,
+    val moreWith: Pair<String, List<Metadata>>?,
+    val related: List<app.flixgoplxy.data.Hub>,
+)
+
+private suspend fun loadMoreRows(plex: app.flixgoplxy.data.PlexClient, server: app.flixgoplxy.data.PlexClient.Server, item: Metadata): MoreRows = coroutineScope {
+    val collection = async {
+        val section = item.librarySectionID ?: return@async null
+        val name = item.collections.firstOrNull()?.tag ?: return@async null
+        runCatching { plex.collection(server, section, name) }
+            .onFailure { Diagnostics.record("Collection", it.message ?: "failed") }
+            .getOrNull()?.let { (c, list) -> c.title to list }?.takeIf { it.second.size > 1 }
+    }
+    val lead = item.roles.firstOrNull { it.id != null }
+    val moreWith = async {
+        lead ?: return@async null
+        runCatching { plex.withPerson(server, "actor", lead.id!!) }.getOrNull()
+            ?.filter { it.ratingKey != item.ratingKey }
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { "More with ${lead.tag}" to it }
+    }
+    val related = async {
+        runCatching { plex.related(server, item.ratingKey) }
+            .onFailure { Diagnostics.record("Related", it.message ?: "failed") }
+            .getOrDefault(emptyList())
+            // Our own "More with" row already covers the lead actor.
+            .filterNot { lead != null && it.title.contains(lead.tag, ignoreCase = true) }
+            .map { hub -> hub.copy(metadata = hub.metadata.filter { it.ratingKey != item.ratingKey }) }
+            .filter { it.metadata.isNotEmpty() }
+    }
+    MoreRows(collection.await(), moreWith.await(), related.await())
+}
+
+@Composable
+private fun CastRow(people: List<DetailsInfo.Person>, onPerson: (DetailsInfo.Person) -> Unit) {
+    Column(Modifier.padding(vertical = 10.dp)) {
+        Text("Cast & Crew", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            items(people, key = { it.name }) { p -> PersonCard(p) { onPerson(p) } }
+        }
+    }
+}
+
+/** Round photo (or initials), name, and the character or job underneath. */
+@Composable
+private fun PersonCard(person: DetailsInfo.Person, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Column(
+        Modifier.width(112.dp).clickable(interactionSource = interaction, indication = null, enabled = person.id != null, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.size(100.dp).clip(CircleShape).background(Flix.SurfaceHigh)
+                .then(if (focused) Modifier.border(3.dp, Flix.Accent, CircleShape) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(DetailsInfo.initials(person.name), style = MaterialTheme.typography.headlineSmall, color = Flix.TextSecondary)
+            if (person.thumb != null) PlexImage(person.thumb, 200, 200, Modifier.fillMaxSize().clip(CircleShape))
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(person.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        person.label?.let {
+            Text(it, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/** "Details": release date, studio, writers, the file's video, audio and subtitles. */
+@Composable
+private fun Facts(facts: List<Pair<String, String>>) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Text("Details", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 6.dp))
+        facts.forEach { (label, value) ->
+            Row(Modifier.padding(vertical = 3.dp)) {
+                Text(label, style = MaterialTheme.typography.labelLarge, color = Flix.TextSecondary, modifier = Modifier.width(110.dp))
+                Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.widthIn(max = 820.dp))
+            }
+        }
     }
 }
 

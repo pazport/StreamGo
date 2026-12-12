@@ -39,6 +39,7 @@ import androidx.navigation.compose.rememberNavController
 import app.flixgoplxy.data.Metadata
 import app.flixgoplxy.ui.components.app
 import app.flixgoplxy.ui.screens.DetailsScreen
+import app.flixgoplxy.ui.screens.PersonScreen
 import app.flixgoplxy.ui.screens.DownloadsScreen
 import app.flixgoplxy.ui.screens.HomeScreen
 import app.flixgoplxy.ui.screens.LibraryScreen
@@ -168,7 +169,20 @@ private fun Root() {
                 SettingsScreen(onChangeServer = { nav.navigate("servers") }, onSignOut = { resetTo("signin") })
             }
             composable("details/{key}") { entry ->
-                DetailsScreen(entry.arguments?.getString("key") ?: "", ::open, onBack = { nav.popBackStack() })
+                DetailsScreen(
+                    entry.arguments?.getString("key") ?: "", ::open,
+                    onPerson = { p -> if (p.id != null) nav.navigate("person/${p.kind}/${p.id}?name=${android.net.Uri.encode(p.name)}") },
+                    onBack = { nav.popBackStack() },
+                )
+            }
+            composable("person/{kind}/{id}?name={name}") { entry ->
+                PersonScreen(
+                    name = entry.arguments?.getString("name") ?: "",
+                    kind = entry.arguments?.getString("kind") ?: "actor",
+                    id = entry.arguments?.getString("id")?.toLongOrNull() ?: 0L,
+                    onOpen = ::open,
+                    onBack = { nav.popBackStack() },
+                )
             }
         }
     }

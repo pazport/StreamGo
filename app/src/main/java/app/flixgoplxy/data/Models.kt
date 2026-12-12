@@ -90,9 +90,19 @@ data class Metadata(
     val rating: Double? = null,
     val audienceRating: Double? = null,
     val studio: String? = null,
+    /** Release date, "1975-12-17". */
+    val originallyAvailableAt: String? = null,
+    val librarySectionID: Int? = null,
+    /** Where [rating] / [audienceRating] come from, e.g. "rottentomatoes://image.rating.ripe". */
+    val ratingImage: String? = null,
+    val audienceRatingImage: String? = null,
     @SerialName("Media") val media: List<Media> = emptyList(),
     @SerialName("Genre") val genres: List<Tag> = emptyList(),
     @SerialName("Director") val directors: List<Tag> = emptyList(),
+    @SerialName("Writer") val writers: List<Tag> = emptyList(),
+    @SerialName("Producer") val producers: List<Tag> = emptyList(),
+    @SerialName("Country") val countries: List<Tag> = emptyList(),
+    @SerialName("Collection") val collections: List<Tag> = emptyList(),
     @SerialName("Role") val roles: List<Tag> = emptyList(),
 ) {
     val isPlayable get() = type == "movie" || type == "episode" || type == "clip"
@@ -150,10 +160,34 @@ data class Part(
     val file: String? = null,
     val size: Long? = null,
     val container: String? = null,
+    @SerialName("Stream") val streams: List<Stream> = emptyList(),
 )
 
+/** A video, audio or subtitle track in a file. */
 @Serializable
-data class Tag(val tag: String = "")
+data class Stream(
+    /** 1 video, 2 audio, 3 subtitles. */
+    val streamType: Int = 0,
+    val codec: String? = null,
+    /** Short description, e.g. "4K DoVi/HDR10 (HEVC Main 10)" or "English (TRUEHD 7.1)". */
+    val displayTitle: String? = null,
+    val extendedDisplayTitle: String? = null,
+    val language: String? = null,
+    val default: Boolean? = null,
+    val forced: Boolean? = null,
+)
+
+/**
+ * A person, genre, collection and so on. People have [id] (for filtering the library),
+ * [role] (character played, for cast) and [thumb] (a photo address).
+ */
+@Serializable
+data class Tag(
+    val tag: String = "",
+    val id: Long? = null,
+    val role: String? = null,
+    val thumb: String? = null,
+)
 
 /** Artwork entry from Plex's online metadata service. */
 @Serializable

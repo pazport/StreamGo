@@ -193,6 +193,34 @@ class PlexClient(val http: OkHttpClient) {
     suspend fun allLeaves(server: Server, ratingKey: String): List<Metadata> =
         get(server, "/library/metadata/$ratingKey/allLeaves").metadata
 
+    /** Plex's "related" rows for an item: similar titles, more from the director, and so on. */
+    suspend fun related(server: Server, ratingKey: String): List<Hub> =
+        get(server, "/library/metadata/$ratingKey/related").hubs.filter { it.metadata.isNotEmpty() }
+
+    /**
+     * Everything in the library a person is in: [kind] is "actor", "director", "writer" or
+     * "producer", [id] the person's tag id. Searches every movie and TV library.
+     */
+    suspend fun withPerson(server: Server, kind: String, id: Long): List<Metadata> = coroutineScope {
+        sections(server).map { section ->
+            async { runCatching { get(server, "/library/sections/${section.key}/all?$kind=$id").metadata }.getOrDefault(emptyList()) }
+        }.flatMap { it.await() }
+            .distinctBy { it.ratingKey }
+            .sortedByDescending { it.year ?: 0 }
+    }
+
+    /**
+     * The collection called [title] in library [sectionId] and the titles in it, in release
+     * order. Null when there's no such collection.
+     */
+    suspend fun collection(server: Server, sectionId: Int, title: String): Pair<Metadata, List<Metadata>>? {
+        val all = get(server, "/library/sections/$sectionId/collections").metadata
+        val c = all.firstOrNull { it.title.equals(title, ignoreCase = true) } ?: return null
+        val items = get(server, "/library/collections/${c.ratingKey}/children").metadata
+            .sortedWith(compareBy({ it.originallyAvailableAt ?: "" }, { it.year ?: 0 }))
+        return c to items
+    }
+
     suspend fun search(server: Server, query: String): List<Metadata> =
         get(server, "/hubs/search?query=${Uri.encode(query)}&limit=30").hubs
             .flatMap { it.metadata }

@@ -16,6 +16,9 @@ Jetpack Compose and Media3 ExoPlayer.
   `download/ParallelDownloader.kt`.
 - Downloads for offline viewing, resumable after interruption.
 - A 2 GB disk cache of streamed data, so seeking back doesn't re-download.
+- **Details pages:** Cast & Crew with photos (tap a person to see everything they're in),
+  the film's collection, "More with" the lead actor, related titles, ratings with their source,
+  and a Details section (release date, studio, writers, video, audio, subtitles, file size).
 - **Themes** (Settings → Appearance): Midnight Glass (glossy, default), Aurora Gloss (glossy),
   OLED Minimal, Slate Soft and Frost Light (glossy, light). The change applies at once.
 - Quality: Original (direct play) or a server transcode at 20/12/8/4/2 Mbps.
