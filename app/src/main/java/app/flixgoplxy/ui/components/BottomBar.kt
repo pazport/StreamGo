@@ -32,6 +32,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import app.flixgoplxy.ui.theme.Flix
 
 data class BarItem(val label: String, val icon: ImageVector, val selected: Boolean, val onClick: () -> Unit)
@@ -45,19 +49,38 @@ val CompactBarHeight = 44.dp
  */
 @Composable
 fun CompactBottomBar(items: List<BarItem>, modifier: Modifier = Modifier) {
-    Row(
+    val p = Flix.palette
+    val shape = RoundedCornerShape(p.barRadius)
+    val bar = if (p.floatingBar) {
+        // Floating glass pill above the content.
         modifier
             .fillMaxWidth()
-            .background(Flix.Surface)
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .height(CompactBarHeight),
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .then(if (p.glow) Modifier.shadow(12.dp, shape, ambientColor = Color.Black, spotColor = Color.Black) else Modifier)
+            .clip(shape)
+            .background(p.glassFill)
+            .drawWithContent { if (p.glossy) drawRect(Flix.gloss(p.gloss * 0.45f)); drawContent() }
+            .border(1.dp, p.edge, shape)
+            .height(CompactBarHeight)
+    } else {
+        // Flat, along the bottom edge, with a hairline on top.
+        modifier
+            .fillMaxWidth()
+            .background(p.background)
+            .drawBehind { drawLine(p.edge, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1.dp.toPx()) }
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .height(CompactBarHeight)
+    }
+    Row(
+        bar,
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEach { item ->
             val interaction = remember { MutableInteractionSource() }
             val focused by interaction.collectIsFocusedAsState()
-            val color = if (item.selected) Flix.Cyan else Flix.TextSecondary
+            val color = if (item.selected) Flix.Primary else Flix.TextSecondary
             Column(
                 Modifier
                     .weight(1f)
@@ -75,7 +98,7 @@ fun CompactBottomBar(items: List<BarItem>, modifier: Modifier = Modifier) {
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (item.selected) Flix.SurfaceHigh else Flix.Surface)
+                        .background(if (item.selected) Flix.Primary.copy(alpha = 0.16f) else Color.Transparent)
                         .then(if (focused) Modifier.border(1.5.dp, Flix.Accent, RoundedCornerShape(50)) else Modifier)
                         .padding(horizontal = 14.dp, vertical = 2.dp),
                 ) {

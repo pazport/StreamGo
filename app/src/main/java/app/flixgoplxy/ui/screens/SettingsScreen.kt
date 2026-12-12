@@ -34,7 +34,21 @@ import app.flixgoplxy.data.Diagnostics
 import app.flixgoplxy.update.UpdateManager
 import app.flixgoplxy.update.UpdateState
 import app.flixgoplxy.ui.components.app
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import app.flixgoplxy.ui.theme.Flix
+import app.flixgoplxy.ui.components.PrimaryButton
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -46,6 +60,10 @@ fun SettingsScreen(onChangeServer: () -> Unit, onSignOut: () -> Unit) {
     val settings: AppSettings = s ?: return
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Appearance", style = MaterialTheme.typography.titleLarge)
+        ThemePicker(settings.theme) { id -> scope.launch { app.settings.setTheme(id) } }
+
+        Spacer(Modifier.height(16.dp))
         Text("Playback", style = MaterialTheme.typography.titleLarge)
 
         SettingSlider(
@@ -214,9 +232,8 @@ fun UpdateActions(state: UpdateState, modifier: Modifier = Modifier) {
     val app = app()
     val context = androidx.compose.ui.platform.LocalContext.current
     when (state) {
-        is UpdateState.Available -> androidx.compose.material3.Button(
+        is UpdateState.Available -> PrimaryButton(
             onClick = { app.updates.installNow() }, modifier = modifier,
-            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Flix.Cyan),
         ) { Text("Install update ${state.info.versionName}") }
         is UpdateState.NeedsPermission -> OutlinedButton(onClick = { context.startActivity(app.updates.permissionIntent()) }, modifier = modifier) {
             Text("Allow installing updates")
@@ -234,7 +251,7 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
         Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
         androidx.compose.material3.Switch(
             checked = checked, onCheckedChange = onChange,
-            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Flix.Cyan),
+            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Flix.Primary),
         )
     }
 }
@@ -255,8 +272,57 @@ private fun SettingSlider(
         Slider(
             value = local, onValueChange = { local = it }, onValueChangeFinished = { onCommit(local) },
             valueRange = range, steps = steps,
-            colors = SliderDefaults.colors(thumbColor = Flix.Cyan, activeTrackColor = Flix.Cyan),
+            colors = SliderDefaults.colors(thumbColor = Flix.Primary, activeTrackColor = Flix.Primary),
         )
         Text(help, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
     }
 }
+
+
+/** A swatch per theme: its background, accent and gloss, so you can see it before picking. */
+@Composable
+fun ThemePicker(selected: String, onPick: (String) -> Unit) {
+    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        items(app.flixgoplxy.ui.theme.Themes.all.size) { i ->
+            val t = app.flixgoplxy.ui.theme.Themes.all[i]
+            val on = t.id == selected
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+            val interaction = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val focused by interaction.collectIsFocusedAsState()
+            Column(
+                Modifier
+                    .width(150.dp)
+                    .androidx_selectable(on, interaction) { onPick(t.id) }
+                    .semantics { contentDescription = "${t.name} theme" + if (on) ", selected" else "" },
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(86.dp)
+                        .clip(shape)
+                        .background(t.background)
+                        .background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(t.glowA, androidx.compose.ui.graphics.Color.Transparent)))
+                        .border(if (on || focused) 2.5.dp else 1.dp,
+                            if (on || focused) androidx.compose.ui.graphics.Brush.linearGradient(listOf(t.primary, t.secondary))
+                            else androidx.compose.ui.graphics.SolidColor(t.outline), shape),
+                ) {
+                    // Mini card and button in the theme's own colours.
+                    Box(Modifier.padding(10.dp).size(30.dp, 42.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(t.cardRadius / 3))
+                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.Color(0xFF60A5FA), androidx.compose.ui.graphics.Color(0xFF312E81)))))
+                    Box(Modifier.align(Alignment.BottomEnd).padding(10.dp).size(64.dp, 22.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(minOf(t.buttonRadius, 11.dp)))
+                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(t.primary, t.secondary)))
+                        .then(if (t.glossy) Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to androidx.compose.ui.graphics.Color.White.copy(alpha = t.gloss), 0.5f to androidx.compose.ui.graphics.Color.Transparent)) else Modifier))
+                    if (on) Icon(Icons.Filled.Check, null, tint = t.primary, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(18.dp))
+                }
+                Text(t.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 6.dp))
+                Text(t.description, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary, maxLines = 2)
+            }
+        }
+    }
+}
+
+private fun Modifier.androidx_selectable(selected: Boolean, interaction: androidx.compose.foundation.interaction.MutableInteractionSource, onClick: () -> Unit) =
+    this.selectable(selected = selected, interactionSource = interaction, indication = androidx.compose.material3.ripple(), role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onClick)

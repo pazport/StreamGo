@@ -38,7 +38,10 @@ import app.flixgoplxy.ui.components.PlexImage
 import app.flixgoplxy.ui.components.ImageSize
 import app.flixgoplxy.ui.components.SectionRow
 import app.flixgoplxy.ui.components.rememberServerLoad
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
 import app.flixgoplxy.ui.theme.Flix
+import app.flixgoplxy.ui.components.PrimaryButton
 
 @Composable
 fun HomeScreen(onOpen: (Metadata) -> Unit) {
@@ -68,18 +71,28 @@ private fun Hero(item: Metadata, onPlay: () -> Unit, onInfo: () -> Unit) {
     val screenH = LocalConfiguration.current.screenHeightDp.dp
     BoxWithConstraints(Modifier.fillMaxWidth()) {
     val h = minOf(maxWidth * 9f / 16f, screenH * 0.6f)
-    Box(Modifier.fillMaxWidth().height(h)) {
+    val pal = Flix.palette
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(pal.cardRadius * 1.5f)
+    // Inset, rounded hero with a hairline edge; fades into the background on the left and bottom.
+    Box(
+        Modifier
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .fillMaxWidth()
+            .height(h)
+            .clip(shape)
+            .then(if (pal.edge.alpha > 0f) Modifier.border(1.dp, pal.edge, shape) else Modifier)
+    ) {
         PlexImage(item.backdropPath ?: item.posterPath, ImageSize.BACKDROP_W, ImageSize.BACKDROP_H, Modifier.fillMaxSize(), guid = item.backdropGuid, backdrop = true)
         Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color.Transparent, 1f to Flix.Background)
-            )
+            Modifier.fillMaxSize()
+                .background(Brush.horizontalGradient(0f to Flix.Background.copy(alpha = 0.92f), 0.5f to Flix.Background.copy(alpha = 0.45f), 1f to Color.Transparent))
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.6f to Color.Transparent, 1f to Flix.Background.copy(alpha = 0.85f)))
         )
-        Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
             Text(item.displayTitle, style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             item.subtitle?.let { Text(it, color = Flix.TextSecondary) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 10.dp)) {
-                Button(onClick = onPlay, colors = ButtonDefaults.buttonColors(containerColor = Flix.Cyan)) {
+                PrimaryButton(onClick = onPlay) {
                     Icon(Icons.Filled.PlayArrow, null); Text(if (item.progress != null) "Resume" else "Play")
                 }
                 OutlinedButton(onClick = onInfo) { Icon(Icons.Filled.Info, null); Text(" Details") }

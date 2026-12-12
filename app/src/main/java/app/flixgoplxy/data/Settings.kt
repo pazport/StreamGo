@@ -40,6 +40,8 @@ data class AppSettings(
     val audioPassthrough: Boolean = true,
     /** Switch to server conversion when this device can't play a file. */
     val autoFallback: Boolean = true,
+    /** Look of the app: one of [app.flixgoplxy.ui.theme.Themes]. */
+    val theme: String = "glass",
 ) {
     val isSignedIn get() = !userToken.isNullOrBlank()
     val hasServer get() = !serverUri.isNullOrBlank() && !serverToken.isNullOrBlank()
@@ -63,6 +65,7 @@ class SettingsStore(private val context: Context) {
         val diskBuffer = androidx.datastore.preferences.core.booleanPreferencesKey("disk_buffer")
         val audioPassthrough = androidx.datastore.preferences.core.booleanPreferencesKey("audio_passthrough")
         val autoFallback = androidx.datastore.preferences.core.booleanPreferencesKey("auto_fallback")
+        val theme = stringPreferencesKey("theme")
     }
 
     companion object {
@@ -90,6 +93,7 @@ class SettingsStore(private val context: Context) {
             diskBuffer = p[Keys.diskBuffer] ?: true,
             audioPassthrough = p[Keys.audioPassthrough] ?: true,
             autoFallback = p[Keys.autoFallback] ?: true,
+            theme = p[Keys.theme] ?: "glass",
         )
     }
 
@@ -125,5 +129,6 @@ class SettingsStore(private val context: Context) {
     suspend fun setDiskBuffer(on: Boolean) = context.dataStore.edit { it[Keys.diskBuffer] = on }
     suspend fun setAudioPassthrough(on: Boolean) = context.dataStore.edit { it[Keys.audioPassthrough] = on }
     suspend fun setAutoFallback(on: Boolean) = context.dataStore.edit { it[Keys.autoFallback] = on }
+    suspend fun setTheme(id: String) = context.dataStore.edit { it[Keys.theme] = id }
     suspend fun setMaxBitrate(kbps: Int) = context.dataStore.edit { it[Keys.maxBitrate] = kbps.coerceAtLeast(0) }
 }

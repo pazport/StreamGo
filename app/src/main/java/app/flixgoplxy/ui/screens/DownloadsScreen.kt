@@ -50,7 +50,7 @@ fun DownloadsScreen() {
                     when {
                         d.complete -> Text(listOfNotNull(d.info.subtitle, d.file.length().let { "%.1f GB".format(it / 1e9) }).joinToString(" · "))
                         d.failed -> Text("Failed — delete and try again")
-                        else -> LinearProgressIndicator(progress = { d.progress ?: 0f }, color = Flix.Cyan, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                        else -> LinearProgressIndicator(progress = { d.progress ?: 0f }, color = Flix.Primary, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
                     }
                 },
                 leadingContent = { PlexImage(d.info.thumb, ImageSize.POSTER_W, ImageSize.POSTER_H, Modifier.width(48.dp).padding(vertical = 2.dp)) },

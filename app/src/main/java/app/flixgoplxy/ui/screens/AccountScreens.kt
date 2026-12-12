@@ -183,7 +183,7 @@ fun SwitchUserScreen(onSwitched: (sameServer: Boolean) -> Unit, onOtherAccount: 
         val list = users
         if (list == null) {
             Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Flix.Cyan)
+                CircularProgressIndicator(color = Flix.Primary)
             }
         } else {
             UserPicker(
@@ -255,7 +255,7 @@ fun UserPicker(
                             if (user.protected) Icon(Icons.Filled.Lock, "PIN", Modifier.size(14.dp), tint = Flix.TextSecondary)
                             Text(user.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
                         }
-                        if (current) Text("Current", style = MaterialTheme.typography.labelMedium, color = Flix.Cyan)
+                        if (current) Text("Current", style = MaterialTheme.typography.labelMedium, color = Flix.Primary)
                         else if (user.admin) Text("Admin", style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
                     }
                 }
@@ -300,7 +300,7 @@ fun PinPad(title: String, onDismiss: () -> Unit, onPin: (String) -> Unit) {
                 repeat(4) { i ->
                     Box(
                         Modifier.size(16.dp).clip(CircleShape)
-                            .background(if (i < pin.length) Flix.Cyan else Flix.Surface)
+                            .background(if (i < pin.length) Flix.Primary else Flix.Surface)
                     )
                 }
             }

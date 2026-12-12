@@ -49,7 +49,7 @@ fun LibraryScreen(onOpen: (Metadata) -> Unit) {
                 items(list, key = { it.key }) { s ->
                     FilterChip(
                         selected = s.key == key, onClick = { selected = s.key }, label = { Text(s.title) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Flix.Cyan.copy(alpha = 0.25f)),
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Flix.Primary.copy(alpha = 0.25f)),
                     )
                 }
             }

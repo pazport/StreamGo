@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -78,7 +79,7 @@ fun <T> rememberServerLoad(vararg keys: Any?, block: suspend (FlixApp, PlexClien
 fun <T> LoadView(state: Load<T>, content: @Composable (T) -> Unit) {
     when (state) {
         Load.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = Flix.Cyan)
+            CircularProgressIndicator(color = Flix.Primary)
         }
         is Load.Failed -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
             Text("Couldn't load: ${state.message}", color = Flix.TextSecondary)
@@ -97,13 +98,17 @@ fun rememberServer(): PlexClient.Server? {
 
 /** Focus-aware card so D-pad navigation on TV shows where you are. */
 @Composable
-fun FocusCard(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun FocusCard(onClick: () -> Unit, modifier: Modifier = Modifier, shine: Boolean = true, content: @Composable () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    // Focused tiles lift slightly, so TV-remote focus is easy to follow.
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.04f else 1f, label = "focus")
     Box(
         modifier
-            .clip(RoundedCornerShape(10.dp))
-            .then(if (focused) Modifier.border(2.dp, Flix.Accent, RoundedCornerShape(10.dp)) else Modifier)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .then(if (shine) Modifier.cardFinish(focused) else Modifier
+                .clip(RoundedCornerShape(Flix.palette.cardRadius))
+                .then(if (focused) Modifier.border(2.dp, Flix.Accent, RoundedCornerShape(Flix.palette.cardRadius)) else Modifier))
             .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), onClick = onClick)
     ) { content() }
 }
@@ -253,7 +258,7 @@ fun ProgressBar(value: Float, modifier: Modifier = Modifier) =
     LinearProgressIndicator(
         progress = { value },
         modifier = modifier.fillMaxWidth().height(4.dp),
-        color = Flix.Cyan,
+        color = Flix.Primary,
         trackColor = Color.Black.copy(alpha = 0.6f),
         drawStopIndicator = {},
         gapSize = 0.dp,
@@ -263,7 +268,7 @@ fun ProgressBar(value: Float, modifier: Modifier = Modifier) =
 fun Badge(text: String, modifier: Modifier = Modifier) =
     Box(
         modifier.clip(RoundedCornerShape(50)).background(Flix.Accent).padding(horizontal = 8.dp, vertical = 2.dp)
-    ) { Text(text, style = MaterialTheme.typography.labelMedium, color = Color.White) }
+    ) { Text(text, style = MaterialTheme.typography.labelMedium, color = Flix.OnPrimary) }
 
 @Composable
 fun SectionRow(title: String, items: List<Metadata>, wide: Boolean, onOpen: (Metadata) -> Unit) {

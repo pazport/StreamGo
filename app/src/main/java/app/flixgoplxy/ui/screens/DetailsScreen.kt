@@ -74,6 +74,7 @@ import app.flixgoplxy.ui.components.app
 import app.flixgoplxy.ui.components.formatDuration
 import app.flixgoplxy.ui.components.rememberServerLoad
 import app.flixgoplxy.ui.theme.Flix
+import app.flixgoplxy.ui.components.PrimaryButton
 import kotlinx.coroutines.launch
 
 @Composable
@@ -126,11 +127,11 @@ fun DetailsScreen(ratingKey: String, onOpen: (Metadata) -> Unit, onBack: () -> U
                 Text("Couldn't load: $error", color = Flix.TextSecondary)
             }
             else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                androidx.compose.material3.CircularProgressIndicator(color = Flix.Cyan)
+                androidx.compose.material3.CircularProgressIndicator(color = Flix.Primary)
             }
         }
         IconButton(onClick = onBack, modifier = Modifier.padding(8.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.4f))) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
         }
     }
 }
@@ -187,7 +188,7 @@ private fun Header(item: Metadata) {
 @Composable
 private fun SmallSpinner() {
     Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-        androidx.compose.material3.CircularProgressIndicator(color = Flix.Cyan, modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
+        androidx.compose.material3.CircularProgressIndicator(color = Flix.Primary, modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
     }
 }
 
@@ -243,7 +244,7 @@ private fun ShowPlay(item: Metadata) {
 
     val p = pick
     if (p == null) {
-        if (!loaded) Button(onClick = {}, enabled = false) {
+        if (!loaded) PrimaryButton(onClick = {}, enabled = false) {
             Icon(Icons.Filled.PlayArrow, null); Text("Play")
         }
         return
@@ -252,9 +253,8 @@ private fun ShowPlay(item: Metadata) {
     val code = "S${ep.parentIndex ?: 0} · E${ep.index ?: 0}"
     if (p.resume) ep.progress?.let { ProgressBar(it, Modifier.widthIn(max = 360.dp).clip(RoundedCornerShape(2.dp))); Spacer(Modifier.height(10.dp)) }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Button(
+        PrimaryButton(
             onClick = { context.startActivity(PlayerActivity.intent(context, ep.ratingKey, fromStart = !p.resume, localFile = app.downloads.completedFile(ep.ratingKey))) },
-            colors = ButtonDefaults.buttonColors(containerColor = Flix.Cyan),
             modifier = Modifier.focusRequester(play),
         ) {
             Icon(Icons.Filled.PlayArrow, null)
@@ -279,9 +279,8 @@ private fun Actions(item: Metadata) {
 
     item.progress?.let { ProgressBar(it, Modifier.widthIn(max = 360.dp).clip(RoundedCornerShape(2.dp))); Spacer(Modifier.height(10.dp)) }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Button(
+        PrimaryButton(
             onClick = { context.startActivity(PlayerActivity.intent(context, item.ratingKey, localFile = app.downloads.completedFile(item.ratingKey))) },
-            colors = ButtonDefaults.buttonColors(containerColor = Flix.Cyan),
             modifier = Modifier.focusRequester(play),
         ) {
             Icon(Icons.Filled.PlayArrow, null)
@@ -307,7 +306,7 @@ private fun Actions(item: Metadata) {
 
 @Composable
 private fun Summary(item: Metadata, maxLines: Int) {
-    item.tagline?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = Flix.Cyan); Spacer(Modifier.height(6.dp)) }
+    item.tagline?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = Flix.Primary); Spacer(Modifier.height(6.dp)) }
     item.summary?.let { Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = maxLines, overflow = TextOverflow.Ellipsis) }
 }
 
@@ -332,7 +331,7 @@ private fun Extras(item: Metadata) {
 
 @Composable
 private fun EpisodeRow(ep: Metadata, onClick: () -> Unit) {
-    FocusCard(onClick, Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+    FocusCard(onClick, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), shine = false) {
         Row(Modifier.fillMaxWidth().background(Flix.Surface)) {
             Box(Modifier.width(150.dp).aspectRatio(16f / 9f)) {
                 PlexImage(ep.thumb, 320, 180, Modifier.fillMaxSize(), guid = ep.guid)

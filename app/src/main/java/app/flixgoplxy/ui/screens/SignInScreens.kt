@@ -48,6 +48,7 @@ import app.flixgoplxy.data.PlexResource
 import app.flixgoplxy.ui.components.app
 import app.flixgoplxy.ui.components.FocusCard
 import app.flixgoplxy.ui.theme.Flix
+import app.flixgoplxy.ui.components.PrimaryButton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -102,7 +103,7 @@ fun SignInScreen(onSignedIn: () -> Unit) {
             val p = pin
             when {
                 error != null -> Text("Couldn't reach plex.tv: $error", color = Flix.TextSecondary, textAlign = TextAlign.Center)
-                p == null -> CircularProgressIndicator(color = Flix.Cyan)
+                p == null -> CircularProgressIndicator(color = Flix.Primary)
                 else -> {
                     Text("On any device, go to plex.tv/link and enter:", color = Flix.TextSecondary, textAlign = TextAlign.Center)
                     Box(
@@ -111,9 +112,8 @@ fun SignInScreen(onSignedIn: () -> Unit) {
                         Text(p.code, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 40.sp, letterSpacing = 8.sp)
                     }
                     Text("or", color = Flix.TextSecondary)
-                    Button(
+                    PrimaryButton(
                         onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(app.plex.authUrl(clientId, p)))) },
-                        colors = ButtonDefaults.buttonColors(containerColor = Flix.Cyan),
                     ) { Text("Sign in with browser") }
                     Row3Dots()
                 }
@@ -149,7 +149,7 @@ fun ServerPickerScreen(onPicked: () -> Unit, onSignOut: () -> Unit) {
         Spacer(Modifier.height(16.dp))
         when {
             error != null -> Text("Couldn't load servers: $error", color = Flix.TextSecondary)
-            servers == null -> CircularProgressIndicator(color = Flix.Cyan)
+            servers == null -> CircularProgressIndicator(color = Flix.Primary)
             servers!!.isEmpty() -> Text("No servers on this account.", color = Flix.TextSecondary)
             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weightFill()) {
                 items(servers!!, key = { it.clientIdentifier }) { srv ->
@@ -171,7 +171,7 @@ fun ServerPickerScreen(onPicked: () -> Unit, onSignOut: () -> Unit) {
                         ListItem(
                             headlineContent = { Text(srv.name) },
                             supportingContent = { Text(if (srv.owned) "Your server" else "Shared with you") },
-                            leadingContent = { Icon(Icons.Filled.Dns, null, tint = Flix.Cyan) },
+                            leadingContent = { Icon(Icons.Filled.Dns, null, tint = Flix.Primary) },
                             trailingContent = {
                                 if (connecting == srv.clientIdentifier) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                             },

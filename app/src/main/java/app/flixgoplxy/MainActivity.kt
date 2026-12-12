@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import kotlinx.coroutines.launch
 import app.flixgoplxy.ui.theme.Flix
 import app.flixgoplxy.ui.theme.FlixTheme
+import app.flixgoplxy.ui.theme.flixBackdrop
 import app.flixgoplxy.ui.components.BarItem
 import app.flixgoplxy.ui.components.CompactBottomBar
 import app.flixgoplxy.update.UpdateState
@@ -63,7 +64,21 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { FlixTheme { Root() } }
+        val app = application as app.flixgoplxy.FlixApp
+        setContent {
+            val settings by app.settings.flow.collectAsState(initial = null)
+            val themeId = settings?.theme
+            FlixTheme(themeId) {
+                // Status/navigation bar icons dark on the light theme, light on the dark ones.
+                val dark = Flix.palette.dark
+                LaunchedEffect(dark) {
+                    val style = if (dark) androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    else androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                    enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                }
+                Box(Modifier.fillMaxSize().flixBackdrop()) { Root() }
+            }
+        }
     }
 }
 
@@ -90,7 +105,7 @@ private fun Root() {
 
     val s = settings
     if (s == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Flix.Cyan) }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Flix.Primary) }
         return
     }
     val start = when {
@@ -110,7 +125,8 @@ private fun Root() {
     fun resetTo(dest: String) = nav.navigate(dest) { popUpTo(0) { inclusive = true } }
 
     Scaffold(
-        containerColor = Flix.Background,
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        contentColor = Flix.TextPrimary,
         topBar = {
             androidx.compose.foundation.layout.Column {
                 if (showBar) androidx.compose.foundation.layout.Row(

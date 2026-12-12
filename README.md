@@ -16,6 +16,8 @@ Jetpack Compose and Media3 ExoPlayer.
   `download/ParallelDownloader.kt`.
 - Downloads for offline viewing, resumable after interruption.
 - A 2 GB disk cache of streamed data, so seeking back doesn't re-download.
+- **Themes** (Settings → Appearance): Midnight Glass (glossy, default), Aurora Gloss (glossy),
+  OLED Minimal, Slate Soft and Frost Light (glossy, light). The change applies at once.
 - Quality: Original (direct play) or a server transcode at 20/12/8/4/2 Mbps.
 - **4K playback:**
   - **Disk buffer:** the buffer-ahead target is also kept on storage, so 4K remuxes at 50–80 Mbps
