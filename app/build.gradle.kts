@@ -82,6 +82,7 @@ android {
             // UI previews are saved here when set: ./gradlew testDebugUnitTest -PpreviewDir=/some/dir
             (project.findProperty("previewDir") as String?)?.let { dir ->
                 it.systemProperty("preview.dir", dir)
+                (project.findProperty("whatsNewJson") as String?)?.let { f -> it.systemProperty("whatsnew.json", f) }
                 it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
             }
         }

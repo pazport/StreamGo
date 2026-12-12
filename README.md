@@ -200,6 +200,12 @@ Settings → Updates:
   **Install update** button.
 - **Check for updates now:** checks straight away.
 
+After an update, a **What's new** popup lists the changes since the version you last had
+(Settings → Updates → **What's new** shows it again). The notes come from the commit messages:
+CI turns the commits since the previous release into notes (`tools/release_notes.py`), bundles
+them in the APK and uses them for the GitHub release page. Commits that only touch docs, tooling
+or CI aren't listed.
+
 The app reads `version.json` from this repo's latest release. It contains the version number,
 the APK link, the APK's SHA-256 and the signing-key fingerprint. Before installing, the app checks the
 download against the SHA-256 and waits until nothing is playing.

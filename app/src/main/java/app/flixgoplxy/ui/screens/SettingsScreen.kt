@@ -1,5 +1,7 @@
 package app.flixgoplxy.ui.screens
 
+import app.flixgoplxy.ui.components.WhatsNewDialog
+import app.flixgoplxy.data.WhatsNew
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -214,6 +216,12 @@ private fun UpdatesSection(settings: AppSettings) {
     Text(updateStatusText(state), style = MaterialTheme.typography.bodyMedium)
     UpdateActions(state, Modifier.fillMaxWidth())
     OutlinedButton(onClick = { app.updates.checkNow() }, modifier = Modifier.fillMaxWidth()) { Text("Check for updates now") }
+    val notes = androidx.compose.runtime.remember { WhatsNew.bundled(context).filter { it.changes.isNotEmpty() } }
+    var showNotes by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (notes.isNotEmpty()) {
+        OutlinedButton(onClick = { showNotes = true }, modifier = Modifier.fillMaxWidth()) { Text("What's new") }
+    }
+    if (showNotes) WhatsNewDialog(notes, onDismiss = { showNotes = false }, title = "Recent updates")
 }
 
 fun updateStatusText(state: UpdateState): String = when (state) {

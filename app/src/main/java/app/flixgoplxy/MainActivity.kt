@@ -1,5 +1,8 @@
 package app.flixgoplxy
 
+import app.flixgoplxy.BuildConfig
+import app.flixgoplxy.ui.components.WhatsNewDialog
+import app.flixgoplxy.data.WhatsNew
 import app.flixgoplxy.data.MetadataCache
 import android.Manifest
 import android.os.Build
@@ -24,6 +27,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -103,6 +109,23 @@ private fun Root() {
         app.settings.current() // makes sure a client id exists
         if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
+
+    // After an update: what changed since the version last seen, once.
+    var whatsNew by remember { mutableStateOf<List<WhatsNew.Release>>(emptyList()) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) {
+        val current = BuildConfig.VERSION_NAME
+        val last = app.settings.current().lastSeenVersion
+        whatsNew = WhatsNew.onStart(
+            WhatsNew.bundled(context), last, current,
+            isUpdate = WhatsNew.isUpdate(context),
+        )
+        if (whatsNew.isEmpty()) app.settings.setLastSeenVersion(current)
+    }
+    if (whatsNew.isNotEmpty()) WhatsNewDialog(whatsNew, onDismiss = {
+        whatsNew = emptyList()
+        scope.launch { app.settings.setLastSeenVersion(BuildConfig.VERSION_NAME) }
+    })
 
     val s = settings
     if (s == null) {

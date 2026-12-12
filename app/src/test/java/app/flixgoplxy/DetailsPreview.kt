@@ -1,6 +1,7 @@
 package app.flixgoplxy
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import app.flixgoplxy.data.ContainerResponse
 import app.flixgoplxy.data.MetadataCache
@@ -52,6 +53,31 @@ class DetailsPreview {
     }]}}
     """.trimIndent()
 
+
+    @Test fun renderWhatsNew() {
+        val dir = System.getProperty("preview.dir")
+        assumeTrue(dir != null)
+        val notes = app.flixgoplxy.data.WhatsNew.parse(File(System.getProperty("whatsnew.json") ?: return).readText())
+            .filter { it.changes.isNotEmpty() }.take(3)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { FlixTheme(Themes.DEFAULT_ID) {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().then(androidx.compose.ui.Modifier)) {
+                app.flixgoplxy.ui.components.WhatsNewDialog(notes, onDismiss = {})
+            }
+        } }
+        rule.mainClock.advanceTimeBy(1_000)
+        val bmp = Bitmap.createBitmap(1280, 1000, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+        canvas.drawColor(0xFF0B1020.toInt())
+        // The dialog is its own window: draw every window's views.
+        val roots = Class.forName("android.view.WindowManagerGlobal").getMethod("getInstance").invoke(null).let { wmg ->
+            @Suppress("UNCHECKED_CAST")
+            (wmg.javaClass.getDeclaredField("mViews").apply { isAccessible = true }.get(wmg) as List<android.view.View>)
+        }
+        roots.last().draw(canvas)
+        File(dir!!).mkdirs()
+        File(dir, "whatsnew.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
 
     @Test fun render() {
         val dir = System.getProperty("preview.dir")

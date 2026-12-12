@@ -8,3 +8,5 @@ captures/
 *.keystore
 *.jks
 app/signing/
+# Made by CI from the commit history (tools/release_notes.py)
+app/src/main/assets/whats_new.json

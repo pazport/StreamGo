@@ -23,6 +23,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history and tags: release notes are the commits since the previous release.
+          fetch-depth: 0
 
       - uses: actions/setup-java@v4
         with:
@@ -51,6 +54,14 @@ jobs:
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "Version $name ($code)"
+
+      - name: Release notes
+        run: |
+          # Bundled in the APK for the "What's new" popup, and used for the release page.
+          mkdir -p dist app/src/main/assets
+          python3 tools/release_notes.py "${{ steps.version.outputs.name }}" \
+            app/src/main/assets/whats_new.json "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
 
       - name: Decode signing key from secrets (optional)
         env:
@@ -109,7 +120,7 @@ jobs:
             --arg sha "$(sha256sum "dist/$apk" | cut -d' ' -f1)" \
             --arg signer "$signer" \
             --arg release "https://github.com/$UPDATE_REPO/releases/tag/v${{ steps.version.outputs.name }}" \
-            --arg notes "$(git log -1 --pretty=%s)" \
+            --arg notes "$(python3 -c 'import json,sys; c=json.load(open(sys.argv[1]))[0]["changes"]; print("; ".join(x["title"] for x in c))' app/src/main/assets/whats_new.json)" \
             '{versionCode: $code, versionName: $name, apkUrl: $url, sha256: $sha, signerSha256: $signer, releaseUrl: $release, notes: $notes}' > dist/version.json
           cat dist/version.json
 
@@ -148,10 +159,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if [ "$SIGNED_WITH" = debug ]; then
+            printf '%s\n\n' '> ⚠️ Signed with a temporary debug key (signing secrets were not set). Uninstall older versions before installing this one.' \
+              | cat - "$RUNNER_TEMP/notes.md" > "$RUNNER_TEMP/notes2.md" && mv "$RUNNER_TEMP/notes2.md" "$RUNNER_TEMP/notes.md"
+          fi
           gh release create "v${{ steps.version.outputs.name }}" dist/*.apk dist/*.zip dist/version.json \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
             --title "FlixGoPlxy v${{ steps.version.outputs.name }}" \
-            --generate-notes \
-            --notes "$( [ "$SIGNED_WITH" = debug ] && echo '> ⚠️ Signed with a temporary debug key (signing secrets were not set). Uninstall older versions before installing this one.' )"
+            --notes-file "$RUNNER_TEMP/notes.md"
 
