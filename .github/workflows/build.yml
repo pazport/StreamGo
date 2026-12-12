@@ -89,6 +89,8 @@ jobs:
           mkdir -p dist
           apk="FlixGoPlxy-v${{ steps.version.outputs.name }}.apk"
           cp app/build/outputs/apk/release/app-release.apk "dist/$apk"
+          # Same file under a fixed name, so .../releases/latest/download/FlixGoPlxy.apk always works.
+          cp "dist/$apk" dist/FlixGoPlxy.apk
           # Fingerprint of the signing key: the app skips updates it couldn't install anyway.
           signer=""
           for bt in $(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* | sort -Vr); do
@@ -134,6 +136,7 @@ jobs:
           zip_name="FlixGoPlxy-Roku-v${{ steps.version.outputs.name }}.zip"
           (cd "$stage" && zip -qr -X "$GITHUB_WORKSPACE/dist/$zip_name" manifest source components images)
           unzip -l "dist/$zip_name" | tail -1
+          cp "dist/$zip_name" dist/FlixGoPlxy-Roku.zip
 
       - uses: actions/upload-artifact@v4
         with:

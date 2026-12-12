@@ -3,6 +3,98 @@
 An Android client (phone and Android TV) for your own Plex Media Server, built with Kotlin,
 Jetpack Compose and Media3 ExoPlayer.
 
+## Installing
+
+Download links (always the newest release):
+
+- Android: **https://github.com/pazport/flixgoplxy/releases/latest/download/FlixGoPlxy.apk**
+- Roku: **https://github.com/pazport/flixgoplxy/releases/latest/download/FlixGoPlxy-Roku.zip**
+
+All releases, with version numbers and notes: https://github.com/pazport/flixgoplxy/releases
+
+The Android app needs **Android 8.0 or newer** on an ARM device. That covers almost every
+phone, tablet, Fire TV and Android TV box from the last several years. After the first install
+it updates itself (see [In-app updates](#in-app-updates)).
+
+### Android phones and tablets
+
+1. On the phone, open the Android download link above in Chrome (or any browser).
+2. When the download finishes, tap **Open** (or open it from the notification or the Files app).
+3. Android asks to allow installs from this source: tap **Settings**, turn on **Allow from this
+   source**, then go back.
+4. Tap **Install**, then **Open**.
+
+If Chrome warns that the file might be harmful, tap **Download anyway**. Google Play Protect may
+also ask to scan the app; either choice lets you install it.
+
+### Amazon Fire TV (Fire TV Stick, Stick 4K / 4K Max, Fire TV Cube, Fire TV smart TVs)
+
+Fire TV needs **Fire OS 7 or newer** (Settings → My Fire TV → About shows the version).
+
+1. **Turn on developer options.** Settings → My Fire TV → **About**, then press the select
+   button on the first item (your device's name) **7 times** until it says you're a developer.
+   (Older Fire TVs already show Developer Options; skip this step.)
+2. **Install Downloader.** On the Fire TV home screen, search for **Downloader** (the orange
+   icon, by AFTVnews) and install it. It's free.
+3. **Allow Downloader to install apps.** Settings → My Fire TV → **Developer Options** →
+   **Install unknown apps** → turn **Downloader** on. (Some versions call this "Apps from Unknown
+   Sources": turn it on.)
+4. Open Downloader, select the address box on the Home tab, and type the Android download
+   link above. Select **Go**.
+5. When it finishes downloading, select **Install**, then **Open** (or **Done**: FlixGoPlxy is
+   then under Apps on the home screen; you can move it to the front row).
+6. Back in Downloader you can **Delete** the downloaded file to free up space.
+
+### NVIDIA Shield / Shield Pro and other Android TV boxes
+
+1. In the Google Play Store on the Shield, install **Downloader** (by AFTVnews).
+2. Open Downloader, type the Android download link above in the address box, and select **Go**.
+3. The first time, Android TV asks to allow installs from Downloader: open **Settings**, turn on
+   **Downloader**, then go back.
+   (Or set it beforehand: Settings → Device Preferences → Security & restrictions →
+   **Unknown sources** → Downloader on.)
+4. Select **Install**, then **Open**.
+
+Instead of Downloader you can copy the APK to a USB stick and open it with a file manager on
+the box (for example **File Commander** or **X-plore** from the Play Store), or use the
+**Send files to TV** app from a phone.
+
+### Google TV (Chromecast with Google TV, Google TV Streamer, Google TV smart TVs)
+
+Google TV hides the setting until developer mode is on:
+
+1. Settings → System → **About**, then select **Android TV OS build** **7 times** until it says
+   you're a developer.
+2. Install **Downloader** from the Play Store (search with your voice or the search bar).
+3. Settings → Apps → **Security & restrictions** → **Unknown sources** → turn **Downloader** on.
+4. Follow steps 2 and 4 of the Shield instructions above.
+
+### Roku (Roku players, Roku Streaming Sticks, Roku TVs from TCL, Hisense and others)
+
+Roku has no APKs; the Roku channel is installed as a developer channel from a computer on the
+same home network.
+
+1. **Turn on developer mode.** On the Roku remote press:
+   **Home ×3, Up ×2, Right, Left, Right, Left, Right**.
+   A Developer Settings screen appears. Note the address it shows (for example
+   `http://192.168.1.50`), select **Enable installer and restart**, accept the agreement, choose a
+   **password** and let the Roku restart.
+2. **Download the Roku zip** above on a computer (don't unzip it).
+3. **Open the Roku's installer:** on the computer, type the Roku's address in a browser. Sign in
+   with user name **rokudev** and the password you chose.
+4. Select **Upload**, pick `FlixGoPlxy-Roku.zip`, then select **Install with zip**. The channel
+   opens on the TV straight away and appears on the Roku home screen.
+
+To update, download the newer zip and do steps 3–4 again (the button says **Replace with
+zip**). A Roku keeps one developer channel at a time; it stays after restarts but is removed by
+a factory reset. If you forget the Roku's address: Settings → Network → About.
+
+### First start (all devices)
+
+1. Open FlixGoPlxy. It shows a code.
+2. On a phone or computer, go to **plex.tv/link**, sign in to Plex and enter the code.
+3. Pick your server. On a TV, use the remote's arrows and select; Back goes back.
+
 ## Features
 
 - Sign in with your Plex account (plex.tv/link code or browser) and pick a server.
@@ -113,17 +205,9 @@ says so and links to the release page instead of trying to install it.
 
 ## Roku channel
 
-Each release also has a `FlixGoPlxy-Roku-vX.Y.Z.zip`. It's a sideloaded (developer) channel,
-not one from the Roku Channel Store.
-
-1. On the Roku remote press **Home ×3, Up ×2, Right, Left, Right, Left, Right**. Turn on
-   developer mode, set a password and let the Roku restart. Note the IP address it shows.
-2. On a computer on the same network, open `http://<roku-ip>` in a browser and sign in as
-   `rokudev` with that password.
-3. Upload the zip and press **Install**. The channel opens straight away and stays on the
-   home screen.
-
-To update, upload the newer zip the same way. A Roku holds one sideloaded channel at a time.
+Each release also has the Roku channel as a zip (`FlixGoPlxy-Roku.zip`, and the same file
+with its version number). See [Installing → Roku](#roku-roku-players-roku-streaming-sticks-roku-tvs-from-tcl-hisense-and-others)
+for how to put it on a Roku.
 
 What it does: sign in with a code at plex.tv/link, pick a server, home rows and Continue
 watching, libraries, search, show/season/episode pages, the Play button that resumes or goes to
