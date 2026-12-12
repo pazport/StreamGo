@@ -7,7 +7,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -172,23 +174,67 @@ class PlexClient(val http: OkHttpClient) {
         }
     }
 
-    private val onlineArt = java.util.concurrent.ConcurrentHashMap<String, Pair<String?, String?>>()
+    @kotlinx.serialization.Serializable
+    private data class ArtEntry(val poster: String? = null, val backdrop: String? = null)
+
+    private val onlineArt = java.util.concurrent.ConcurrentHashMap<String, ArtEntry>()
+    private val inFlight = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<ArtEntry>>()
+    private var artFile: java.io.File? = null
+    private val saveScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private var saveJob: kotlinx.coroutines.Job? = null
+
+    /** Keeps online artwork lookups on disk, so they're instant after a restart. */
+    fun attachArtCache(file: java.io.File) {
+        artFile = file
+        runCatching {
+            if (file.exists()) onlineArt.putAll(json.decodeFromString<Map<String, ArtEntry>>(file.readText()))
+        }
+    }
+
+    private fun scheduleSave() {
+        val file = artFile ?: return
+        saveJob?.cancel()
+        saveJob = saveScope.launch {
+            kotlinx.coroutines.delay(2000)
+            runCatching {
+                val tmp = java.io.File(file.path + ".tmp")
+                tmp.writeText(json.encodeToString(kotlinx.serialization.builtins.MapSerializer(
+                    String.serializer(), ArtEntry.serializer()), HashMap(onlineArt)))
+                tmp.renameTo(file)
+            }
+        }
+    }
+
+    /** Cached online artwork for a Plex ID, without any network call. */
+    fun cachedOnlineArtwork(guid: String): Pair<String?, String?>? = onlineArt[guid]?.let { it.poster to it.backdrop }
 
     /**
      * Poster and backdrop for a Plex ID (plex://movie/…), from Plex's online metadata service.
-     * Used when the server has no copy of an image. Results are cached per ID.
+     * Used when the server has no copy of an image. Cached in memory and on disk; parallel
+     * requests for the same ID share one lookup.
      */
     suspend fun onlineArtwork(guid: String, userToken: String, clientId: String): Pair<String?, String?> {
-        onlineArt[guid]?.let { return it }
+        onlineArt[guid]?.let { return it.poster to it.backdrop }
         val id = guid.substringAfterLast('/')
         if (!guid.startsWith("plex://") || id.isBlank()) return null to null
-        val body = call(request("https://metadata.provider.plex.tv/library/metadata/$id", plexHeaders(clientId, userToken)).build())
-        val m = json.decodeFromString<OnlineResponse>(body).container.metadata.firstOrNull()
-        val poster = m?.thumb?.takeIf { it.startsWith("http") }
-            ?: m?.images?.firstOrNull { it.type == "coverPoster" || it.type == "snapshot" }?.url
-        val backdrop = m?.art?.takeIf { it.startsWith("http") }
-            ?: m?.images?.firstOrNull { it.type == "background" }?.url
-        return (poster to backdrop).also { onlineArt[guid] = it }
+        val entry = run {
+            inFlight.getOrPut(guid) {
+                saveScope.async {
+                    try {
+                        val body = call(request("https://metadata.provider.plex.tv/library/metadata/$id", plexHeaders(clientId, userToken)).build())
+                        val m = json.decodeFromString<OnlineResponse>(body).container.metadata.firstOrNull()
+                        val poster = m?.thumb?.takeIf { it.startsWith("http") }
+                            ?: m?.images?.firstOrNull { it.type == "coverPoster" || it.type == "snapshot" }?.url
+                        val backdrop = m?.art?.takeIf { it.startsWith("http") }
+                            ?: m?.images?.firstOrNull { it.type == "background" }?.url
+                        ArtEntry(poster, backdrop).also { onlineArt[guid] = it; scheduleSave() }
+                    } finally {
+                        inFlight.remove(guid)
+                    }
+                }
+            }.await()
+        }
+        return entry.poster to entry.backdrop
     }
 
     /** HTTP status the server gives for an item: tells "image missing" from "item missing". */

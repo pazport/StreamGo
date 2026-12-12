@@ -63,10 +63,12 @@ class FlixApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        plex.attachArtCache(java.io.File(filesDir, "online-artwork.json"))
         updates.startPolling()
         appScope.launch {
             settings.flow.collect { s ->
                 userToken = s.userToken
+                if (s.serverUri != _serverState.value?.uri) app.flixgoplxy.data.MetadataCache.clear()
                 _serverState.value = if (s.serverUri != null && s.serverToken != null)
                     PlexClient.Server(s.serverUri, s.serverToken, s.clientId) else null
             }

@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.flixgoplxy.FlixApp
 import app.flixgoplxy.data.Diagnostics
+import app.flixgoplxy.data.ImageRoutes
 import app.flixgoplxy.data.Metadata
 import app.flixgoplxy.data.PlexClient
 import app.flixgoplxy.ui.theme.Flix
@@ -107,10 +108,19 @@ fun FocusCard(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Comp
     ) { content() }
 }
 
+/** Standard sizes, so the same artwork is fetched once and reused from cache everywhere. */
+object ImageSize {
+    const val POSTER_W = 300; const val POSTER_H = 450
+    const val BACKDROP_W = 1280; const val BACKDROP_H = 720
+}
+
 /**
- * Loads Plex artwork. Tries, in order: the server's resized copy, the server's original,
- * then (if the server has no copy) the same artwork from Plex's online metadata service,
- * found by the item's Plex ID [guid]. [backdrop] picks background art over a poster online.
+ * Loads Plex artwork, fast:
+ *  1. A URL that worked before for this image (memory), or cached online artwork.
+ *  2. The server's resized copy, then its original.
+ *  3. Plex's online artwork, found by the item's Plex ID [guid].
+ * If the server keeps answering 404, step 3 is tried first (looked up in parallel), so images
+ * don't wait on requests that are going to fail.
  */
 @Composable
 fun PlexImage(
@@ -124,52 +134,77 @@ fun PlexImage(
 ) {
     val app = app()
     val server by app.serverState.collectAsState()
+    val host = server?.uri?.substringAfter("://")?.substringBefore('/') ?: ""
+    val key = "$path|$width|$height|$guid|$backdrop"
+
+    fun pickOnline(p: Pair<String?, String?>?) = p?.let { if (backdrop) it.second ?: it.first else it.first ?: it.second }
+
     val serverUrls = remember(server, path) {
         server?.let { app.plex.imageCandidates(it, path, width, height) } ?: emptyList()
     }
-    var attempt by remember(serverUrls, guid) { mutableIntStateOf(0) }
-    var onlineUrl by remember(guid) { mutableStateOf<String?>(null) }
-    var onlineTried by remember(guid) { mutableStateOf(false) }
-    var lastError by remember(serverUrls) { mutableStateOf<String?>(null) }
+    val skipServer = remember(server, key) { guid != null && ImageRoutes.serverLacksImages(host) }
+    var candidates by remember(server, key) {
+        val cachedOnline = guid?.let { pickOnline(app.plex.cachedOnlineArtwork(it)) }
+        val first = listOfNotNull(ImageRoutes.known(key))
+        val rest = if (skipServer) listOfNotNull(cachedOnline) + serverUrls else serverUrls + listOfNotNull(cachedOnline)
+        mutableStateOf((first + rest).distinct())
+    }
+    var index by remember(server, key) { mutableIntStateOf(0) }
+    var onlineTried by remember(server, key) { mutableStateOf(guid != null && app.plex.cachedOnlineArtwork(guid) != null) }
+    var lastError by remember(server, key) { mutableStateOf<String?>(null) }
 
-    val serverExhausted = attempt >= serverUrls.size
-    // Server had nothing usable: look the artwork up online by Plex ID.
-    LaunchedEffect(serverExhausted, guid, server) {
-        if (!serverExhausted || onlineTried || server == null) return@LaunchedEffect
-        onlineTried = true
-        val token = app.userToken
-        val online = if (guid != null && token != null) runCatching {
-            val (poster, art) = app.plex.onlineArtwork(guid, token, server!!.clientId)
-            if (backdrop) art ?: poster else poster ?: art
-        }.getOrNull() else null
-        if (online != null) {
-            onlineUrl = online
+    suspend fun lookupOnline(): String? {
+        val token = app.userToken ?: return null
+        val srv = server ?: return null
+        if (guid == null) return null
+        return runCatching { pickOnline(app.plex.onlineArtwork(guid, token, srv.clientId)) }.getOrNull()
+    }
+
+    // Server known to lack artwork: look it up online right away instead of after two 404s.
+    LaunchedEffect(server, key) {
+        if (skipServer && !onlineTried) {
+            onlineTried = true
+            lookupOnline()?.let { url ->
+                if (url !in candidates) candidates = candidates.take(index) + url + candidates.drop(index)
+            }
+        }
+    }
+
+    // Ran out of URLs: try online artwork once; if that fails too, record why.
+    val exhausted = index >= candidates.size
+    LaunchedEffect(exhausted, server, key) {
+        if (!exhausted || server == null) return@LaunchedEffect
+        val online = if (!onlineTried) { onlineTried = true; lookupOnline() } else null
+        if (online != null && online !in candidates) {
+            candidates = candidates + online
         } else if (serverUrls.isNotEmpty()) {
-            val key = path?.let { Regex("/library/metadata/(\\d+)/").find(it)?.groupValues?.get(1) }
-            val itemCode = key?.let { app.plex.itemStatus(server!!, it) }
+            val rk = path?.let { Regex("/library/metadata/(\\d+)/").find(it)?.groupValues?.get(1) }
+            val itemCode = rk?.let { app.plex.itemStatus(server!!, it) }
             Diagnostics.record(
                 "Image $path",
                 "${lastError ?: "failed"}; server says item " +
                     (when (itemCode) { null -> "?"; 200 -> "exists (image missing on server)"; else -> "HTTP $itemCode" }) +
                     "; online artwork " + (if (guid == null) "unavailable (no Plex ID)" else "not found") +
-                    "; server ${server!!.uri.substringAfter("://").substringBefore('/')}"
+                    "; server $host"
             )
         }
     }
 
     Box(modifier.background(Flix.SurfaceHigh)) {
-        val url = serverUrls.getOrNull(attempt) ?: onlineUrl
+        val url = candidates.getOrNull(index)
         if (url != null) AsyncImage(
             model = url,
             contentDescription = null,
             contentScale = if (crop) ContentScale.Crop else ContentScale.Fit,
             modifier = Modifier.fillMaxSize(),
+            onSuccess = {
+                ImageRoutes.remember(key, url)
+                if (url in serverUrls) ImageRoutes.serverHit(host)
+            },
             onError = { state ->
                 lastError = state.result.throwable.message ?: state.result.throwable.javaClass.simpleName
-                if (url == onlineUrl) {
-                    Diagnostics.record("Online image $guid", lastError ?: "")
-                    onlineUrl = null
-                } else attempt++
+                if (url in serverUrls && lastError?.contains("404") == true) ImageRoutes.serverMiss(host)
+                index++
             },
         )
     }
@@ -180,7 +215,7 @@ fun PosterCard(item: Metadata, onClick: () -> Unit, width: Dp? = 116.dp, modifie
     Column(if (width != null) modifier.width(width) else modifier.fillMaxWidth()) {
         FocusCard(onClick) {
             Box {
-                PlexImage(item.posterPath, 300, 450, Modifier.fillMaxWidth().aspectRatio(2f / 3f), guid = item.posterGuid)
+                PlexImage(item.posterPath, ImageSize.POSTER_W, ImageSize.POSTER_H, Modifier.fillMaxWidth().aspectRatio(2f / 3f), guid = item.posterGuid)
                 item.progress?.let { ProgressBar(it, Modifier.align(Alignment.BottomCenter)) }
                 if (item.type == "show" && item.leafCount != null && item.viewedLeafCount != null) {
                     val left = item.leafCount - item.viewedLeafCount
@@ -201,7 +236,7 @@ fun WideCard(item: Metadata, onClick: () -> Unit, modifier: Modifier = Modifier)
     Column(modifier.width(240.dp)) {
         FocusCard(onClick) {
             Box {
-                PlexImage(item.backdropPath ?: item.thumb, 480, 270, Modifier.fillMaxWidth().aspectRatio(16f / 9f), guid = item.backdropGuid, backdrop = true)
+                PlexImage(item.backdropPath ?: item.thumb, ImageSize.BACKDROP_W, ImageSize.BACKDROP_H, Modifier.fillMaxWidth().aspectRatio(16f / 9f), guid = item.backdropGuid, backdrop = true)
                 item.progress?.let { ProgressBar(it, Modifier.align(Alignment.BottomCenter)) }
             }
         }

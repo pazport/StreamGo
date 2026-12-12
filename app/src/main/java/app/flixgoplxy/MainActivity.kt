@@ -1,5 +1,6 @@
 package app.flixgoplxy
 
+import app.flixgoplxy.data.MetadataCache
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
@@ -98,7 +99,10 @@ private fun Root() {
     val route = backStack?.destination?.route
     val showBar = Tab.entries.any { it.route == route }
 
-    fun open(m: Metadata) = nav.navigate("details/${m.ratingKey}")
+    fun open(m: Metadata) {
+        MetadataCache.seed(m)
+        nav.navigate("details/${m.ratingKey}")
+    }
     fun resetTo(dest: String) = nav.navigate(dest) { popUpTo(0) { inclusive = true } }
 
     Scaffold(

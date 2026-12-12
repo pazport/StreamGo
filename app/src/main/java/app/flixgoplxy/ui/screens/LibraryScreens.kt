@@ -1,5 +1,6 @@
 package app.flixgoplxy.ui.screens
 
+import app.flixgoplxy.data.MetadataCache
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -59,7 +60,7 @@ fun LibraryScreen(onOpen: (Metadata) -> Unit) {
                 }
             }
             if (key != null) {
-                val items = rememberServerLoad(key, sort) { app, server -> app.plex.sectionItems(server, key, sort) }
+                val items = rememberServerLoad(key, sort) { app, server -> app.plex.sectionItems(server, key, sort).also { MetadataCache.seed(it) } }
                 LoadView(items) { PosterGrid(it, onOpen) }
             }
         }
@@ -90,7 +91,7 @@ fun SearchScreen(onOpen: (Metadata) -> Unit) {
         results = Load.Loading
         results = try {
             val server = app.server() ?: error("No server")
-            Load.Ready(app.plex.search(server, query))
+            Load.Ready(app.plex.search(server, query).also { MetadataCache.seed(it) })
         } catch (e: Exception) { Load.Failed(e.message ?: "error") }
     }
     Column(Modifier.fillMaxSize()) {

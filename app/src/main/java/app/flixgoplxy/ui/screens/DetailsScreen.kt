@@ -52,10 +52,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.flixgoplxy.data.Metadata
+import app.flixgoplxy.data.MetadataCache
+import androidx.compose.foundation.layout.size
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import app.flixgoplxy.player.PlayerActivity
 import app.flixgoplxy.ui.components.FocusCard
 import app.flixgoplxy.ui.components.LoadView
 import app.flixgoplxy.ui.components.PlexImage
+import app.flixgoplxy.ui.components.ImageSize
 import app.flixgoplxy.ui.components.ProgressBar
 import app.flixgoplxy.ui.components.SectionRow
 import app.flixgoplxy.ui.components.app
@@ -64,24 +69,57 @@ import app.flixgoplxy.ui.components.rememberServerLoad
 import app.flixgoplxy.ui.theme.Flix
 import kotlinx.coroutines.launch
 
-private data class Details(val item: Metadata, val children: List<Metadata>)
-
 @Composable
 fun DetailsScreen(ratingKey: String, onOpen: (Metadata) -> Unit, onBack: () -> Unit) {
-    val state = rememberServerLoad(ratingKey) { app, server ->
-        val item = app.plex.metadata(server, ratingKey) ?: error("Not found")
-        val children = if (item.type == "show" || item.type == "season") app.plex.children(server, ratingKey) else emptyList()
-        Details(item, children)
-    }
-    Box(Modifier.fillMaxSize()) {
-        LoadView(state) { (item, children) ->
-            LazyColumn(Modifier.fillMaxSize()) {
-                item { Header(item) }
-                when (item.type) {
-                    "show" -> item { SectionRow("Seasons", children, wide = false, onOpen = onOpen) }
-                    "season" -> items(children, key = { it.ratingKey }) { ep -> EpisodeRow(ep) { onOpen(ep) } }
+    val app = app()
+    // Show what the list already knew straight away; fill in the rest as it arrives.
+    var item by remember(ratingKey) { mutableStateOf(MetadataCache.peek(ratingKey)) }
+    var children by remember(ratingKey) { mutableStateOf(MetadataCache.childrenOf(ratingKey)) }
+    var error by remember(ratingKey) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(ratingKey) {
+        val server = app.server() ?: run { error = "No server selected"; return@LaunchedEffect }
+        coroutineScope {
+            // Full metadata and children load at the same time.
+            val type = item?.type
+            val kids = if (type == null || type == "show" || type == "season") async {
+                runCatching { app.plex.children(server, ratingKey) }.getOrNull()
+            } else null
+            if (MetadataCache.fullOrNull(ratingKey) == null) {
+                try {
+                    app.plex.metadata(server, ratingKey)?.let { MetadataCache.putFull(it); item = it }
+                        ?: run { if (item == null) error = "Not found" }
+                } catch (e: Exception) {
+                    if (item == null) error = e.message ?: "Couldn't load"
                 }
-                item { Spacer(Modifier.height(32.dp)) }
+            }
+            val t = item?.type
+            if (t == "show" || t == "season") {
+                kids?.await()?.let { MetadataCache.putChildren(ratingKey, it); children = it }
+            } else kids?.cancel()
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        val current = item
+        when {
+            current != null -> LazyColumn(Modifier.fillMaxSize()) {
+                item(key = "header") { Header(current) }
+                val kids = children
+                when (current.type) {
+                    "show" -> item(key = "seasons") {
+                        if (kids != null) SectionRow("Seasons", kids, wide = false, onOpen = onOpen) else SmallSpinner()
+                    }
+                    "season" -> if (kids != null) items(kids, key = { it.ratingKey }) { ep -> EpisodeRow(ep) { onOpen(ep) } }
+                        else item(key = "loading") { SmallSpinner() }
+                }
+                item(key = "end") { Spacer(Modifier.height(32.dp)) }
+            }
+            error != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Couldn't load: $error", color = Flix.TextSecondary)
+            }
+            else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.CircularProgressIndicator(color = Flix.Cyan)
             }
         }
         IconButton(onClick = onBack, modifier = Modifier.padding(8.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.4f))) {
@@ -100,13 +138,13 @@ private fun Header(item: Metadata) {
             // Tablet / TV: artwork fills the top of the screen, details sit on top of it.
             val h = minOf(maxWidth * 9f / 16f, screenH * 0.85f)
             Box(Modifier.fillMaxWidth().height(h)) {
-                PlexImage(item.backdropPath ?: item.posterPath, 1920, 1080, Modifier.fillMaxSize(), guid = item.backdropGuid, backdrop = true)
+                PlexImage(item.backdropPath ?: item.posterPath, ImageSize.BACKDROP_W, ImageSize.BACKDROP_H, Modifier.fillMaxSize(), guid = item.backdropGuid, backdrop = true)
                 Box(Modifier.fillMaxSize().background(
                     Brush.horizontalGradient(0f to Flix.Background, 0.55f to Flix.Background.copy(alpha = 0.6f), 1f to Color.Transparent)))
                 Box(Modifier.fillMaxSize().background(
                     Brush.verticalGradient(0.6f to Color.Transparent, 1f to Flix.Background)))
                 Row(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, end = 32.dp, bottom = 24.dp)) {
-                    PlexImage(item.posterPath, 400, 600, Modifier.width(170.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)), guid = item.posterGuid)
+                    PlexImage(item.posterPath, ImageSize.POSTER_W, ImageSize.POSTER_H, Modifier.width(170.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)), guid = item.posterGuid)
                     Column(Modifier.padding(start = 24.dp).widthIn(max = 640.dp)) {
                         TitleBlock(item)
                         Spacer(Modifier.height(14.dp))
@@ -121,11 +159,11 @@ private fun Header(item: Metadata) {
             // Phone: artwork on top, details below.
             Column {
                 Box(Modifier.fillMaxWidth().height(minOf(fullW * 9f / 16f, screenH * 0.45f))) {
-                    PlexImage(item.backdropPath ?: item.posterPath, 1280, 720, Modifier.fillMaxSize(), guid = item.backdropGuid, backdrop = true)
+                    PlexImage(item.backdropPath ?: item.posterPath, ImageSize.BACKDROP_W, ImageSize.BACKDROP_H, Modifier.fillMaxSize(), guid = item.backdropGuid, backdrop = true)
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to Flix.Background)))
                 }
                 Row(Modifier.padding(horizontal = 16.dp)) {
-                    PlexImage(item.posterPath, 300, 450, Modifier.width(110.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)), guid = item.posterGuid)
+                    PlexImage(item.posterPath, ImageSize.POSTER_W, ImageSize.POSTER_H, Modifier.width(110.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)), guid = item.posterGuid)
                     Column(Modifier.padding(start = 14.dp)) { TitleBlock(item) }
                 }
                 Column(Modifier.padding(16.dp)) {
@@ -136,6 +174,13 @@ private fun Header(item: Metadata) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SmallSpinner() {
+    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.material3.CircularProgressIndicator(color = Flix.Cyan, modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
     }
 }
 

@@ -1,5 +1,6 @@
 package app.flixgoplxy.ui.screens
 
+import app.flixgoplxy.data.MetadataCache
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,13 +35,16 @@ import app.flixgoplxy.data.Metadata
 import app.flixgoplxy.player.PlayerActivity
 import app.flixgoplxy.ui.components.LoadView
 import app.flixgoplxy.ui.components.PlexImage
+import app.flixgoplxy.ui.components.ImageSize
 import app.flixgoplxy.ui.components.SectionRow
 import app.flixgoplxy.ui.components.rememberServerLoad
 import app.flixgoplxy.ui.theme.Flix
 
 @Composable
 fun HomeScreen(onOpen: (Metadata) -> Unit) {
-    val hubs = rememberServerLoad(Unit) { app, server -> app.plex.hubs(server) }
+    val hubs = rememberServerLoad(Unit) { app, server ->
+        app.plex.hubs(server).also { list -> list.forEach { MetadataCache.seed(it.metadata) } }
+    }
     val context = LocalContext.current
     LoadView(hubs) { list ->
         val hero = list.flatMap { it.metadata }.firstOrNull { it.backdropPath != null }
@@ -65,7 +69,7 @@ private fun Hero(item: Metadata, onPlay: () -> Unit, onInfo: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
     val h = minOf(maxWidth * 9f / 16f, screenH * 0.6f)
     Box(Modifier.fillMaxWidth().height(h)) {
-        PlexImage(item.backdropPath ?: item.posterPath, 1280, 720, Modifier.fillMaxSize(), guid = item.backdropGuid, backdrop = true)
+        PlexImage(item.backdropPath ?: item.posterPath, ImageSize.BACKDROP_W, ImageSize.BACKDROP_H, Modifier.fillMaxSize(), guid = item.backdropGuid, backdrop = true)
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color.Transparent, 1f to Flix.Background)

@@ -1,5 +1,6 @@
 package app.flixgoplxy.ui.screens
 
+import app.flixgoplxy.ui.components.ImageSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,7 +53,7 @@ fun DownloadsScreen() {
                         else -> LinearProgressIndicator(progress = { d.progress ?: 0f }, color = Flix.Cyan, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
                     }
                 },
-                leadingContent = { PlexImage(d.info.thumb, 120, 180, Modifier.width(48.dp).padding(vertical = 2.dp)) },
+                leadingContent = { PlexImage(d.info.thumb, ImageSize.POSTER_W, ImageSize.POSTER_H, Modifier.width(48.dp).padding(vertical = 2.dp)) },
                 trailingContent = {
                     androidx.compose.foundation.layout.Row {
                         if (d.complete) IconButton(onClick = {
