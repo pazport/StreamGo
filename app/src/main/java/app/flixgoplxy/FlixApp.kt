@@ -58,12 +58,15 @@ class FlixApp : Application(), ImageLoaderFactory {
     private val _serverState = MutableStateFlow<PlexClient.Server?>(null)
     /** The selected server, available without suspending (for images). */
     val serverState: StateFlow<PlexClient.Server?> = _serverState
+    @Volatile var userToken: String? = null
+        private set
 
     override fun onCreate() {
         super.onCreate()
         updates.startPolling()
         appScope.launch {
             settings.flow.collect { s ->
+                userToken = s.userToken
                 _serverState.value = if (s.serverUri != null && s.serverToken != null)
                     PlexClient.Server(s.serverUri, s.serverToken, s.clientId) else null
             }

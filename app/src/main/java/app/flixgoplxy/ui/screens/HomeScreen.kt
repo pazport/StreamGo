@@ -65,7 +65,7 @@ private fun Hero(item: Metadata, onPlay: () -> Unit, onInfo: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
     val h = minOf(maxWidth * 9f / 16f, screenH * 0.6f)
     Box(Modifier.fillMaxWidth().height(h)) {
-        PlexImage(item.backdropPath ?: item.posterPath, 1280, 720, Modifier.fillMaxSize())
+        PlexImage(item.backdropPath ?: item.posterPath, 1280, 720, Modifier.fillMaxSize(), guid = item.backdropGuid, backdrop = true)
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color.Transparent, 1f to Flix.Background)

@@ -172,6 +172,33 @@ class PlexClient(val http: OkHttpClient) {
         }
     }
 
+    private val onlineArt = java.util.concurrent.ConcurrentHashMap<String, Pair<String?, String?>>()
+
+    /**
+     * Poster and backdrop for a Plex ID (plex://movie/…), from Plex's online metadata service.
+     * Used when the server has no copy of an image. Results are cached per ID.
+     */
+    suspend fun onlineArtwork(guid: String, userToken: String, clientId: String): Pair<String?, String?> {
+        onlineArt[guid]?.let { return it }
+        val id = guid.substringAfterLast('/')
+        if (!guid.startsWith("plex://") || id.isBlank()) return null to null
+        val body = call(request("https://metadata.provider.plex.tv/library/metadata/$id", plexHeaders(clientId, userToken)).build())
+        val m = json.decodeFromString<OnlineResponse>(body).container.metadata.firstOrNull()
+        val poster = m?.thumb?.takeIf { it.startsWith("http") }
+            ?: m?.images?.firstOrNull { it.type == "coverPoster" || it.type == "snapshot" }?.url
+        val backdrop = m?.art?.takeIf { it.startsWith("http") }
+            ?: m?.images?.firstOrNull { it.type == "background" }?.url
+        return (poster to backdrop).also { onlineArt[guid] = it }
+    }
+
+    /** HTTP status the server gives for an item: tells "image missing" from "item missing". */
+    suspend fun itemStatus(server: Server, ratingKey: String): Int = withContext(Dispatchers.IO) {
+        runCatching {
+            http.newCall(request("${server.uri}/library/metadata/$ratingKey", plexHeaders(server.clientId, server.token)).build())
+                .execute().use { it.code }
+        }.getOrDefault(-1)
+    }
+
     fun imageUrl(server: Server, path: String?, width: Int, height: Int): String? {
         if (path.isNullOrBlank()) return null
         return "${server.uri}/photo/:/transcode".toHttpUrl().newBuilder()

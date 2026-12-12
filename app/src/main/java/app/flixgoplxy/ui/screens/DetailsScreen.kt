@@ -100,13 +100,13 @@ private fun Header(item: Metadata) {
             // Tablet / TV: artwork fills the top of the screen, details sit on top of it.
             val h = minOf(maxWidth * 9f / 16f, screenH * 0.85f)
             Box(Modifier.fillMaxWidth().height(h)) {
-                PlexImage(item.backdropPath ?: item.posterPath, 1920, 1080, Modifier.fillMaxSize())
+                PlexImage(item.backdropPath ?: item.posterPath, 1920, 1080, Modifier.fillMaxSize(), guid = item.backdropGuid, backdrop = true)
                 Box(Modifier.fillMaxSize().background(
                     Brush.horizontalGradient(0f to Flix.Background, 0.55f to Flix.Background.copy(alpha = 0.6f), 1f to Color.Transparent)))
                 Box(Modifier.fillMaxSize().background(
                     Brush.verticalGradient(0.6f to Color.Transparent, 1f to Flix.Background)))
                 Row(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, end = 32.dp, bottom = 24.dp)) {
-                    PlexImage(item.posterPath, 400, 600, Modifier.width(170.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)))
+                    PlexImage(item.posterPath, 400, 600, Modifier.width(170.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)), guid = item.posterGuid)
                     Column(Modifier.padding(start = 24.dp).widthIn(max = 640.dp)) {
                         TitleBlock(item)
                         Spacer(Modifier.height(14.dp))
@@ -121,11 +121,11 @@ private fun Header(item: Metadata) {
             // Phone: artwork on top, details below.
             Column {
                 Box(Modifier.fillMaxWidth().height(minOf(fullW * 9f / 16f, screenH * 0.45f))) {
-                    PlexImage(item.backdropPath ?: item.posterPath, 1280, 720, Modifier.fillMaxSize())
+                    PlexImage(item.backdropPath ?: item.posterPath, 1280, 720, Modifier.fillMaxSize(), guid = item.backdropGuid, backdrop = true)
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to Flix.Background)))
                 }
                 Row(Modifier.padding(horizontal = 16.dp)) {
-                    PlexImage(item.posterPath, 300, 450, Modifier.width(110.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)))
+                    PlexImage(item.posterPath, 300, 450, Modifier.width(110.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)), guid = item.posterGuid)
                     Column(Modifier.padding(start = 14.dp)) { TitleBlock(item) }
                 }
                 Column(Modifier.padding(16.dp)) {
@@ -222,7 +222,7 @@ private fun EpisodeRow(ep: Metadata, onClick: () -> Unit) {
     FocusCard(onClick, Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
         Row(Modifier.fillMaxWidth().background(Flix.Surface)) {
             Box(Modifier.width(150.dp).aspectRatio(16f / 9f)) {
-                PlexImage(ep.thumb, 320, 180, Modifier.fillMaxSize())
+                PlexImage(ep.thumb, 320, 180, Modifier.fillMaxSize(), guid = ep.guid)
                 ep.progress?.let { ProgressBar(it, Modifier.align(Alignment.BottomCenter)) }
             }
             Column(Modifier.padding(10.dp)) {

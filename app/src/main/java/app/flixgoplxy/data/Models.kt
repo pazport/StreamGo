@@ -61,6 +61,10 @@ data class Directory(
 data class Metadata(
     val ratingKey: String = "",
     val key: String = "",
+    /** Plex's own ID, e.g. plex://movie/5d77..., used to find artwork online. */
+    val guid: String? = null,
+    val parentGuid: String? = null,
+    val grandparentGuid: String? = null,
     val type: String = "",
     val title: String = "",
     val grandparentTitle: String? = null,
@@ -95,6 +99,15 @@ data class Metadata(
     val posterPath get() = if (type == "episode") grandparentThumb ?: parentThumb ?: thumb else thumb ?: parentThumb
 
     val backdropPath get() = art ?: grandparentArt
+
+    /** Plex ID of whatever [posterPath] shows. */
+    val posterGuid get() = when (type) {
+        "episode" -> grandparentGuid ?: parentGuid ?: guid
+        "season" -> parentGuid ?: guid
+        else -> guid
+    }
+
+    val backdropGuid get() = if (type == "episode" || type == "season") grandparentGuid ?: parentGuid ?: guid else guid
 
     val displayTitle get() = if (type == "episode") grandparentTitle ?: title else title
 
@@ -139,3 +152,20 @@ data class Part(
 
 @Serializable
 data class Tag(val tag: String = "")
+
+/** Artwork entry from Plex's online metadata service. */
+@Serializable
+data class ImageRef(val type: String = "", val url: String = "")
+
+@Serializable
+data class OnlineMetadata(
+    val thumb: String? = null,
+    val art: String? = null,
+    @SerialName("Image") val images: List<ImageRef> = emptyList(),
+)
+
+@Serializable
+data class OnlineContainer(@SerialName("Metadata") val metadata: List<OnlineMetadata> = emptyList())
+
+@Serializable
+data class OnlineResponse(@SerialName("MediaContainer") val container: OnlineContainer = OnlineContainer())

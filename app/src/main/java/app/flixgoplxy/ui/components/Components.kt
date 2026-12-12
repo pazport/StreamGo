@@ -107,27 +107,69 @@ fun FocusCard(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Comp
     ) { content() }
 }
 
+/**
+ * Loads Plex artwork. Tries, in order: the server's resized copy, the server's original,
+ * then (if the server has no copy) the same artwork from Plex's online metadata service,
+ * found by the item's Plex ID [guid]. [backdrop] picks background art over a poster online.
+ */
 @Composable
-fun PlexImage(path: String?, width: Int, height: Int, modifier: Modifier = Modifier, crop: Boolean = true) {
+fun PlexImage(
+    path: String?,
+    width: Int,
+    height: Int,
+    modifier: Modifier = Modifier,
+    crop: Boolean = true,
+    guid: String? = null,
+    backdrop: Boolean = false,
+) {
     val app = app()
     val server by app.serverState.collectAsState()
-    val candidates = remember(server, path) {
+    val serverUrls = remember(server, path) {
         server?.let { app.plex.imageCandidates(it, path, width, height) } ?: emptyList()
     }
-    // Start with the resized image; if the server rejects it, try the next URL.
-    var attempt by remember(candidates) { mutableIntStateOf(0) }
+    var attempt by remember(serverUrls, guid) { mutableIntStateOf(0) }
+    var onlineUrl by remember(guid) { mutableStateOf<String?>(null) }
+    var onlineTried by remember(guid) { mutableStateOf(false) }
+    var lastError by remember(serverUrls) { mutableStateOf<String?>(null) }
+
+    val serverExhausted = attempt >= serverUrls.size
+    // Server had nothing usable: look the artwork up online by Plex ID.
+    LaunchedEffect(serverExhausted, guid, server) {
+        if (!serverExhausted || onlineTried || server == null) return@LaunchedEffect
+        onlineTried = true
+        val token = app.userToken
+        val online = if (guid != null && token != null) runCatching {
+            val (poster, art) = app.plex.onlineArtwork(guid, token, server!!.clientId)
+            if (backdrop) art ?: poster else poster ?: art
+        }.getOrNull() else null
+        if (online != null) {
+            onlineUrl = online
+        } else if (serverUrls.isNotEmpty()) {
+            val key = path?.let { Regex("/library/metadata/(\\d+)/").find(it)?.groupValues?.get(1) }
+            val itemCode = key?.let { app.plex.itemStatus(server!!, it) }
+            Diagnostics.record(
+                "Image $path",
+                "${lastError ?: "failed"}; server says item " +
+                    (when (itemCode) { null -> "?"; 200 -> "exists (image missing on server)"; else -> "HTTP $itemCode" }) +
+                    "; online artwork " + (if (guid == null) "unavailable (no Plex ID)" else "not found") +
+                    "; server ${server!!.uri.substringAfter("://").substringBefore('/')}"
+            )
+        }
+    }
+
     Box(modifier.background(Flix.SurfaceHigh)) {
-        val url = candidates.getOrNull(attempt)
+        val url = serverUrls.getOrNull(attempt) ?: onlineUrl
         if (url != null) AsyncImage(
             model = url,
             contentDescription = null,
             contentScale = if (crop) ContentScale.Crop else ContentScale.Fit,
             modifier = Modifier.fillMaxSize(),
             onError = { state ->
-                if (attempt == candidates.lastIndex) {
-                    Diagnostics.record("Image $path", "${state.result.throwable.message ?: state.result.throwable.javaClass.simpleName} (tried ${candidates.size} URLs)")
-                }
-                attempt++
+                lastError = state.result.throwable.message ?: state.result.throwable.javaClass.simpleName
+                if (url == onlineUrl) {
+                    Diagnostics.record("Online image $guid", lastError ?: "")
+                    onlineUrl = null
+                } else attempt++
             },
         )
     }
@@ -138,7 +180,7 @@ fun PosterCard(item: Metadata, onClick: () -> Unit, width: Dp? = 116.dp, modifie
     Column(if (width != null) modifier.width(width) else modifier.fillMaxWidth()) {
         FocusCard(onClick) {
             Box {
-                PlexImage(item.posterPath, 300, 450, Modifier.fillMaxWidth().aspectRatio(2f / 3f))
+                PlexImage(item.posterPath, 300, 450, Modifier.fillMaxWidth().aspectRatio(2f / 3f), guid = item.posterGuid)
                 item.progress?.let { ProgressBar(it, Modifier.align(Alignment.BottomCenter)) }
                 if (item.type == "show" && item.leafCount != null && item.viewedLeafCount != null) {
                     val left = item.leafCount - item.viewedLeafCount
@@ -159,7 +201,7 @@ fun WideCard(item: Metadata, onClick: () -> Unit, modifier: Modifier = Modifier)
     Column(modifier.width(240.dp)) {
         FocusCard(onClick) {
             Box {
-                PlexImage(item.backdropPath ?: item.thumb, 480, 270, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                PlexImage(item.backdropPath ?: item.thumb, 480, 270, Modifier.fillMaxWidth().aspectRatio(16f / 9f), guid = item.backdropGuid, backdrop = true)
                 item.progress?.let { ProgressBar(it, Modifier.align(Alignment.BottomCenter)) }
             }
         }
