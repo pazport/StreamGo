@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -33,7 +32,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,13 +48,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import app.flixgoplxy.data.HomeUser
 import app.flixgoplxy.ui.components.FocusCard
 import app.flixgoplxy.ui.components.app
@@ -145,7 +144,6 @@ fun SwitchUserScreen(onSwitched: (sameServer: Boolean) -> Unit, onOtherAccount: 
     val account by app.account.collectAsState()
     var users by remember { mutableStateOf<List<HomeUser>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var pinFor by remember { mutableStateOf<HomeUser?>(null) }
     var switching by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
@@ -160,14 +158,16 @@ fun SwitchUserScreen(onSwitched: (sameServer: Boolean) -> Unit, onOtherAccount: 
 
     fun switchTo(user: HomeUser, pin: String?) {
         switching = user.uuid
+        error = null
         scope.launch {
             try {
                 val s = app.settings.current()
                 val token = app.plex.switchHomeUser(s.clientId, s.userToken ?: "", user, pin)
                 onSwitched(app.switchToToken(token))
             } catch (e: Exception) {
-                error = if (user.protected && e.message?.contains("401") == true) "Wrong PIN for ${user.title}."
-                    else "Couldn't switch: ${e.message}"
+                val msg = e.message ?: ""
+                error = if (pin != null && (msg.contains("401") || msg.contains("403") || msg.contains("422"))) "Wrong PIN for ${user.title}."
+                    else "Couldn't switch: $msg"
             } finally {
                 switching = null
             }
@@ -180,73 +180,155 @@ fun SwitchUserScreen(onSwitched: (sameServer: Boolean) -> Unit, onOtherAccount: 
             Text("Who's watching?", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 8.dp))
         }
         Spacer(Modifier.height(16.dp))
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error); Spacer(Modifier.height(8.dp)) }
         val list = users
-        when {
-            list == null -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+        if (list == null) {
+            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Flix.Cyan)
             }
-            list.size <= 1 -> Text(
-                "There are no other users in your Plex Home. To add people, use Plex Home in your Plex account " +
-                    "settings, or sign in with a different Plex account below.",
-                color = Flix.TextSecondary,
-            )
-            else -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(130.dp),
-                contentPadding = PaddingValues(vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+        } else {
+            UserPicker(
+                users = list,
+                currentUuid = account?.uuid,
+                switchingUuid = switching,
+                error = error,
+                onSwitch = ::switchTo,
                 modifier = Modifier.weight(1f, fill = false),
-            ) {
-                items(list, key = { it.uuid.ifEmpty { it.id } }) { user ->
-                    val current = account?.uuid == user.uuid
-                    FocusCard(onClick = {
-                        if (switching != null || current) return@FocusCard
-                        if (user.protected) pinFor = user else switchTo(user, null)
-                    }) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Avatar(user.title, user.thumb, 84.dp)
-                                if (switching == user.uuid) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(40.dp))
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (user.protected) Icon(Icons.Filled.Lock, "PIN", Modifier.size(14.dp), tint = Flix.TextSecondary)
-                                Text(user.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
-                            }
-                            if (current) Text("Current", style = MaterialTheme.typography.labelMedium, color = Flix.Cyan)
-                            else if (user.admin) Text("Admin", style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
-                        }
-                    }
-                }
-            }
+            )
         }
         Spacer(Modifier.height(24.dp))
         OutlinedButton(onClick = onOtherAccount, modifier = Modifier.fillMaxWidth()) {
             Text("Sign in with a different Plex account")
         }
     }
+}
+
+/**
+ * Grid of Plex Home profiles. Tapping a profile with a PIN opens [PinPad]; tapping the
+ * current profile says so instead of doing nothing.
+ */
+@Composable
+fun UserPicker(
+    users: List<HomeUser>,
+    currentUuid: String?,
+    switchingUuid: String?,
+    error: String?,
+    onSwitch: (HomeUser, String?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var pinFor by remember { mutableStateOf<HomeUser?>(null) }
+    var note by remember { mutableStateOf<String?>(null) }
+
+    Column(modifier) {
+        (error ?: note)?.let {
+            Text(it, color = if (error != null) MaterialTheme.colorScheme.error else Flix.TextSecondary)
+            Spacer(Modifier.height(8.dp))
+        }
+        if (users.size <= 1) {
+            Text(
+                "There are no other users in your Plex Home. To add people, use Plex Home in your Plex account " +
+                    "settings, or sign in with a different Plex account below.",
+                color = Flix.TextSecondary,
+            )
+        } else LazyVerticalGrid(
+            columns = GridCells.Adaptive(130.dp),
+            contentPadding = PaddingValues(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            items(users, key = { it.uuid.ifEmpty { it.id } }) { user ->
+                val current = currentUuid != null && currentUuid == user.uuid
+                FocusCard(onClick = {
+                    when {
+                        switchingUuid != null -> {}
+                        current -> note = "You're already watching as ${user.title}."
+                        user.protected -> { note = null; pinFor = user }
+                        else -> { note = null; onSwitch(user, null) }
+                    }
+                }) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Avatar(user.title, user.thumb, 84.dp)
+                            if (switchingUuid == user.uuid) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(40.dp))
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (user.protected) Icon(Icons.Filled.Lock, "PIN", Modifier.size(14.dp), tint = Flix.TextSecondary)
+                            Text(user.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
+                        }
+                        if (current) Text("Current", style = MaterialTheme.typography.labelMedium, color = Flix.Cyan)
+                        else if (user.admin) Text("Admin", style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+                    }
+                }
+            }
+        }
+    }
 
     pinFor?.let { user ->
-        var pin by remember(user) { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { pinFor = null },
-            title = { Text("PIN for ${user.title}") },
-            text = {
-                OutlinedTextField(
-                    value = pin, onValueChange = { pin = it.filter(Char::isDigit).take(4) },
-                    singleLine = true, placeholder = { Text("4-digit PIN") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    textStyle = MaterialTheme.typography.titleLarge.copy(textAlign = TextAlign.Center, letterSpacing = 8.sp),
-                    modifier = Modifier.width(200.dp),
-                )
-            },
-            confirmButton = {
-                TextButton(enabled = pin.length == 4, onClick = { pinFor = null; switchTo(user, pin) }) { Text("Switch") }
-            },
-            dismissButton = { TextButton(onClick = { pinFor = null }) { Text("Cancel") } },
-            containerColor = Flix.SurfaceHigh,
+        PinPad(
+            title = "Enter PIN for ${user.title}",
+            onDismiss = { pinFor = null },
+            onPin = { pin -> pinFor = null; onSwitch(user, pin) },
         )
+    }
+}
+
+/**
+ * 4-digit PIN entry with its own number pad, so it works by touch and with a TV remote
+ * without needing the on-screen keyboard. Submits as soon as the 4th digit is entered.
+ */
+@Composable
+fun PinPad(title: String, onDismiss: () -> Unit, onPin: (String) -> Unit) {
+    var pin by remember { mutableStateOf("") }
+    val firstKey = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { firstKey.requestFocus() } }
+
+    fun press(d: String) {
+        if (pin.length >= 4) return
+        pin += d
+        if (pin.length == 4) onPin(pin)
+    }
+
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).background(Flix.SurfaceHigh).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(16.dp))
+            // Four dots fill in as digits are entered.
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                repeat(4) { i ->
+                    Box(
+                        Modifier.size(16.dp).clip(CircleShape)
+                            .background(if (i < pin.length) Flix.Cyan else Flix.Surface)
+                    )
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            val rows = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("⌫", "0", "✕"))
+            rows.forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+                    row.forEach { key ->
+                        val label = when (key) { "⌫" -> "Delete"; "✕" -> "Cancel"; else -> key }
+                        TextButton(
+                            onClick = {
+                                when (key) {
+                                    "⌫" -> pin = pin.dropLast(1)
+                                    "✕" -> onDismiss()
+                                    else -> press(key)
+                                }
+                            },
+                            modifier = Modifier.size(64.dp)
+                                .clip(CircleShape)
+                                .background(Flix.Surface)
+                                .then(if (key == "1") Modifier.focusRequester(firstKey) else Modifier)
+                                .semantics { contentDescription = label },
+                        ) {
+                            Text(key, fontSize = if (key.length == 1 && key[0].isDigit()) 24.sp else 20.sp, color = Flix.TextPrimary)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
