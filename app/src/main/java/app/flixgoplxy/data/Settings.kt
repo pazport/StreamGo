@@ -34,6 +34,12 @@ data class AppSettings(
     val updateIntervalSeconds: Long,
     /** Install found updates by itself; otherwise show an "Install update" button. */
     val autoInstall: Boolean,
+    /** Keep the buffer-ahead target on disk too, so high-bitrate 4K reaches it. */
+    val diskBuffer: Boolean = true,
+    /** Send Dolby/DTS audio undecoded to a TV, soundbar or receiver that accepts it. */
+    val audioPassthrough: Boolean = true,
+    /** Switch to server conversion when this device can't play a file. */
+    val autoFallback: Boolean = true,
 ) {
     val isSignedIn get() = !userToken.isNullOrBlank()
     val hasServer get() = !serverUri.isNullOrBlank() && !serverToken.isNullOrBlank()
@@ -54,6 +60,9 @@ class SettingsStore(private val context: Context) {
         val autoUpdate = androidx.datastore.preferences.core.booleanPreferencesKey("auto_update")
         val updateInterval = androidx.datastore.preferences.core.longPreferencesKey("update_interval_s")
         val autoInstall = androidx.datastore.preferences.core.booleanPreferencesKey("auto_install")
+        val diskBuffer = androidx.datastore.preferences.core.booleanPreferencesKey("disk_buffer")
+        val audioPassthrough = androidx.datastore.preferences.core.booleanPreferencesKey("audio_passthrough")
+        val autoFallback = androidx.datastore.preferences.core.booleanPreferencesKey("auto_fallback")
     }
 
     companion object {
@@ -78,6 +87,9 @@ class SettingsStore(private val context: Context) {
             autoUpdate = p[Keys.autoUpdate] ?: true,
             updateIntervalSeconds = p[Keys.updateInterval] ?: DEFAULT_UPDATE_INTERVAL_S,
             autoInstall = p[Keys.autoInstall] ?: true,
+            diskBuffer = p[Keys.diskBuffer] ?: true,
+            audioPassthrough = p[Keys.audioPassthrough] ?: true,
+            autoFallback = p[Keys.autoFallback] ?: true,
         )
     }
 
@@ -110,5 +122,8 @@ class SettingsStore(private val context: Context) {
     suspend fun setAutoUpdate(on: Boolean) = context.dataStore.edit { it[Keys.autoUpdate] = on }
     suspend fun setUpdateInterval(seconds: Long) = context.dataStore.edit { it[Keys.updateInterval] = seconds.coerceAtLeast(10) }
     suspend fun setAutoInstall(on: Boolean) = context.dataStore.edit { it[Keys.autoInstall] = on }
+    suspend fun setDiskBuffer(on: Boolean) = context.dataStore.edit { it[Keys.diskBuffer] = on }
+    suspend fun setAudioPassthrough(on: Boolean) = context.dataStore.edit { it[Keys.audioPassthrough] = on }
+    suspend fun setAutoFallback(on: Boolean) = context.dataStore.edit { it[Keys.autoFallback] = on }
     suspend fun setMaxBitrate(kbps: Int) = context.dataStore.edit { it[Keys.maxBitrate] = kbps.coerceAtLeast(0) }
 }

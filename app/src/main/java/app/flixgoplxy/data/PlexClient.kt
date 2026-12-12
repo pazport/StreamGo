@@ -310,24 +310,50 @@ class PlexClient(val http: OkHttpClient) {
     fun directUrl(server: Server, part: Part): String =
         "${server.uri}${part.key}?X-Plex-Token=${Uri.encode(server.token)}"
 
-    /** HLS transcode, used when a max bitrate is set. */
-    fun transcodeUrl(server: Server, item: Metadata, maxKbps: Int, offsetMs: Long): String =
-        "${server.uri}/video/:/transcode/universal/start.m3u8".toHttpUrl().newBuilder()
+    /**
+     * HLS stream converted by the server.
+     *  - [copyVideo]: keep the original video (4K, HDR) and only convert what [copyAudio] doesn't keep.
+     *  - [maxKbps]/[maxResolution]: limits for converted video.
+     *  - [audioCodec]: what to convert audio to ("eac3", "ac3" or "aac").
+     */
+    fun transcodeUrl(
+        server: Server,
+        item: Metadata,
+        maxKbps: Int,
+        offsetMs: Long,
+        copyVideo: Boolean = true,
+        copyAudio: Boolean = true,
+        maxResolution: String? = null,
+        audioCodec: String = "aac",
+    ): String {
+        val surround = audioCodec != "aac"
+        // Plex client profile additions: let HLS carry HEVC (4K/HDR) and surround audio, so the
+        // server copies what it can instead of falling back to 1080p H.264 stereo.
+        val profile = listOf(
+            "add-transcode-target-codec(type=videoProfile&context=streaming&protocol=hls&videoCodec=hevc)",
+            "add-transcode-target-audio-codec(type=videoProfile&context=streaming&protocol=hls&audioCodec=$audioCodec)",
+            if (surround) "add-limitation(scope=videoAudioCodec&scopeName=$audioCodec&type=upperBound&name=audio.channels&value=8)" else null,
+        ).filterNotNull().joinToString("+")
+        return "${server.uri}/video/:/transcode/universal/start.m3u8".toHttpUrl().newBuilder()
             .addQueryParameter("path", "/library/metadata/${item.ratingKey}")
             .addQueryParameter("mediaIndex", "0")
             .addQueryParameter("partIndex", "0")
             .addQueryParameter("protocol", "hls")
             .addQueryParameter("fastSeek", "1")
             .addQueryParameter("directPlay", "0")
-            .addQueryParameter("directStream", "1")
-            .addQueryParameter("directStreamAudio", "1")
+            .addQueryParameter("directStream", if (copyVideo) "1" else "0")
+            .addQueryParameter("directStreamAudio", if (copyAudio) "1" else "0")
             .addQueryParameter("videoQuality", "100")
             .addQueryParameter("maxVideoBitrate", maxKbps.toString())
+            .apply { if (maxResolution != null) addQueryParameter("videoResolution", maxResolution) }
+            .addQueryParameter("audioBoost", "100")
             .addQueryParameter("offset", (offsetMs / 1000).toString())
             .addQueryParameter("session", UUID.randomUUID().toString())
             .addQueryParameter("X-Plex-Client-Identifier", server.clientId)
             .addQueryParameter("X-Plex-Product", "FlixGoPlxy")
             .addQueryParameter("X-Plex-Platform", "Android")
+            .addQueryParameter("X-Plex-Client-Profile-Extra", profile)
             .addQueryParameter("X-Plex-Token", server.token)
             .build().toString()
+    }
 }

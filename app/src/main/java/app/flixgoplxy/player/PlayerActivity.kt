@@ -14,7 +14,13 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Tracks
+import androidx.media3.exoplayer.DecoderReuseEvaluation
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import app.flixgoplxy.data.AppSettings
+import app.flixgoplxy.data.Diagnostics
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -53,6 +59,13 @@ class PlayerActivity : ComponentActivity() {
     private var item: Metadata? = null
     private var server: PlexClient.Server? = null
     private var tickerJob: Job? = null
+    private var settings: AppSettings? = null
+    private var sources: androidx.media3.datasource.cache.CacheDataSource.Factory? = null
+    private var mode = PlaybackMode.DIRECT
+    private var readAhead: DiskReadAhead? = null
+    private var fallbackNote: String? = null
+    private var audioTarget = "aac"
+    @Volatile private var audioDecoder: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -120,6 +133,7 @@ class PlayerActivity : ComponentActivity() {
     private suspend fun start() {
         val app = application as FlixApp
         val settings = app.settings.current()
+        this.settings = settings
         val ratingKey = intent.getStringExtra(EXTRA_RATING_KEY) ?: return finish()
         val localFile = intent.getStringExtra(EXTRA_LOCAL_FILE)?.let(::File)?.takeIf { it.exists() }
         val fromStart = intent.getBooleanExtra(EXTRA_FROM_START, false)
@@ -135,9 +149,12 @@ class PlayerActivity : ComponentActivity() {
         }
 
         val headers = srv?.let { app.plex.plexHeaders(it.clientId, it.token) } ?: emptyMap()
-        val p = PlaybackEngine.build(this, app.http, app.mediaCache, settings, headers)
+        val sources = PlaybackEngine.dataSourceFactory(this, app.http, app.mediaCache, settings, headers)
+        this.sources = sources
+        val p = PlaybackEngine.build(this, settings, sources)
         player = p
         playerView.player = p
+        audioTarget = AudioOutput.conversionTarget(this, settings.audioPassthrough)
 
         val resumeMs = if (fromStart) 0L else meta?.viewOffset ?: 0L
         val mediaItem = when {
@@ -146,19 +163,15 @@ class PlayerActivity : ComponentActivity() {
                 stats.text = "Can't reach the server."
                 return
             }
-            settings.maxBitrateKbps > 0 -> MediaItem.Builder()
-                .setUri(app.plex.transcodeUrl(srv, meta, settings.maxBitrateKbps, 0))
-                .setMimeType(MimeTypes.APPLICATION_M3U8)
-                .build()
             else -> {
-                val part = meta.media.firstOrNull()?.parts?.firstOrNull()
-                if (part == null) { stats.text = "No playable file."; return }
-                MediaItem.Builder()
-                    .setUri(app.plex.directUrl(srv, part))
-                    .setCustomCacheKey("plex-part-${part.id}")
-                    .build()
+                mode = if (settings.maxBitrateKbps > 0) PlaybackMode.USER_QUALITY else PlaybackMode.DIRECT
+                if (mode == PlaybackMode.DIRECT && meta.media.firstOrNull()?.parts?.firstOrNull() == null) {
+                    stats.text = "No playable file."; return
+                }
+                mediaItemFor(mode, srv, meta)
             }
         }
+        if (localFile == null && mode == PlaybackMode.DIRECT) startReadAhead(resumeMs)
 
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
@@ -168,9 +181,26 @@ class PlayerActivity : ComponentActivity() {
                 }
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) = report(if (isPlaying) "playing" else "paused")
+            override fun onTracksChanged(tracks: Tracks) {
+                if (!settings.autoFallback || localFile != null) return
+                Fallback.fromTracks(mode, tracks)?.let { (next, why) -> playerView.post { switchTo(next, why) } }
+            }
             override fun onPlayerError(error: PlaybackException) {
+                val next = if (settings.autoFallback && localFile == null) Fallback.fromError(mode, error) else null
+                if (next != null) {
+                    switchTo(next.first, next.second)
+                    return
+                }
                 stats.visibility = android.view.View.VISIBLE
                 stats.text = "Playback error: ${error.errorCodeName}\n${error.cause?.message ?: ""}"
+            }
+        })
+        p.addAnalyticsListener(object : AnalyticsListener {
+            override fun onAudioInputFormatChanged(eventTime: AnalyticsListener.EventTime, format: Format, decoderReuseEvaluation: DecoderReuseEvaluation?) {
+                audioDecoder = null
+            }
+            override fun onAudioDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
+                audioDecoder = decoderName
             }
         })
         p.setMediaItem(mediaItem, resumeMs)
@@ -180,6 +210,7 @@ class PlayerActivity : ComponentActivity() {
         tickerJob = lifecycleScope.launch {
             var n = 0
             while (isActive) {
+                readAhead?.onPlayhead(p.currentPosition)
                 updateStats(settings.bufferAheadSeconds, settings.connections)
                 if (++n % 10 == 0 && p.isPlaying) report("playing")
                 delay(1000)
@@ -187,13 +218,97 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    private fun mediaItemFor(mode: PlaybackMode, srv: PlexClient.Server, meta: Metadata): MediaItem {
+        val plex = (application as FlixApp).plex
+        val s = settings ?: return MediaItem.EMPTY
+        fun hls(url: String) = MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8).build()
+        return when (mode) {
+            PlaybackMode.DIRECT -> {
+                val part = meta.media.first().parts.first()
+                MediaItem.Builder()
+                    .setUri(plex.directUrl(srv, part))
+                    .setCustomCacheKey(cacheKey(part.id))
+                    .build()
+            }
+            // Keep the 4K/HDR video exactly as it is; only the audio is converted.
+            PlaybackMode.CONVERT_AUDIO -> hls(plex.transcodeUrl(srv, meta, maxKbps = 200_000, offsetMs = 0,
+                copyVideo = true, copyAudio = false, audioCodec = audioTarget))
+            // This device can't decode the video: ask for 1080p, which every device can.
+            PlaybackMode.CONVERT_ALL -> hls(plex.transcodeUrl(srv, meta,
+                maxKbps = if (s.maxBitrateKbps > 0) s.maxBitrateKbps else 20_000, offsetMs = 0,
+                copyVideo = false, copyAudio = false, maxResolution = "1920x1080", audioCodec = audioTarget))
+            PlaybackMode.USER_QUALITY -> hls(plex.transcodeUrl(srv, meta, s.maxBitrateKbps, 0, audioCodec = audioTarget))
+        }
+    }
+
+    private fun cacheKey(partId: Long) = "plex-part-$partId"
+
+    /** Starts filling the disk cache ahead of the playhead, for direct play. */
+    private fun startReadAhead(positionMs: Long) {
+        val s = settings ?: return
+        val srv = server ?: return
+        val meta = item ?: return
+        val src = sources ?: return
+        if (!s.diskBuffer) return
+        val media = meta.media.firstOrNull() ?: return
+        val part = media.parts.firstOrNull() ?: return
+        val size = part.size ?: return
+        val duration = media.duration ?: meta.duration ?: return
+        val app = application as FlixApp
+        // The cache holds 2 GB; leave room for what's behind the playhead and for low storage.
+        val free = File(cacheDir, "media").let { if (it.exists()) it.usableSpace else cacheDir.usableSpace }
+        val maxBytes = minOf(1_536L * 1024 * 1024, free / 2)
+        readAhead = DiskReadAhead(
+            cache = app.mediaCache,
+            sourceFactory = src,
+            uri = android.net.Uri.parse(app.plex.directUrl(srv, part)),
+            key = cacheKey(part.id),
+            fileSize = size,
+            durationMs = duration,
+            aheadSeconds = s.bufferAheadSeconds,
+            maxBytes = maxBytes,
+        ).also {
+            it.playheadMs = positionMs
+            it.start(lifecycleScope)
+        }
+    }
+
+    /** Moves to server conversion, carrying on from the same position. */
+    private fun switchTo(next: PlaybackMode, reason: String) {
+        val p = player ?: return
+        val srv = server ?: return
+        val meta = item ?: return
+        if (next == mode || next.ordinal < mode.ordinal) return
+        mode = next
+        fallbackNote = "${next.label} ($reason)"
+        Diagnostics.record("Playback fallback", fallbackNote!!)
+        readAhead?.stop()
+        readAhead = null
+        val pos = p.currentPosition
+        p.setMediaItem(mediaItemFor(next, srv, meta), pos)
+        p.prepare()
+        p.playWhenReady = true
+    }
+
     private fun updateStats(targetS: Int, connections: Int) {
         val p = player ?: return
-        val aheadS = ((p.bufferedPosition - p.currentPosition).coerceAtLeast(0)) / 1000
+        val memS = ((p.bufferedPosition - p.currentPosition).coerceAtLeast(0)) / 1000
+        val diskS = readAhead?.secondsOnDisk()
+        val ahead = if (diskS != null) "${maxOf(memS, diskS)}s / ${targetS}s  (memory ${memS}s · disk ${diskS}s)"
+        else "${memS}s / ${targetS}s"
         val format = p.videoFormat
         val res = format?.let { "${it.width}×${it.height}" } ?: "—"
         val kbps = format?.bitrate?.takeIf { it > 0 }?.let { " · ${it / 1000} kbps" } ?: ""
-        stats.text = "Buffered ahead: ${aheadS}s / ${targetS}s\nConnections: $connections\n$res$kbps"
+        val audio = p.audioFormat?.let { f ->
+            val how = when {
+                audioDecoder != null -> "decoded"
+                p.isPlaying -> "passthrough"
+                else -> "…"
+            }
+            "\nAudio: ${AudioOutput.describe(f)} · $how"
+        } ?: ""
+        val how = fallbackNote ?: mode.label
+        stats.text = "Buffered ahead: $ahead\nConnections: $connections\n$res$kbps$audio\n$how"
     }
 
     private fun report(state: String) {
@@ -220,6 +335,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onDestroy() {
         report("stopped")
         tickerJob?.cancel()
+        readAhead?.stop()
         player?.release()
         player = null
         super.onDestroy()

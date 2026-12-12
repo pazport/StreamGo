@@ -17,6 +17,14 @@ Jetpack Compose and Media3 ExoPlayer.
 - Downloads for offline viewing, resumable after interruption.
 - A 2 GB disk cache of streamed data, so seeking back doesn't re-download.
 - Quality: Original (direct play) or a server transcode at 20/12/8/4/2 Mbps.
+- **4K playback:**
+  - **Disk buffer:** the buffer-ahead target is also kept on storage, so 4K remuxes at 50–80 Mbps
+    still get the full 120 s ahead, not just what fits in memory.
+  - **Audio passthrough:** Dolby Digital, Dolby Digital+ (Atmos), TrueHD, DTS and DTS-HD are
+    sent undecoded to a TV, soundbar or AV receiver that accepts them.
+  - **Automatic fallback:** if the device can't play a file, the server converts the audio only
+    (the 4K/HDR video is kept as it is), or the video too if needed, and playback carries on
+    from the same point.
 
 ## How the two streaming features work
 
@@ -24,7 +32,11 @@ Jetpack Compose and Media3 ExoPlayer.
 time (120 s) and the maximum to that plus 15 s. The buffer lives in RAM, so it is also capped by
 "Buffer memory limit" (default 512 MB) and by 60% of the app's heap. For typical files
 (1080p at about 10 Mbps, about 150 MB for 120 s) you get the full 120 s. For very high-bitrate files
-(a 4K remux at 80 Mbps is about 1.2 GB for 120 s), the memory cap wins and the buffer is shorter.
+(a 4K remux at 80 Mbps is about 1.2 GB for 120 s), the memory cap wins, so with "Disk buffer
+for 4K" on (the default), `player/DiskReadAhead.kt` downloads the rest of the 120 s into the disk
+cache ahead of the playhead, over the same parallel connections. It holds at most 1.5 GB ahead
+(or half the free storage, if less), and follows seeks. The overlay shows memory and disk
+separately.
 
 **Parallel connections.** The file is cut into 2 MB chunks. N connections fetch chunks
 at the same time, and a window of chunks is kept in flight ahead of the reader. The player still sees one

@@ -65,9 +65,19 @@ fun SettingsScreen(onChangeServer: () -> Unit, onSignOut: () -> Unit) {
         SettingSlider(
             title = "Buffer memory limit",
             valueLabel = { "${it.toInt()} MB" },
-            help = "Caps RAM used by the buffer. Very high-bitrate files may buffer less than the target time to stay under this.",
+            help = "Caps RAM used by the buffer. With the disk buffer on, the rest of the target is kept on storage instead.",
             value = settings.maxBufferMb.toFloat(), range = 64f..1024f, steps = 14,
         ) { scope.launch { app.settings.setMaxBufferMb(it.toInt()) } }
+
+        SwitchRow("Disk buffer for 4K", settings.diskBuffer) { scope.launch { app.settings.setDiskBuffer(it) } }
+        Text("Downloads the buffer-ahead target to storage, so high-bitrate 4K still gets the full time ahead.",
+            style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+        SwitchRow("Audio passthrough", settings.audioPassthrough) { scope.launch { app.settings.setAudioPassthrough(it) } }
+        Text("Sends Dolby (incl. Atmos, TrueHD) and DTS undecoded to a TV, soundbar or receiver that supports them.",
+            style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+        SwitchRow("Automatic fallback", settings.autoFallback) { scope.launch { app.settings.setAutoFallback(it) } }
+        Text("If this device can't play a file, the server converts the audio, or the video too, and playback carries on.",
+            style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
 
         Spacer(Modifier.height(8.dp))
         Text("Quality", style = MaterialTheme.typography.titleMedium)

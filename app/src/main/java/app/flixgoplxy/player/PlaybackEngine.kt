@@ -18,7 +18,9 @@ import okhttp3.OkHttpClient
  * Builds an ExoPlayer that:
  *  - keeps [AppSettings.bufferAheadSeconds] (120 s by default) of media loaded ahead of the playhead,
  *  - fetches over [AppSettings.connections] parallel HTTP connections,
- *  - writes everything it downloads to a disk cache, so seeking back is instant.
+ *  - writes everything it downloads to a disk cache, so seeking back is instant
+ *    (and [DiskReadAhead] fills that cache ahead of the playhead),
+ *  - passes Dolby/DTS audio through to the output when it supports them ([AudioOutput]).
  */
 @OptIn(UnstableApi::class)
 object PlaybackEngine {
@@ -47,7 +49,7 @@ object PlaybackEngine {
         cache: SimpleCache,
         settings: AppSettings,
         headers: Map<String, String>,
-    ): DataSource.Factory {
+    ): CacheDataSource.Factory {
         val network = ParallelHttpDataSource.Factory(http, { settings.connections }, headers)
         val upstream = DefaultDataSource.Factory(context, network) // handles file:// for downloads too
         return CacheDataSource.Factory()
@@ -58,16 +60,12 @@ object PlaybackEngine {
 
     fun build(
         context: Context,
-        http: OkHttpClient,
-        cache: SimpleCache,
         settings: AppSettings,
-        headers: Map<String, String>,
+        dataSources: DataSource.Factory,
     ): ExoPlayer =
-        ExoPlayer.Builder(context)
+        ExoPlayer.Builder(context, AudioOutput.renderersFactory(context, settings.audioPassthrough))
             .setLoadControl(loadControl(settings))
-            .setMediaSourceFactory(
-                DefaultMediaSourceFactory(dataSourceFactory(context, http, cache, settings, headers))
-            )
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSources))
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(30_000)
             .build()
