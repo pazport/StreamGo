@@ -2,13 +2,13 @@ sub init()
     t = currentTheme()
     m.top.findNode("fill").color = t.primary
     m.initial = m.top.findNode("initial")
-    m.initial.font = sysFont(84, true)
+    setFont(m.initial, "font", 84, true)
     m.initial.color = t.onPrimary
     m.name = m.top.findNode("name")
-    m.name.font = sysFont(28, true)
+    setFont(m.name, "font", 28, true)
     m.name.color = t.text
     m.note = m.top.findNode("note")
-    m.note.font = sysFont(22)
+    setFont(m.note, "font", 22)
     m.note.color = t.muted
 end sub
 

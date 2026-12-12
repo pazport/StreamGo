@@ -28,13 +28,13 @@ sub showContent()
         y = row * 44
         a = CreateObject("roSGNode", "Label")
         a.text = kv[0]
-        a.font = sysFont(24, true)
+        setFont(a, "font", 24, true)
         a.color = t.muted
         a.translation = [x, y]
         m.lines.appendChild(a)
         b = CreateObject("roSGNode", "Label")
         b.text = kv[1]
-        b.font = sysFont(24)
+        setFont(b, "font", 24)
         b.color = t.text
         b.width = colW - 170
         b.translation = [x + 160, y]

@@ -3,20 +3,20 @@ sub init()
     m.top.findNode("panel").color = t.surface
     m.top.findNode("accent").color = t.primary
     m.headingLabel = m.top.findNode("headingLabel")
-    m.headingLabel.font = sysFont(48, true)
+    setFont(m.headingLabel, "font", 48, true)
     m.headingLabel.color = t.text
     m.noteLabel = m.top.findNode("noteLabel")
-    m.noteLabel.font = sysFont(26)
+    setFont(m.noteLabel, "font", 26)
     m.noteLabel.color = t.muted
     m.text = m.top.findNode("text")
-    m.text.font = sysFont(28)
+    setFont(m.text, "font", 28)
     m.text.color = t.text
     m.qr = m.top.findNode("qr")
     m.qrLabel = m.top.findNode("qrLabel")
-    m.qrLabel.font = sysFont(22)
+    setFont(m.qrLabel, "font", 22)
     m.qrLabel.color = t.muted
     hint = m.top.findNode("hint")
-    hint.font = sysFont(24)
+    setFont(hint, "font", 24)
     hint.color = t.muted
     m.top.observeField("focusedChild", "onFocus")
 end sub

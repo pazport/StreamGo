@@ -6,7 +6,7 @@ sub start()
     m.top.findNode("fill").color = t.surfaceHigh
     ini = m.top.findNode("initials")
     ini.text = initialsOf(nm)
-    ini.font = sysFont(56, true)
+    setFont(ini, "font", 56, true)
     ini.color = t.text
     th = strOr(p.thumb, "")
     if th <> ""

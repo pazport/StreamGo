@@ -16,8 +16,8 @@ sub start()
     m.options = m.top.findNode("options")
     m.options.color = t.text
     m.options.focusedColor = t.onPrimary
-    m.options.font = sysFont(32)
-    m.options.focusedFont = sysFont(32, true)
+    setFont(m.options, "font", 32)
+    setFont(m.options, "focusedFont", 32, true)
     m.options.focusBitmapUri = themeImage(t, "btn_focus.9.png")
     m.options.observeField("itemSelected", "onOption")
     m.qualities = [[0, "Original (play the file directly)"], [20000, "20 Mbps"], [12000, "12 Mbps"], [8000, "8 Mbps"], [4000, "4 Mbps"], [2000, "2 Mbps"]]

@@ -4,13 +4,13 @@ sub init()
     m.bg.color = withAlpha(t.surface, 170)
     m.thumb = m.top.findNode("thumb")
     m.title = m.top.findNode("title")
-    m.title.font = sysFont(32, true)
+    setFont(m.title, "font", 32, true)
     m.title.color = t.text
     m.meta = m.top.findNode("meta")
-    m.meta.font = sysFont(24)
+    setFont(m.meta, "font", 24)
     m.meta.color = t.muted
     m.summary = m.top.findNode("summary")
-    m.summary.font = sysFont(22)
+    setFont(m.summary, "font", 22)
     m.summary.color = t.muted
 end sub
 

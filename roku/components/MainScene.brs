@@ -26,7 +26,10 @@ sub init()
     applyTheme()
     m.global.observeField("theme", "onThemeChanged")
     m.top.setFocus(true)
-    m.dialog = m.top.findNode("dialog")
+    ' Made here, not in the XML: it reads the theme, which only exists from this point.
+    m.dialog = CreateObject("roSGNode", "WhatsNewDialog")
+    m.dialog.visible = false
+    m.top.appendChild(m.dialog)
     m.dialog.observeField("closed", "onDialogClosed")
     m.dialogQueue = []
     goStart()

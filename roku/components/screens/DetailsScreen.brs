@@ -14,7 +14,7 @@ sub start()
     m.page = m.top.findNode("page")
     m.rows = m.top.findNode("rows")
     m.rows.rowLabelColor = t.text
-    m.rows.rowLabelFont = sysFont(30, true)
+    setFont(m.rows, "rowLabelFont", 30, true)
     m.rows.observeField("rowItemSelected", "onRowItem")
     ' Row contents by slot, shown in this order once they arrive.
     m.slots = { seasons: invalid, cast: invalid, collection: invalid, moreWith: invalid, related: [], facts: invalid }

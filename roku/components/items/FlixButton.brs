@@ -1,7 +1,7 @@
 sub init()
     m.bg = m.top.findNode("bg")
     m.label = m.top.findNode("label")
-    m.label.font = sysFont(30, true)
+    setFont(m.label, "font", 30, true)
 end sub
 
 sub layout()

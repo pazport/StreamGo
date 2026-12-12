@@ -4,7 +4,7 @@
 sub start()
     m.video = m.top.findNode("video")
     m.stats = m.top.findNode("stats")
-    m.stats.font = sysFont(26)
+    setFont(m.stats, "font", 26)
     m.stats.color = "0xFFFFFFFF"
     m.video.observeField("state", "onState")
     m.video.observeField("position", "onPosition")

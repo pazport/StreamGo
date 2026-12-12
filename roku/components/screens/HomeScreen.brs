@@ -11,7 +11,7 @@ sub start()
     onUpdate()
     m.rows = m.top.findNode("rows")
     m.rows.rowLabelColor = t.text
-    m.rows.rowLabelFont = sysFont(32, true)
+    setFont(m.rows, "rowLabelFont", 32, true)
     m.rows.observeField("rowItemSelected", "onSelected")
     load()
 end sub

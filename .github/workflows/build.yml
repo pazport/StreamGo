@@ -153,6 +153,13 @@ jobs:
           (cd "$stage" && zip -qr -X "$GITHUB_WORKSPACE/dist/$zip_name" manifest whats_new.json source components images)
           unzip -l "dist/$zip_name" | tail -1
           cp "dist/$zip_name" dist/FlixGoPlxy-Roku.zip
+          # Start the channel in a Roku emulator for a while: fails on a crash at start-up.
+          npm i -s --no-save --prefix "$RUNNER_TEMP/emu" brs-node@2.7.3
+          timeout 25 "$RUNNER_TEMP/emu/node_modules/.bin/brs-cli" "dist/$zip_name" -c 0 > "$RUNNER_TEMP/emu.txt" 2>&1 || true
+          grep -v "Network Gateway\|spawnSync" "$RUNNER_TEMP/emu.txt" | grep -v "^\[" | tail -20
+          if grep -q "EXIT_BRIGHTSCRIPT_CRASH\|attempted with invalid\|Runtime Error" "$RUNNER_TEMP/emu.txt"; then
+            echo "::error::The Roku channel crashed in the emulator"; exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         with:

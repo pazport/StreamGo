@@ -8,8 +8,8 @@ sub start()
     m.list = m.top.findNode("list")
     m.list.color = t.text
     m.list.focusedColor = t.onPrimary
-    m.list.font = sysFont(34)
-    m.list.focusedFont = sysFont(34, true)
+    setFont(m.list, "font", 34)
+    setFont(m.list, "focusedFont", 34, true)
     m.list.focusBitmapUri = themeImage(t, "btn_focus.9.png")
     m.list.observeField("itemSelected", "onSelected")
     m.servers = []

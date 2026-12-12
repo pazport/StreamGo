@@ -34,7 +34,7 @@ function addLabel(parent as object, text as string, x as integer, y as integer, 
     l = CreateObject("roSGNode", "Label")
     l.text = text
     l.translation = [x, y]
-    l.font = sysFont(size, bold)
+    setFont(l, "font", size, bold)
     l.color = color
     if width > 0
         l.width = width

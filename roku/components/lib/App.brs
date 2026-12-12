@@ -103,10 +103,22 @@ sub navigate(where as object)
     m.top.navigate = where
 end sub
 
-' A Label/Font helper: system font at a given size.
-function sysFont(size as integer, bold = false as boolean) as object
-    f = CreateObject("roSGNode", "Font")
-    if bold then f.uri = "font:BoldSystemFontFile" else f.uri = "font:SystemFontFile"
-    f.size = size
-    return f
-end function
+' Sets a font field (font, focusedFont, rowLabelFont...) of [node] to the system font at
+' [size]. A named system font resized, as Roku documents: a Font node pointing at
+' "font:SystemFontFile" works on Roku devices but shows no text in emulators.
+sub setFont(node as object, field as string, size as integer, bold = false as boolean)
+    nm = "font:MediumSystemFont"
+    if bold then nm = "font:MediumBoldSystemFont"
+    ' Plain assignment (not setField), which turns the name into a Font node on every Roku.
+    if field = "focusedFont"
+        node.focusedFont = nm
+        f = node.focusedFont
+    else if field = "rowLabelFont"
+        node.rowLabelFont = nm
+        f = node.rowLabelFont
+    else
+        node.font = nm
+        f = node.font
+    end if
+    if type(f) = "roSGNode" then f.size = size
+end sub

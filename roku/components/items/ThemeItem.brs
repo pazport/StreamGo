@@ -3,10 +3,10 @@ sub init()
     m.ring = m.top.findNode("ring")
     m.ring.uri = themeImage(t, "focus.9.png")
     m.name = m.top.findNode("name")
-    m.name.font = sysFont(28, true)
+    setFont(m.name, "font", 28, true)
     m.name.color = t.text
     m.desc = m.top.findNode("desc")
-    m.desc.font = sysFont(22)
+    setFont(m.desc, "font", 22)
     m.desc.color = t.muted
 end sub
 

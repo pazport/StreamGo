@@ -8,13 +8,13 @@ sub start()
     m.pin = m.top.findNode("pin")
     m.top.findNode("pinCard").color = t.surface
     m.pinTitle = m.top.findNode("pinTitle")
-    m.pinTitle.font = sysFont(34, true)
+    setFont(m.pinTitle, "font", 34, true)
     m.pinTitle.color = t.text
     m.pinDots = m.top.findNode("pinDots")
-    m.pinDots.font = sysFont(64, true)
+    setFont(m.pinDots, "font", 64, true)
     m.pinDots.color = t.primary
     m.pinError = m.top.findNode("pinError")
-    m.pinError.font = sysFont(24)
+    setFont(m.pinError, "font", 24)
     m.pinError.color = "0xF87171FF"
     m.pad = m.top.findNode("pad")
     keys = CreateObject("roSGNode", "ContentNode")

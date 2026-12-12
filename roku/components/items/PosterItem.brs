@@ -15,15 +15,15 @@ sub init()
     t = currentTheme()
     m.placeholder.color = t.surfaceHigh
     m.placeholderText.color = t.muted
-    m.placeholderText.font = sysFont(22)
+    setFont(m.placeholderText, "font", 22)
     m.ring.uri = themeImage(t, "focus.9.png")
     m.gloss.uri = themeImage(t, "gloss.png")
     m.title.color = t.text
-    m.title.font = sysFont(24, true)
+    setFont(m.title, "font", 24, true)
     m.subtitle.color = t.muted
-    m.subtitle.font = sysFont(20)
+    setFont(m.subtitle, "font", 20)
     m.menuLabel.color = t.text
-    m.menuLabel.font = sysFont(28, true)
+    setFont(m.menuLabel, "font", 28, true)
     m.progressBg.color = "0x00000099"
     m.progress.color = t.primary
     m.art.observeField("loadStatus", "onLoadStatus")
@@ -114,11 +114,11 @@ sub layout()
     m.subtitle.translation = [0, artH + 40]
     m.subtitle.width = w
     if m.isPerson
-        m.placeholderText.font = sysFont(Int(w / 3), true)
+        setFont(m.placeholderText, "font", Int(w / 3), true)
         m.placeholderText.color = t.text
         m.title.horizAlign = "center"
         m.subtitle.horizAlign = "center"
-        m.title.font = sysFont(22, true)
+        setFont(m.title, "font", 22, true)
     end if
     m.card.scaleRotateCenter = [w / 2, artH / 2]
     ' Images are requested at the size shown, so the server resizes once and caches.
