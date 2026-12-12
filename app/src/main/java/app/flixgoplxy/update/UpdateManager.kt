@@ -122,7 +122,9 @@ class UpdateManager(private val app: FlixApp) {
         }
 
         val mine = ownSignerSha256()
-        if (info.signerSha256 != null && mine != null && !info.signerSha256.equals(mine, ignoreCase = true)) {
+        // A blank fingerprint means "unknown" (older version.json): try the install and let Android decide.
+        val theirs = info.signerSha256?.takeIf { it.isNotBlank() }
+        if (theirs != null && mine != null && !theirs.equals(mine, ignoreCase = true)) {
             _state.value = UpdateState.SignedDifferently(info)
             return@withLock
         }

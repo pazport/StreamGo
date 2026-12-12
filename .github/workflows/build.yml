@@ -79,8 +79,15 @@ jobs:
           apk="FlixGoPlxy-v${{ steps.version.outputs.name }}.apk"
           cp app/build/outputs/apk/release/app-release.apk "dist/$apk"
           # Fingerprint of the signing key: the app skips updates it couldn't install anyway.
-          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
-          signer=$("$apksigner" verify --print-certs "dist/$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          signer=""
+          for bt in $(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* | sort -Vr); do
+            out=$("$bt/apksigner" verify --print-certs "dist/$apk" 2>&1) || { echo "$bt/apksigner failed: $out"; continue; }
+            signer=$(echo "$out" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1)
+            [ -n "$signer" ] && { echo "Signer: $signer (via $bt)"; break; }
+          done
+          if [ -z "$signer" ]; then
+            echo "::error::Couldn't read the APK's signing certificate"; exit 1
+          fi
           # version.json tells installed apps what's new; the app verifies the APK's SHA-256.
           jq -n \
             --argjson code ${{ steps.version.outputs.code }} \
