@@ -66,4 +66,21 @@ class SearchResultsTest {
         assertEquals(SearchResults.Answer(emptyList(), null), SearchResults.choose(none, bad)?.getOrNull())
         assertEquals(true, SearchResults.choose(bad, bad)?.isFailure)
     }
+
+    @Test
+    fun collectionsAsDirectories() {
+        val body = """{"MediaContainer":{"Hub":[
+            {"type":"movie","Metadata":[{"ratingKey":"1","type":"movie","title":"The Santa Clause"}]},
+            {"type":"collection","Directory":[{"ratingKey":"41","key":"/library/collections/41/children","type":"collection","title":"The Santa Clause Collection"}]},
+            {"type":"genre","Directory":[{"tag":"Comedy","type":"genre"}]}]}}"""
+        assertEquals(listOf("1", "41"), SearchResults.parse(json, body).map { it.ratingKey })
+    }
+
+    @Test
+    fun collectionsComeFirst() {
+        val movie = Metadata(ratingKey = "1", type = "movie")
+        val col = Metadata(ratingKey = "41", type = "collection")
+        val other = Metadata(ratingKey = "42", type = "collection")
+        assertEquals(listOf("41", "42", "1"), SearchResults.merge(listOf(col), listOf(movie, other, col)).map { it.ratingKey })
+    }
 }

@@ -739,14 +739,17 @@ function searchItemsOf(json as dynamic) as object
     if mc.Hub <> invalid
         for each h in mc.Hub
             addSearchItems(found, h.Metadata)
+            addSearchItems(found, h.Directory) ' collections can come as Directory entries
         end for
     end if
     if mc.SearchResult <> invalid
         for each r in mc.SearchResult
             addSearchItems(found, r.Metadata)
+            addSearchItems(found, r.Directory)
         end for
     end if
     addSearchItems(found, mc.Metadata)
+    addSearchItems(found, mc.Directory)
     seen = {}
     for each it in found
         t = strOr(it.type, "")
@@ -767,6 +770,28 @@ sub addSearchItems(found as object, v as dynamic)
     else if type(v) = "roAssociativeArray"
         found.Push(v)
     end if
+end sub
+
+' Collections first (they're few and easy to miss among episodes), then the rest, each once.
+function mergeCollections(cols as object, items as object) as object
+    out = []
+    seen = {}
+    addUnseen(out, seen, cols, true)
+    addUnseen(out, seen, items, true)
+    addUnseen(out, seen, items, false)
+    return out
+end function
+
+' Adds the items of [list] that are (or, with collections false, aren't) collections and
+' aren't in [seen] yet.
+sub addUnseen(out as object, seen as object, list as object, collections as boolean)
+    for each it in list
+        k = strOr(it.ratingKey, "")
+        if (strOr(it.type, "") = "collection") = collections and not seen.DoesExist(k)
+            seen[k] = true
+            out.Push(it)
+        end if
+    end for
 end sub
 
 ' The item with its artwork as full addresses on [server], so it shows while another server is

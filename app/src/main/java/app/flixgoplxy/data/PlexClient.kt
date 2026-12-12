@@ -236,6 +236,8 @@ class PlexClient(val http: OkHttpClient) {
             .filter { it.metadata.isNotEmpty() }
     }
 
+    private val sectionsCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<Directory>>>()
+
     suspend fun sections(server: Server): List<Directory> =
         get(server, "/library/sections").directories.filter { it.type == "movie" || it.type == "show" }
 
@@ -294,8 +296,9 @@ class PlexClient(val http: OkHttpClient) {
         val q = Uri.encode(query)
         val headers = plexHeaders(server.clientId, server.token)
         val skipped = Result.failure<List<Metadata>>(IOException("not asked"))
+        val collections = async { runCatching { searchCollections(server, query) }.getOrDefault(emptyList()) }
         val hub = if (mode == SearchResults.Mode.LIBRARY) null else async {
-            runCatching { SearchResults.parse(json, call(request("${server.uri}/hubs/search?query=$q&limit=30", headers).build())) }
+            runCatching { SearchResults.parse(json, call(request("${server.uri}/hubs/search?query=$q&limit=30&includeCollections=1", headers).build())) }
         }
         val library = if (mode == SearchResults.Mode.HUB) null else async {
             runCatching {
@@ -303,8 +306,31 @@ class PlexClient(val http: OkHttpClient) {
             }
         }
         val hubResult = hub?.await() ?: skipped
-        SearchResults.choose(hubResult, null)?.let { library?.cancel(); return@coroutineScope it.getOrThrow() }
-        SearchResults.choose(hubResult, library?.await() ?: skipped)!!.getOrThrow()
+        val answer = SearchResults.choose(hubResult, null)?.also { library?.cancel() }
+            ?: SearchResults.choose(hubResult, library?.await() ?: skipped)!!
+        val cols = collections.await()
+        // A server whose searches both failed but whose collections answered still counts as found.
+        val found = if (answer.isFailure && cols.isNotEmpty()) SearchResults.Answer(emptyList(), null) else answer.getOrThrow()
+        found.copy(items = SearchResults.merge(cols, found.items))
+    }
+
+    /**
+     * Collections whose title contains [query], from every movie and TV library on [server]
+     * (Plex's own searches leave them out on some servers).
+     */
+    suspend fun searchCollections(server: Server, query: String): List<Metadata> = coroutineScope {
+        val q = Uri.encode(query)
+        val headers = plexHeaders(server.clientId, server.token)
+        val libs = sectionsCache[server.uri]?.takeIf { System.currentTimeMillis() - it.first < 10 * 60_000 }?.second
+            ?: sections(server).also { sectionsCache[server.uri] = System.currentTimeMillis() to it }
+        libs.map { section ->
+            async {
+                runCatching {
+                    SearchResults.parse(json, call(request("${server.uri}/library/sections/${section.key}/all?type=18&title=$q", headers).build()))
+                        .filter { it.type == "collection" }
+                }.getOrDefault(emptyList())
+            }
+        }.awaitAll().flatten()
     }
 
     /** Reports playback position so "continue watching" stays in sync. */

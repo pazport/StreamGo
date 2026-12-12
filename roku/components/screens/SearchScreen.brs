@@ -16,6 +16,7 @@ sub start()
     m.query = ""
     m.reqs = {}
     m.seq = 0
+    m.gen = 0
     cur = currentServer()
     m.servers = [{ id: strOr(cur.id, ""), name: strOr(cur.name, ""), uri: cur.uri, token: cur.token, current: true }]
     findServers()
@@ -88,8 +89,10 @@ sub search()
     q = m.keyboard.text.Trim()
     if q = m.query then return
     m.query = q
+    m.gen = m.gen + 1
     m.hits = []
     m.answers = []
+    m.cols = []
     m.waiting = 0
     if Len(q) < 2
         m.grid.content = CreateObject("roSGNode", "ContentNode")
@@ -99,7 +102,9 @@ sub search()
     m.status.text = "Searching…"
     for i = 0 to m.servers.Count() - 1
         m.hits.Push(invalid)
-        m.waiting = m.waiting + 1
+        m.cols.Push({ items: [], pending: 0 })
+        m.waiting = m.waiting + 2 ' its search, and its collections
+        findCollections(i)
         ' A server that answered before is asked the way that worked; a new one both ways at once.
         mode = strOr(m.global.searchModes[m.servers[i].id], "")
         skipped = { ok: false, items: [] }
@@ -121,13 +126,13 @@ end sub
 sub ask(i as integer, stage as string)
     srv = m.servers[i]
     if stage = "hub"
-        url = withQuery(srv.uri + "/hubs/search", [["query", m.query], ["limit", 30]])
+        url = withQuery(srv.uri + "/hubs/search", [["query", m.query], ["limit", 30], ["includeCollections", 1]])
     else
         url = withQuery(srv.uri + "/library/search", [["query", m.query], ["limit", 50], ["searchTypes", "movies,tv"], ["includeCollections", 1], ["includeMetadata", 1]])
     end if
     m.seq = m.seq + 1
     id = "s" + m.seq.ToStr()
-    m.reqs[id] = { q: m.query, i: i, stage: stage }
+    m.reqs[id] = { q: m.gen, i: i, stage: stage }
     startRequest({ url: url, headers: plexHeaders(appClientId(), srv.token), parse: "json", id: id }, "onResults")
 end sub
 
@@ -136,7 +141,7 @@ sub onResults(event as object)
     info = m.reqs[strOr(r.id, "")]
     if info = invalid then return
     m.reqs.Delete(r.id)
-    if info.q <> m.query or m.hits[info.i] <> invalid then return ' an older search, or already answered
+    if info.q <> m.gen or m.hits[info.i] <> invalid then return ' an older search, or already answered
     items = []
     if r.ok then items = searchItemsOf(r.json)
     ans = m.answers[info.i]
@@ -157,15 +162,89 @@ sub onResults(event as object)
     showResults()
 end sub
 
+' ---- Collections ------------------------------------------------------------------------------
+
+' Collections whose title contains the text, from each movie and TV library on server [i]
+' (Plex's own searches leave them out on some servers). Library lists are kept per screen.
+sub findCollections(i as integer)
+    if m.libs = invalid then m.libs = {}
+    srv = m.servers[i]
+    libs = m.libs[srv.uri]
+    if libs = invalid
+        m.seq = m.seq + 1
+        id = "l" + m.seq.ToStr()
+        m.reqs[id] = { q: m.gen, i: i }
+        startRequest({ url: srv.uri + "/library/sections", headers: plexHeaders(appClientId(), srv.token), parse: "json", id: id }, "onLibraries")
+        return
+    end if
+    col = m.cols[i]
+    for each key in libs
+        m.seq = m.seq + 1
+        id = "c" + m.seq.ToStr()
+        m.reqs[id] = { q: m.gen, i: i }
+        col.pending = col.pending + 1
+        url = withQuery(srv.uri + "/library/sections/" + key + "/all", [["type", 18], ["title", m.query]])
+        startRequest({ url: url, headers: plexHeaders(appClientId(), srv.token), parse: "json", id: id }, "onCollections")
+    end for
+    if col.pending = 0 then collectionsDone(i)
+end sub
+
+sub onLibraries(event as object)
+    r = event.getData()
+    info = m.reqs[strOr(r.id, "")]
+    if info = invalid then return
+    m.reqs.Delete(r.id)
+    libs = []
+    if r.ok and r.json <> invalid and r.json.MediaContainer <> invalid and r.json.MediaContainer.Directory <> invalid
+        for each d in r.json.MediaContainer.Directory
+            t = strOr(d.type, "")
+            if t = "movie" or t = "show" then libs.Push(strOr(d.key, ""))
+        end for
+    end if
+    if r.ok then m.libs[m.servers[info.i].uri] = libs
+    if info.q <> m.gen then return
+    if r.ok
+        findCollections(info.i)
+    else
+        collectionsDone(info.i)
+    end if
+end sub
+
+sub onCollections(event as object)
+    r = event.getData()
+    info = m.reqs[strOr(r.id, "")]
+    if info = invalid then return
+    m.reqs.Delete(r.id)
+    if info.q <> m.gen then return
+    col = m.cols[info.i]
+    if r.ok
+        for each it in searchItemsOf(r.json)
+            if strOr(it.type, "") = "collection" then col.items.Push(it)
+        end for
+    end if
+    col.pending = col.pending - 1
+    if col.pending = 0 then collectionsDone(info.i)
+end sub
+
+sub collectionsDone(i as integer)
+    m.waiting = m.waiting - 1
+    showResults()
+end sub
+
 sub showResults()
     root = CreateObject("roSGNode", "ContentNode")
     failed = []
     for i = 0 to m.servers.Count() - 1
         srv = m.servers[i]
         h = m.hits[i]
+        items = []
         if h <> invalid
-            if h.error <> invalid then failed.Push(srv.name)
-            for each it in h.items
+            if h.error <> invalid and m.cols[i].items.Count() = 0 then failed.Push(srv.name)
+            items = h.items
+        end if
+        if m.cols[i].pending = 0 then items = mergeCollections(m.cols[i].items, items)
+        if items.Count() > 0
+            for each it in items
                 if srv.current
                     n = itemNode(it, "poster")
                 else

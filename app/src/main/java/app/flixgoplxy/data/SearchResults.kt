@@ -27,9 +27,11 @@ object SearchResults {
                 else -> {}
             }
         }
-        (mc["Hub"] as? JsonArray)?.forEach { h -> collect((h as? JsonObject)?.get("Metadata")) }
-        (mc["SearchResult"] as? JsonArray)?.forEach { r -> collect((r as? JsonObject)?.get("Metadata")) }
+        // Collections can come as Directory entries rather than Metadata.
+        (mc["Hub"] as? JsonArray)?.forEach { h -> collect((h as? JsonObject)?.get("Metadata")); collect((h as? JsonObject)?.get("Directory")) }
+        (mc["SearchResult"] as? JsonArray)?.forEach { r -> collect((r as? JsonObject)?.get("Metadata")); collect((r as? JsonObject)?.get("Directory")) }
         collect(mc["Metadata"])
+        collect(mc["Directory"])
         return found.mapNotNull { runCatching { json.decodeFromJsonElement(Metadata.serializer(), it) }.getOrNull() }
             .filter { it.type in TYPES && it.ratingKey.isNotEmpty() }
             .distinctBy { it.ratingKey }
@@ -57,6 +59,10 @@ object SearchResults {
         val error: String? = null,
         val loading: Boolean = false,
     )
+
+    /** Collections first (they're few and easy to miss among episodes), then the rest, each once. */
+    fun merge(collections: List<Metadata>, items: List<Metadata>): List<Metadata> =
+        (collections + items.sortedBy { it.type != "collection" }).distinctBy { it.ratingKey }
 
     /** Which of Plex's two searches gave a server's answer; asked first next time. */
     enum class Mode { HUB, LIBRARY }
