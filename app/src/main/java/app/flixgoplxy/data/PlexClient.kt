@@ -133,12 +133,12 @@ class PlexClient(val http: OkHttpClient) {
     }
 
     /**
-     * Tries every connection of a server at once and returns the best one that answers:
-     * local first, then remote, then relay.
+     * Tries every connection of a server at once and returns the best one that answers, in
+     * [preferred] order: HTTPS before HTTP, so plain HTTP is only used when no HTTPS address works.
      */
     suspend fun pickConnection(clientId: String, server: PlexResource): String? = coroutineScope {
         val quick = http.newBuilder().connectTimeout(4, TimeUnit.SECONDS).readTimeout(4, TimeUnit.SECONDS).build()
-        val ordered = server.connections.sortedWith(compareBy({ it.relay }, { !it.local }))
+        val ordered = preferred(server.connections)
         val results = ordered.map { c ->
             async(Dispatchers.IO) {
                 runCatching {
@@ -149,6 +149,17 @@ class PlexClient(val http: OkHttpClient) {
             }
         }.awaitAll()
         ordered.zip(results).firstOrNull { it.second }?.first?.uri
+    }
+
+    companion object {
+        /**
+         * Best connection first: HTTPS (the server's own domain, or its plex.direct address) before
+         * plain HTTP, the local network before the internet, and Plex's relay last of all.
+         */
+        fun preferred(connections: List<PlexConnection>): List<PlexConnection> =
+            connections.sortedWith(compareBy({ it.relay }, { !isHttps(it) }, { !it.local }))
+
+        fun isHttps(c: PlexConnection) = c.uri.startsWith("https://", ignoreCase = true) || c.protocol.equals("https", true)
     }
 
     // ---- Plex Media Server ------------------------------------------------------------------

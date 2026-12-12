@@ -11,7 +11,9 @@ sub start()
     th = strOr(p.thumb, "")
     if th <> ""
         if Left(th, 4) <> "http" then th = plexImageUrl(currentServer(), th, 200, 200)
-        m.top.findNode("photo").uri = th
+        photo = m.top.findNode("photo")
+        allowHttps(photo)
+        photo.uri = th
     end if
     addLabel(m.top, nm, 280, 78, 52, t.text, true, 1500)
     k = strOr(p.kind, "actor")

@@ -3,6 +3,7 @@
 ' steps to the next of those by itself. Position is reported to the server every 10 s.
 sub start()
     m.video = m.top.findNode("video")
+    allowHttps(m.video)
     m.stats = m.top.findNode("stats")
     setFont(m.stats, "font", 26)
     m.stats.color = "0xFFFFFFFF"

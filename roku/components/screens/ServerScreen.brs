@@ -70,7 +70,7 @@ sub choose(i as integer)
     conns = []
     if res.connections <> invalid
         for each c in res.connections
-            conns.Push({ uri: c.uri, local: isTrue(c.local), relay: isTrue(c.relay) })
+            conns.Push({ uri: c.uri, local: isTrue(c.local), relay: isTrue(c.relay), protocol: strOr(c.protocol, "") })
         end for
     end if
     startRequest({ kind: "pickConnection", connections: conns, token: res.accessToken, clientId: appClientId() }, "onPicked")

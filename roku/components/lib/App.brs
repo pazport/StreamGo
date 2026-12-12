@@ -122,3 +122,9 @@ sub setFont(node as object, field as string, size as integer, bold = false as bo
     end if
     if type(f) = "roSGNode" then f.size = size
 end sub
+
+' Lets a Poster or Video load from HTTPS addresses (a server on its own domain or plex.direct).
+sub allowHttps(node as object)
+    node.setCertificatesFile("common:/certs/ca-bundle.crt")
+    node.initClientCertificates()
+end sub

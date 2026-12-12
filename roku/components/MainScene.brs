@@ -32,9 +32,50 @@ sub init()
     m.top.appendChild(m.dialog)
     m.dialog.observeField("closed", "onDialogClosed")
     m.dialogQueue = []
+    m.top.setCertificatesFile("common:/certs/ca-bundle.crt")
+    m.top.initClientCertificates()
     goStart()
+    refreshConnection()
     showInstalledNotes()
     checkForUpdate()
+end sub
+
+' ---- Server address --------------------------------------------------------------------------
+
+' On start, checks the saved server's addresses again and switches to a better one that answers:
+' HTTPS when the server has it, or a new address after the server's IP changed. Keeps the saved
+' address if nothing better answers.
+sub refreshConnection()
+    s = m.global.server
+    if m.global.userToken = "" or s.uri = invalid or s.id = invalid then return
+    startRequest({ url: "https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1", headers: plexHeaders(appClientId(), m.global.userToken), parse: "json" }, "onRefreshResources")
+end sub
+
+sub onRefreshResources(event as object)
+    r = event.getData()
+    if r = invalid or not r.ok or type(r.json) <> "roArray" then return
+    for each res in r.json
+        if strOr(res.clientIdentifier, "") = m.global.server.id and res.connections <> invalid
+            conns = []
+            for each c in res.connections
+                conns.Push({ uri: c.uri, local: isTrue(c.local), relay: isTrue(c.relay), protocol: strOr(c.protocol, "") })
+            end for
+            m.refreshToken = strOr(res.accessToken, m.global.server.token)
+            startRequest({ kind: "pickConnection", connections: conns, token: m.refreshToken, clientId: appClientId() }, "onRefreshPicked")
+            return
+        end if
+    end for
+end sub
+
+sub onRefreshPicked(event as object)
+    r = event.getData()
+    s = m.global.server
+    if r = invalid or not r.ok or r.uri = s.uri then return
+    print "Server address: "; s.uri; " -> "; r.uri
+    s.uri = r.uri
+    s.token = m.refreshToken
+    regWrite("server", FormatJson(s))
+    m.global.server = s
 end sub
 
 ' ---- What's new and updates (as in the Android app) ----------------------------------------

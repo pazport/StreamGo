@@ -685,8 +685,22 @@ function whatsNewText(releasesList as object) as string
         for each c in r.changes
             lines.Push("•  " + strOr(c.title, ""))
             d = strOr(c.details, "")
-            if d <> "" then lines.Push("    " + d.Replace(Chr(10) + Chr(10), Chr(10) + "    "))
+            ' Not indented: wrapped lines wouldn't keep the indent.
+            if d <> "" then lines.Push(d.Replace(Chr(10) + Chr(10), Chr(10)))
         end for
     end for
     return lines.Join(Chr(10))
+end function
+
+' ---- Server connections --------------------------------------------------------------------
+
+' Lower is better: HTTPS (the server's own domain or its plex.direct address) before plain HTTP,
+' the local network before the internet, Plex's relay last. Plain HTTP is only used when no
+' HTTPS address answers.
+function connectionRank(c as object) as integer
+    rank = 0
+    if LCase(Left(strOr(c.uri, ""), 8)) <> "https://" and LCase(strOr(c.protocol, "")) <> "https" then rank = rank + 2
+    if not isTrue(c.local) then rank = rank + 1
+    if isTrue(c.relay) then rank = rank + 4
+    return rank
 end function

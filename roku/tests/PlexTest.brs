@@ -9,6 +9,7 @@ sub Main()
     testFormats()
     testDetails()
     testVersions()
+    testConnections()
     print "TESTS " + m.count.ToStr() + " FAILURES " + m.failures.ToStr()
 end sub
 
@@ -129,6 +130,18 @@ sub testVersions()
     check("notes since", got.Count() = 2 and got[0].version = "1.0.30" and got[1].version = "1.0.28")
     check("notes up to current", notesSince(all, "1.0.27", "1.0.28").Count() = 1 and notesSince(invalid, "", "1").Count() = 0)
     t = whatsNewText(got)
-    check("whats new text", t = "Version 1.0.30" + Chr(10) + "•  C" + Chr(10) + Chr(10) + "Version 1.0.28" + Chr(10) + "•  B" + Chr(10) + "    One." + Chr(10) + "    Two.")
+    check("whats new text", t = "Version 1.0.30" + Chr(10) + "•  C" + Chr(10) + Chr(10) + "Version 1.0.28" + Chr(10) + "•  B" + Chr(10) + "One." + Chr(10) + "Two.")
     check("single release has no heading", whatsNewText([all[3]]) = "•  A")
+end sub
+
+sub testConnections()
+    localHttp = { uri: "http://192.168.1.10:32400", local: true, protocol: "http" }
+    localHttps = { uri: "https://192-168-1-10.abc.plex.direct:32400", local: true, protocol: "https" }
+    domain = { uri: "https://plex.example.co.uk", local: false, protocol: "https" }
+    remoteHttp = { uri: "http://81.2.3.4:32400", local: false, protocol: "http" }
+    relay = { uri: "https://1-2-3-4.abc.plex.direct:8443", relay: true, protocol: "https" }
+    r = [connectionRank(localHttps), connectionRank(domain), connectionRank(localHttp), connectionRank(remoteHttp), connectionRank(relay)]
+    check("https before http, relay last", r[0] < r[1] and r[1] < r[2] and r[2] < r[3] and r[3] < r[4])
+    check("own domain beats local http", connectionRank(domain) < connectionRank(localHttp))
+    check("https from the address alone", connectionRank({ uri: "HTTPS://x" }) < connectionRank({ uri: "http://x", local: true }))
 end sub

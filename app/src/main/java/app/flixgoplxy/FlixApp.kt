@@ -6,6 +6,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
+import app.flixgoplxy.data.Diagnostics
 import app.flixgoplxy.data.PlexClient
 import app.flixgoplxy.data.SettingsStore
 import app.flixgoplxy.download.DownloadRepository
@@ -86,8 +87,27 @@ class FlixApp : Application(), ImageLoaderFactory {
         }
     }
 
+    /**
+     * On start, checks the saved server's addresses again and switches to a better one that
+     * answers: HTTPS when the server has it, or a new address after the server's IP changed.
+     * Keeps the saved address if nothing better answers (or there's no network).
+     */
+    private suspend fun refreshConnection() {
+        val s = settings.current()
+        val token = s.userToken ?: return
+        if (s.serverUri.isNullOrBlank()) return
+        val servers = runCatching { plex.servers(s.clientId, token) }.getOrNull() ?: return
+        val same = servers.firstOrNull { it.clientIdentifier == s.serverId } ?: return
+        val uri = runCatching { plex.pickConnection(s.clientId, same) }.getOrNull() ?: return
+        if (uri != s.serverUri && same.accessToken != null) {
+            Diagnostics.record("Connection", "${s.serverUri} -> $uri")
+            settings.setServer(same.name, uri, same.accessToken, same.clientIdentifier)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
+        appScope.launch { refreshConnection() }
         plex.attachArtCache(java.io.File(filesDir, "online-artwork.json"))
         updates.startPolling()
         appScope.launch {

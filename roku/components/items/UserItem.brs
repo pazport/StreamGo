@@ -16,7 +16,9 @@ sub showContent()
     c = m.top.itemContent
     m.name.text = c.title
     m.initial.text = UCase(Left(c.title, 1))
-    m.top.findNode("photo").uri = c.photo
+    photo = m.top.findNode("photo")
+    allowHttps(photo)
+    photo.uri = c.photo
     m.top.findNode("lock").visible = isTrue(c.locked)
     if isTrue(c.current) then m.note.text = "Watching now" else m.note.text = ""
 end sub

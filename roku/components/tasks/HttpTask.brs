@@ -55,8 +55,8 @@ sub go()
     m.top.response = resp
 end sub
 
-' Tries every connection of a server at once; keeps the best that answers:
-' local first, then remote, then relay.
+' Tries every connection of a server at once; keeps the best that answers (see connectionRank:
+' HTTPS before plain HTTP, local before remote, relay last).
 function pickConnection(req as object) as object
     port = CreateObject("roMessagePort")
     pending = {}
@@ -95,8 +95,4 @@ function pickConnection(req as object) as object
     return { ok: true, code: 200, uri: best.uri }
 end function
 
-function connectionRank(c as object) as integer
-    if isTrue(c.relay) then return 2
-    if isTrue(c.local) then return 0
-    return 1
-end function
+
