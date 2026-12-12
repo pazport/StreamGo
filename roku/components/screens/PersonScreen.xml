@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="PersonScreen" extends="BaseScreen">
+    <script type="text/brightscript" uri="PersonScreen.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/People.brs" />
+    <children>
+        <Group id="avatar" translation="[90, 60]">
+            <MaskGroup maskUri="pkg:/images/mask_circle.png" maskSize="[150, 150]">
+                <Rectangle id="fill" width="150" height="150" />
+                <Label id="initials" width="150" height="150" horizAlign="center" vertAlign="center" />
+                <Poster id="photo" width="150" height="150" loadDisplayMode="scaleToZoom" />
+            </MaskGroup>
+        </Group>
+        <MarkupGrid id="grid" translation="[90, 290]" itemComponentName="PosterItem" numColumns="7"
+            numRows="2" itemSize="[228, 410]" itemSpacing="[28, 40]" drawFocusFeedback="false"
+            vertFocusAnimationStyle="floatingFocus" />
+    </children>
+</component>

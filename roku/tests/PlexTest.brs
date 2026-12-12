@@ -7,6 +7,7 @@ sub Main()
     testUrls()
     testArt()
     testFormats()
+    testDetails()
     print "TESTS " + m.count.ToStr() + " FAILURES " + m.failures.ToStr()
 end sub
 
@@ -85,4 +86,37 @@ sub testFormats()
     hubs = dedupeHubs([{ title: "A", Metadata: [{}] }, { title: "A", Metadata: [{}] }, { title: "B", Metadata: [] }, { title: "C", Metadata: [{}] }])
     check("hubs deduped", hubs.Count() = 2 and hubs[1].title = "C")
     check("episode code", episodeCode({ parentIndex: 3, index: 7 }) = "S3 · E7")
+end sub
+
+sub testDetails()
+    j = ParseJson("{""type"":""movie"",""ratingKey"":""9"",""rating"":9.7,""ratingImage"":""rottentomatoes://image.rating.ripe"",""audienceRating"":8.9,""audienceRatingImage"":""rottentomatoes://image.rating.upright"",""originallyAvailableAt"":""1994-11-11"",""studio"":""Disney"",""Genre"":[{""tag"":""Comedy""},{""tag"":""Family""}],""Country"":[{""tag"":""USA""}],""Director"":[{""id"":5,""tag"":""John Pasquin""}],""Writer"":[{""id"":6,""tag"":""Leo Benvenuti""},{""id"":7,""tag"":""Steve Rudnick""}],""Role"":[{""id"":1,""tag"":""Tim Allen"",""role"":""Scott Calvin""},{""id"":2,""tag"":""Judge Reinhold"",""role"":""Neal"",""thumb"":""https://x/j.jpg""},{""id"":5,""tag"":""John Pasquin"",""role"":""Cameo""}],""Producer"":[{""id"":8,""tag"":""Tim Allen"",""thumb"":""https://x/t.jpg""}],""Media"":[{""bitrate"":62000,""container"":""mkv"",""Part"":[{""container"":""mkv"",""size"":58300000000,""Stream"":[{""streamType"":1,""displayTitle"":""4K (HEVC Main 10 HDR)""},{""streamType"":2,""displayTitle"":""English (TRUEHD 7.1)""},{""streamType"":2,""displayTitle"":""English (AC3 5.1)""},{""streamType"":3,""language"":""English""},{""streamType"":3,""language"":""English""},{""streamType"":3,""language"":""French""}]}]}]}")
+    ppl = peopleOf(j)
+    check("people: cast first, deduped", ppl.Count() = 5 and ppl[0].name = "Tim Allen" and ppl[0].label = "Scott Calvin" and ppl[0].kind = "actor" and ppl[0].id = "1")
+    check("people: thumb from later entry", ppl[0].thumb = "https://x/t.jpg")
+    check("people: crew labelled", ppl[3].name = "Leo Benvenuti" and ppl[3].label = "Writer" and ppl[3].kind = "writer")
+    check("initials", initialsOf("Sam Rockwell") = "SR" and initialsOf("Madonna") = "M" and initialsOf("Jean-Luc Picard") = "JP" and initialsOf("") = "")
+    r = ratingsOf(j)
+    check("ratings: " + r.Join("|"), r.Join("|") = "Rotten Tomatoes 97%|Audience 89%")
+    check("imdb rating", ratingsOf({ rating: 7.84, ratingImage: "imdb://image.rating" })[0] = "IMDb 7.8")
+    check("plain rating", ratingsOf({ rating: 7 })[0] = "★ 7.0" and ratingsOf({}).Count() = 0)
+    check("genres", genresOf(j) = "Comedy, Family")
+    check("release date", releaseDateOf("1975-12-17") = "17 December 1975" and releaseDateOf("bad") = "" and releaseDateOf(invalid) = "")
+    f = factsOf(j)
+    lines = []
+    for each kv in f
+        lines.Push(kv[0] + "=" + kv[1])
+    end for
+    got = lines.Join("|")
+    check("facts: " + got, got = "Released=11 November 1994|Studio=Disney|Country=USA|Director=John Pasquin|Writers=Leo Benvenuti, Steve Rudnick|Video=4K (HEVC Main 10 HDR)|Audio=English (TRUEHD 7.1), English (AC3 5.1)|Subtitles=English, French|File=MKV · 58.3 GB · 62 Mbps")
+    g = factsOf({ Media: [{ videoResolution: "1080", videoCodec: "h264", audioCodec: "aac", audioChannels: 2 }] })
+    check("facts without streams", g.Count() = 2 and g[0][1] = "1080p H264" and g[1][1] = "AAC stereo")
+    s = sortByYearDesc([{ year: 1994 }, { year: 2006 }, {}, { year: 2002 }])
+    check("by year", s[0].year = 2006 and s[1].year = 2002 and s[2].year = 1994)
+    s = sortByRelease([{ year: 2006, originallyAvailableAt: "2006-11-03" }, { year: 1994 }, { originallyAvailableAt: "2002-11-01" }])
+    check("by release", s[0].year = 1994 and s[1].originallyAvailableAt = "2002-11-01")
+    rel = relatedRows([{ title: "More with Tim Allen", Metadata: [{ ratingKey: "1" }] }, { title: "Similar", Metadata: [{ ratingKey: "9" }, { ratingKey: "3" }] }, { title: "Empty", Metadata: [{ ratingKey: "9" }] }], "9", "Tim Allen")
+    check("related rows", rel.Count() = 1 and rel[0].title = "Similar" and rel[0].items.Count() = 1)
+    seen = {}
+    a = newItems([{ ratingKey: "1" }, { ratingKey: "2" }, { ratingKey: "1" }], seen, "2")
+    check("new items", a.Count() = 1 and newItems([{ ratingKey: "1" }, { ratingKey: "3" }], seen).Count() = 1)
 end sub

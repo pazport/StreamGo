@@ -1,5 +1,7 @@
 ' A movie, show, season or episode: artwork, facts, summary and Play. Shows and seasons get a
 ' Play button for the right episode (see nextUp), plus their seasons or episodes below.
+' Below the buttons, as in the Android app: Cast & Crew, the collection, "More with" the lead
+' actor, Plex's related titles and a Details panel. Moving down into them slides the page up.
 sub start()
     t = currentTheme()
     m.shade = m.top.findNode("shade")
@@ -9,10 +11,14 @@ sub start()
     m.info = m.top.findNode("info")
     m.buttons = m.top.findNode("buttons")
     m.buttons.observeField("selected", "onButton")
-    m.seasons = m.top.findNode("seasons")
-    m.seasons.rowLabelColor = t.text
-    m.seasons.rowLabelFont = sysFont(30, true)
-    m.seasons.observeField("rowItemSelected", "onSeason")
+    m.page = m.top.findNode("page")
+    m.rows = m.top.findNode("rows")
+    m.rows.rowLabelColor = t.text
+    m.rows.rowLabelFont = sysFont(30, true)
+    m.rows.observeField("rowItemSelected", "onRowItem")
+    ' Row contents by slot, shown in this order once they arrive.
+    m.slots = { seasons: invalid, cast: invalid, collection: invalid, moreWith: invalid, related: [], facts: invalid }
+    m.extrasAsked = false
     m.episodes = m.top.findNode("episodes")
     m.episodes.observeField("itemSelected", "onEpisode")
     m.focusBelow = false
@@ -20,11 +26,10 @@ sub start()
     m.title = addLabel(m.info, "", 0, 0, 60, t.text, true, 1380)
     m.subLabel = addLabel(m.info, "", 0, 84, 30, t.muted, false, 1380)
     m.facts = addLabel(m.info, "", 0, 130, 26, t.muted, false, 1380)
+    m.ratings = addLabel(m.info, "", 0, 176, 26, t.primary, true, 1380)
     m.tagline = addLabel(m.info, "", 0, 186, 30, t.primary, true, 1380)
     m.summary = addLabel(m.info, "", 0, 236, 26, t.text, false, 1380)
     m.summary.wrap = true
-    m.summary.maxLines = 5
-    m.summary.height = 190
 
     m.ratingKey = m.top.params.ratingKey
     known = m.top.params.item
@@ -33,7 +38,7 @@ sub start()
 end sub
 
 sub focusDefault()
-    if m.focusBelow then focusLower() else m.buttons.setFocus(true)
+    if m.focusBelow then focusLower() else focusButtons()
 end sub
 
 sub refreshScreen()
@@ -56,6 +61,7 @@ sub onMetadata(event as object)
         startRequest(serverRequest("/library/metadata/" + m.ratingKey + "/allLeaves"), "onLeaves")
         startRequest(serverRequest("/library/metadata/" + m.ratingKey + "/children"), "onChildren")
     end if
+    if t <> "season" then loadExtras(m.item)
 end sub
 
 sub show(item as object)
@@ -83,12 +89,24 @@ sub show(item as object)
     end if
     if item.leafCount <> invalid and (t = "show" or t = "season") then facts.Push(item.leafCount.ToStr() + " episodes")
     m.facts.text = facts.Join("  ·  ")
+    extra = ratingsOf(item)
+    g = genresOf(item)
+    if g <> "" then extra.Push(g)
+    m.ratings.text = extra.Join("  ·  ")
     m.tagline.text = strOr(item.tagline, "")
-    if m.tagline.text = ""
-        m.summary.translation = [0, 186]
-    else
-        m.summary.translation = [0, 236]
-    end if
+    ' Stack the lines that have text; the summary gets what's left above the buttons.
+    y = 84
+    for each l in [m.subLabel, m.facts, m.ratings, m.tagline]
+        l.visible = l.text <> ""
+        if l.visible
+            l.translation = [0, y]
+            y = y + 46
+        end if
+    end for
+    y = y + 6
+    m.summary.translation = [0, y]
+    m.summary.height = 420 - y
+    m.summary.maxLines = Int((420 - y) / 36)
     m.summary.text = strOr(item.summary, "")
 
     if m.shownArt <> true
@@ -140,14 +158,8 @@ sub onChildren(event as object)
     t = currentTheme()
     itype = strOr(m.item.type, "")
     if itype = "show"
-        root = CreateObject("roSGNode", "ContentNode")
-        row = root.createChild("ContentNode")
-        row.title = "Seasons"
-        for each s in kids
-            row.appendChild(itemNode(s, "poster"))
-        end for
-        m.seasons.content = root
-        m.seasons.visible = kids.Count() > 0
+        m.slots.seasons = { title: "Seasons", items: kids }
+        showRows()
     else if itype = "season"
         root = CreateObject("roSGNode", "ContentNode")
         for each e in kids
@@ -177,10 +189,152 @@ sub onMarked()
     load()
 end sub
 
-sub onSeason()
-    sel = m.seasons.rowItemSelected
-    node = m.seasons.content.getChild(sel[0]).getChild(sel[1])
-    navigate({ to: "details", ratingKey: node.ratingKey, item: node.raw })
+sub onRowItem()
+    sel = m.rows.rowItemSelected
+    node = m.rows.content.getChild(sel[0]).getChild(sel[1])
+    if node.kind = "person"
+        p = node.person
+        if p.id <> "" then navigate({ to: "person", kind: p.kind, id: p.id, name: p.name, thumb: p.thumb })
+    else if node.kind <> "facts"
+        navigate({ to: "details", ratingKey: node.ratingKey, item: node.raw })
+    end if
+end sub
+
+' ---- Rows below the buttons ----------------------------------------------------------------
+
+' Cast and Details straight from the item; collection, "More with" and related from the server.
+sub loadExtras(item as object)
+    ppl = peopleOf(item)
+    if ppl.Count() > 0 then m.slots.cast = ppl
+    m.slots.facts = factsOf(item)
+    showRows()
+    if m.extrasAsked then return
+    m.extrasAsked = true
+    m.lead = invalid
+    for each p in ppl
+        if p.kind = "actor" and p.id <> ""
+            m.lead = p
+            exit for
+        end if
+    end for
+    leadName = ""
+    if m.lead <> invalid
+        leadName = m.lead.name
+        findWithPerson("actor", m.lead.id)
+    end if
+    m.leadName = leadName
+    startRequest(serverRequest("/library/metadata/" + m.ratingKey + "/related"), "onRelated")
+    sid = strOr(item.librarySectionID, "")
+    if sid <> "" and item.Collection <> invalid and item.Collection.Count() > 0
+        m.collectionName = strOr(item.Collection[0].tag, "")
+        startRequest(serverRequest("/library/sections/" + sid + "/collections"), "onCollections")
+    end if
+end sub
+
+sub onPersonResults(items as object)
+    keep = newItems(items, {}, m.ratingKey)
+    if keep.Count() > 0
+        m.slots.moreWith = { title: "More with " + m.lead.name, items: keep }
+        showRows()
+    end if
+end sub
+
+sub onRelated(event as object)
+    m.slots.related = relatedRows(hubsOf(event.getData()), m.ratingKey, m.leadName)
+    showRows()
+end sub
+
+sub onCollections(event as object)
+    want = LCase(m.collectionName)
+    for each c in metadataOf(event.getData())
+        if LCase(strOr(c.title, "")) = want
+            m.collectionTitle = strOr(c.title, "")
+            startRequest(serverRequest("/library/collections/" + strOr(c.ratingKey, "") + "/children"), "onCollectionItems")
+            return
+        end if
+    end for
+end sub
+
+sub onCollectionItems(event as object)
+    items = metadataOf(event.getData())
+    if items.Count() > 1
+        m.slots.collection = { title: m.collectionTitle, items: sortByRelease(items) }
+        showRows()
+    end if
+end sub
+
+' Rebuilds the rows from the slots, keeping focus on the same row when it's still there.
+sub showRows()
+    root = CreateObject("roSGNode", "ContentNode")
+    sizes = []
+    heights = []
+    lists = []
+    if m.slots.seasons <> invalid then lists.Push(m.slots.seasons)
+    for each x in [m.slots.collection, m.slots.moreWith]
+        if x <> invalid then lists.Push(x)
+    end for
+    for each x in m.slots.related
+        lists.Push(x)
+    end for
+
+    ' Seasons first, then Cast & Crew, then the title rows.
+    first = 0
+    if m.slots.seasons <> invalid then first = 1
+    for i = 0 to lists.Count() - 1
+        if i = first and m.slots.cast <> invalid then addCastRow(root, sizes, heights)
+        x = lists[i]
+        row = root.createChild("ContentNode")
+        row.title = x.title
+        for each it in x.items
+            row.appendChild(itemNode(it, "poster"))
+        end for
+        sizes.Push([180, 338])
+        heights.Push(420)
+    end for
+    if lists.Count() <= first and m.slots.cast <> invalid then addCastRow(root, sizes, heights)
+    f = m.slots.facts
+    if f <> invalid and f.Count() > 0
+        row = root.createChild("ContentNode")
+        row.title = "Details"
+        n = row.createChild("ContentNode")
+        n.addFields({ kind: "facts", facts: f })
+        lines = Int((f.Count() + 1) / 2)
+        sizes.Push([1740, lines * 44 + 40])
+        heights.Push(lines * 44 + 110)
+    end if
+
+    keepTitle = ""
+    keepCol = 0
+    if m.rows.content <> invalid and m.rows.isInFocusChain()
+        sel = m.rows.rowItemFocused
+        if sel <> invalid and sel[0] < m.rows.content.getChildCount()
+            keepTitle = m.rows.content.getChild(sel[0]).title
+            keepCol = sel[1]
+        end if
+    end if
+    m.rows.rowItemSize = sizes
+    m.rows.rowHeights = heights
+    m.rows.content = root
+    m.rows.visible = root.getChildCount() > 0
+    if keepTitle <> ""
+        for r = 0 to root.getChildCount() - 1
+            if root.getChild(r).title = keepTitle
+                c = keepCol
+                if c >= root.getChild(r).getChildCount() then c = 0
+                m.rows.jumpToRowItem = [r, c]
+            end if
+        end for
+    end if
+end sub
+
+sub addCastRow(root as object, sizes as object, heights as object)
+    row = root.createChild("ContentNode")
+    row.title = "Cast & Crew"
+    for each p in m.slots.cast
+        row.appendChild(personNode(p))
+    end for
+    sizes.Push([170, 238])
+    heights.Push(320)
 end sub
 
 sub onEpisode()
@@ -189,25 +343,30 @@ sub onEpisode()
 end sub
 
 sub focusLower()
-    if m.seasons.visible
-        m.seasons.setFocus(true)
-    else if m.episodes.visible
+    if m.episodes.visible
         m.episodes.setFocus(true)
+    else if m.rows.visible
+        m.page.translation = [0, -560]
+        m.rows.setFocus(true)
     else
-        m.focusBelow = false
-        m.buttons.setFocus(true)
+        focusButtons()
     end if
+end sub
+
+sub focusButtons()
+    m.focusBelow = false
+    m.page.translation = [0, 0]
+    m.buttons.setFocus(true)
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return false
-    if key = "down" and not m.focusBelow and (m.seasons.visible or m.episodes.visible)
+    if key = "down" and not m.focusBelow and (m.rows.visible or m.episodes.visible)
         m.focusBelow = true
         focusLower()
         return true
     else if key = "up" and m.focusBelow
-        m.focusBelow = false
-        m.buttons.setFocus(true)
+        focusButtons()
         return true
     end if
     return false

@@ -104,3 +104,21 @@ function menuNode(title as string, action as string, extra = invalid as dynamic)
     n.title = title
     return n
 end function
+
+' A ContentNode for someone in the cast or crew (from peopleOf), for the round PosterItem.
+function personNode(p as object) as object
+    n = CreateObject("roSGNode", "ContentNode")
+    n.addFields({
+        kind: "person"
+        ratingKey: ""
+        itemType: "person"
+        artPath: p.thumb
+        artGuid: ""
+        backdrop: false
+        progress: -1
+        subtitle: p.label
+        person: p
+    })
+    n.title = p.name
+    return n
+end function

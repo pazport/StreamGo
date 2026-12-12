@@ -226,7 +226,8 @@ for how to put it on a Roku.
 
 What it does: sign in with a code at plex.tv/link, pick a server, home rows and Continue
 watching, libraries, search, show/season/episode pages, the Play button that resumes or goes to
-the next episode, mark watched, playback with resume and progress reporting, switch user with
+the next episode, details pages with ratings, Cast & Crew (each person opens a page of their
+titles), the collection, "More with" the lead actor, related titles and a Details panel, mark watched, playback with resume and progress reporting, switch user with
 PIN, a quality setting and the same five themes.
 
 How it differs from the Android app:

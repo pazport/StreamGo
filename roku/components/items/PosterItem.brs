@@ -31,6 +31,7 @@ sub init()
     m.urlIndex = 0
     m.isMenu = false
     m.isArt = false
+    m.isPerson = false
     m.guid = ""
     m.backdrop = false
     layout()
@@ -43,11 +44,13 @@ sub showContent()
     m.isMenu = kind = "menu"
     ' "art": artwork only, no labels or focus ring (details page poster and backdrop).
     m.isArt = kind = "art"
+    ' "person": round photo with initials underneath, name and role below (cast and crew).
+    m.isPerson = kind = "person"
     m.menuLabel.visible = m.isMenu
     m.title.visible = not m.isMenu and not m.isArt
     m.subtitle.visible = m.title.visible
     m.art.visible = not m.isMenu
-    m.gloss.visible = not m.isMenu and not (m.isArt and isTrue(c.backdrop))
+    m.gloss.visible = not m.isMenu and not m.isPerson and not (m.isArt and isTrue(c.backdrop))
     if m.isMenu
         m.menuLabel.text = c.title
         m.placeholderText.text = ""
@@ -56,6 +59,7 @@ sub showContent()
         m.title.text = c.title
         m.subtitle.text = c.subtitle
         m.placeholderText.text = c.title
+        if m.isPerson then m.placeholderText.text = initialsOf(c.title)
         m.guid = c.artGuid
         m.backdrop = isTrue(c.backdrop)
         startImage(c.artPath)
@@ -73,6 +77,7 @@ sub layout()
     t = currentTheme()
     artH = h
     if not m.isMenu and not m.isArt then artH = h - 68
+    if m.isPerson then artH = w
     m.artW = w
     m.artH = artH
     for each n in [m.placeholder, m.art, m.gloss]
@@ -87,7 +92,9 @@ sub layout()
     m.ring.width = w + 12
     m.ring.height = artH + 12
     m.ring.translation = [-6, -6]
-    if w > h
+    if m.isPerson
+        m.mask.maskUri = "pkg:/images/mask_circle.png"
+    else if w > h
         m.mask.maskUri = themeImage(t, "mask_wide.png")
     else
         m.mask.maskUri = themeImage(t, "mask_poster.png")
@@ -106,6 +113,13 @@ sub layout()
     m.title.width = w
     m.subtitle.translation = [0, artH + 40]
     m.subtitle.width = w
+    if m.isPerson
+        m.placeholderText.font = sysFont(Int(w / 3), true)
+        m.placeholderText.color = t.text
+        m.title.horizAlign = "center"
+        m.subtitle.horizAlign = "center"
+        m.title.font = sysFont(22, true)
+    end if
     m.card.scaleRotateCenter = [w / 2, artH / 2]
     ' Images are requested at the size shown, so the server resizes once and caches.
     if m.pendingPath <> invalid then startImage(m.pendingPath)
@@ -115,6 +129,11 @@ sub onFocusPercent()
     f = m.top.focusPercent
     m.ring.opacity = f
     s = 1 + 0.05 * f
+    if m.isPerson
+        ' The ring is a rounded rectangle; a circle just grows.
+        m.ring.opacity = 0
+        s = 1 + 0.12 * f
+    end if
     m.card.scale = [s, s]
 end sub
 

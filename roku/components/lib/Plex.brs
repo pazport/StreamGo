@@ -341,3 +341,293 @@ function dedupeHubs(hubs as object) as object
     end for
     return out
 end function
+
+' ---- Details page extras (match the Android app's DetailsInfo) -----------------------------
+
+' Cast first (with the character they play), then director, writers and producers, one entry
+' per name. Each: { name, id, kind, label, thumb }; kind is the library filter (actor etc.).
+function peopleOf(item as object) as object
+    out = []
+    index = {}
+    groups = [[item.Role, "actor", ""], [item.Director, "director", "Director"], [item.Writer, "writer", "Writer"], [item.Producer, "producer", "Producer"]]
+    for each g in groups
+        if g[0] <> invalid
+            for each tg in g[0]
+                nm = strOr(tg.tag, "").Trim()
+                if nm <> ""
+                    th = strOr(tg.thumb, "")
+                    if index.DoesExist(nm)
+                        known = out[index[nm]]
+                        if known.thumb = "" then known.thumb = th
+                    else
+                        what = g[2]
+                        if g[1] = "actor" then what = strOr(tg.role, "").Trim()
+                        index[nm] = out.Count()
+                        out.Push({ name: nm, id: strOr(tg.id, ""), kind: g[1], label: what, thumb: th })
+                    end if
+                end if
+            end for
+        end if
+    end for
+    return out
+end function
+
+' "SR" for Sam Rockwell, "M" for Madonna.
+function initialsOf(nm as string) as string
+    words = []
+    for each w in nm.Replace("-", " ").Split(" ")
+        c = Left(w, 1)
+        if c <> "" and LCase(c) <> UCase(c) then words.Push(UCase(c))
+    end for
+    if words.Count() = 0 then return UCase(Left(nm, 1))
+    if words.Count() = 1 then return words[0]
+    return words[0] + words[words.Count() - 1]
+end function
+
+' 7.84 -> "7.8", 7 -> "7.0".
+function oneDecimal(v as dynamic) as string
+    n = Int(v * 10 + 0.5)
+    return Int(n / 10).ToStr() + "." + (n mod 10).ToStr()
+end function
+
+function describeRating(v as dynamic, image as dynamic, audience as boolean) as string
+    if v = invalid then return ""
+    if v <= 0 then return ""
+    src = LCase(strOr(image, ""))
+    if src = ""
+        if audience then return ""
+        return "★ " + oneDecimal(v)
+    end if
+    if Left(src, 14) = "rottentomatoes"
+        if audience then return "Audience " + Int(v * 10 + 0.5).ToStr() + "%"
+        return "Rotten Tomatoes " + Int(v * 10 + 0.5).ToStr() + "%"
+    end if
+    if Left(src, 4) = "imdb" then return "IMDb " + oneDecimal(v)
+    if Left(src, 10) = "themoviedb" then return "TMDB " + oneDecimal(v)
+    return "★ " + oneDecimal(v)
+end function
+
+' Ratings with their source, e.g. ["Rotten Tomatoes 94%", "Audience 89%"].
+function ratingsOf(item as object) as object
+    out = []
+    a = describeRating(item.rating, item.ratingImage, false)
+    if a <> "" then out.Push(a)
+    b = describeRating(item.audienceRating, item.audienceRatingImage, true)
+    if b <> "" and b <> a then out.Push(b)
+    return out
+end function
+
+function tagNames(tags as dynamic, max = 0 as integer) as string
+    names = []
+    if tags = invalid then return ""
+    for each tg in tags
+        if max = 0 or names.Count() < max then names.Push(strOr(tg.tag, ""))
+    end for
+    return names.Join(", ")
+end function
+
+' "Comedy, Family".
+function genresOf(item as object) as string
+    return tagNames(item.Genre, 3)
+end function
+
+' "17 December 1975" from "1975-12-17".
+function releaseDateOf(iso as dynamic) as string
+    s = strOr(iso, "")
+    if Len(s) < 10 then return ""
+    parts = Left(s, 10).Split("-")
+    if parts.Count() <> 3 then return ""
+    mo = Int(Val(parts[1]))
+    d = Int(Val(parts[2]))
+    if mo < 1 or mo > 12 or d < 1 then return ""
+    months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+    return d.ToStr() + " " + months[mo - 1] + " " + parts[0]
+end function
+
+' "MKV · 58.3 GB · 62 Mbps".
+function fileLineOf(md as dynamic) as string
+    if md = invalid then return ""
+    out = []
+    pt = invalid
+    if md.Part <> invalid and md.Part.Count() > 0 then pt = md.Part[0]
+    cont = invalid
+    if pt <> invalid then cont = pt.container
+    if cont = invalid then cont = md.container
+    if cont <> invalid then out.Push(UCase(strOr(cont, "")))
+    if pt <> invalid and pt.size <> invalid
+        if pt.size > 0 then out.Push(oneDecimal(pt.size / 1000000000#) + " GB")
+    end if
+    br = numOr(md.bitrate, 0)
+    if br >= 1000
+        out.Push(Int(br / 1000).ToStr() + " Mbps")
+    else if br > 0
+        out.Push(br.ToStr() + " kbps")
+    end if
+    return out.Join(" · ")
+end function
+
+function listingOf(values as object, max as integer) as string
+    shown = []
+    for each v in values
+        if shown.Count() < max then shown.Push(v)
+    end for
+    s = shown.Join(", ")
+    if values.Count() > max then s = s + " +" + (values.Count() - max).ToStr() + " more"
+    return s
+end function
+
+function channelsName(n as dynamic) as string
+    if n = invalid then return ""
+    if n = 1 then return "mono"
+    if n = 2 then return "stereo"
+    if n = 6 then return "5.1"
+    if n = 8 then return "7.1"
+    return n.ToStr() + "ch"
+end function
+
+' Label and value pairs for the "Details" section, skipping anything not known.
+function factsOf(item as object) as object
+    out = []
+    rd = releaseDateOf(item.originallyAvailableAt)
+    if rd <> "" then out.Push(["Released", rd])
+    st = strOr(item.studio, "")
+    if st <> "" then out.Push(["Studio", st])
+    if item.Country <> invalid and item.Country.Count() > 0 then out.Push(["Country", tagNames(item.Country)])
+    if item.Director <> invalid and item.Director.Count() > 0
+        lbl = "Director"
+        if item.Director.Count() > 1 then lbl = "Directors"
+        out.Push([lbl, tagNames(item.Director)])
+    end if
+    if item.Writer <> invalid and item.Writer.Count() > 0
+        lbl = "Writer"
+        if item.Writer.Count() > 1 then lbl = "Writers"
+        out.Push([lbl, tagNames(item.Writer, 4)])
+    end if
+    md = invalid
+    if item.Media <> invalid and item.Media.Count() > 0 then md = item.Media[0]
+    streams = []
+    if md <> invalid and md.Part <> invalid and md.Part.Count() > 0 and md.Part[0].Stream <> invalid then streams = md.Part[0].Stream
+    video = ""
+    audio = []
+    subs = []
+    seenSubs = {}
+    for each s in streams
+        k = numOr(s.streamType, 0)
+        if k = 1 and video = ""
+            video = strOr(s.displayTitle, UCase(strOr(s.codec, "")))
+        else if k = 2
+            a = strOr(s.displayTitle, strOr(s.extendedDisplayTitle, ""))
+            if a <> "" then audio.Push(a)
+        else if k = 3
+            lang = strOr(s.language, strOr(s.displayTitle, ""))
+            if lang <> "" and not seenSubs.DoesExist(lang)
+                seenSubs[lang] = true
+                subs.Push(lang)
+            end if
+        end if
+    end for
+    if video <> "" then out.Push(["Video", video])
+    if audio.Count() > 0 then out.Push(["Audio", listingOf(audio, 3)])
+    if subs.Count() > 0 then out.Push(["Subtitles", listingOf(subs, 6)])
+    if streams.Count() = 0 and md <> invalid
+        vparts = []
+        if md.videoResolution <> invalid
+            r = anyToStr(md.videoResolution)
+            if isDigits(r) then r = r + "p" else r = UCase(r)
+            vparts.Push(r)
+        end if
+        if md.videoCodec <> invalid then vparts.Push(UCase(strOr(md.videoCodec, "")))
+        if vparts.Count() > 0 then out.Push(["Video", vparts.Join(" ")])
+        if md.audioCodec <> invalid
+            au = UCase(strOr(md.audioCodec, ""))
+            ch = channelsName(md.audioChannels)
+            if ch <> "" then au = au + " " + ch
+            out.Push(["Audio", au])
+        end if
+    end if
+    fl = fileLineOf(md)
+    if fl <> "" then out.Push(["File", fl])
+    return out
+end function
+
+' Newest first, by year.
+function sortByYearDesc(list as object) as object
+    return insertionSort(list, "year")
+end function
+
+' Release order: by date, then year (a collection's films).
+function sortByRelease(list as object) as object
+    return insertionSort(list, "release")
+end function
+
+function sortKeyOf(it as object, how as string) as string
+    if how = "year" then return Right("0000" + strOr(it.year, "0"), 4)
+    d = strOr(it.originallyAvailableAt, "")
+    if d = "" then d = strOr(it.year, "9999")
+    return d
+end function
+
+function insertionSort(list as object, how as string) as object
+    out = []
+    for each it in list
+        k = sortKeyOf(it, how)
+        at = out.Count()
+        if how = "year"
+            while at > 0 and sortKeyOf(out[at - 1], how) < k
+                at = at - 1
+            end while
+        else
+            while at > 0 and sortKeyOf(out[at - 1], how) > k
+                at = at - 1
+            end while
+        end if
+        out.Push(invalid)
+        j = out.Count() - 1
+        while j > at
+            out[j] = out[j - 1]
+            j = j - 1
+        end while
+        out[at] = it
+    end for
+    return out
+end function
+
+' Plex's related hubs without the current item, without empty hubs and without the hub about
+' [lead] (our own "More with" row covers it). Each: { title, items }.
+function relatedRows(hubs as object, currentKey as string, lead as string) as object
+    out = []
+    for each h in hubs
+        title = strOr(h.title, "")
+        skip = title = "" or (lead <> "" and Instr(1, LCase(title), LCase(lead)) > 0)
+        if not skip and h.Metadata <> invalid
+            keep = []
+            for each it in h.Metadata
+                if strOr(it.ratingKey, "") <> currentKey then keep.Push(it)
+            end for
+            if keep.Count() > 0 then out.Push({ title: title, items: keep })
+        end if
+    end for
+    return out
+end function
+
+' Items not already in [seen] (ratingKey -> true), which is updated, and not [skipKey].
+function newItems(items as object, seen as object, skipKey = "" as string) as object
+    out = []
+    for each it in items
+        k = strOr(it.ratingKey, "")
+        if k <> "" and k <> skipKey and not seen.DoesExist(k)
+            seen[k] = true
+            out.Push(it)
+        end if
+    end for
+    return out
+end function
+
+function isDigits(s as string) as boolean
+    if s = "" then return false
+    for i = 1 to Len(s)
+        c = Mid(s, i, 1)
+        if c < "0" or c > "9" then return false
+    end for
+    return true
+end function

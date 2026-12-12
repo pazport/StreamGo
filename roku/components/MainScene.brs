@@ -103,6 +103,8 @@ sub onNavigate(event as object)
         resetTo("ServerScreen", nav)
     else if target = "details"
         push("DetailsScreen", nav)
+    else if target = "person"
+        push("PersonScreen", nav)
     else if target = "library"
         push("LibraryScreen", nav)
     else if target = "player"
