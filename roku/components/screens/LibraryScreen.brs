@@ -25,6 +25,17 @@ sub reload()
     m.total = -1
     m.loading = false
     m.sortLabel.text = "Sort: " + m.sorts[m.sortIndex][1] + "   (press * to change)"
+    ' The first page as it was last time, straight away; replaced when the server answers.
+    m.savedName = "library-" + strOr(m.section.key, "") + "-" + m.sorts[m.sortIndex][0]
+    m.showingSaved = false
+    saved = readSaved(m.savedName)
+    if type(saved) = "roArray" and saved.Count() > 0
+        for each it in saved
+            m.content.appendChild(itemNode(it, "poster"))
+        end for
+        m.showingSaved = true
+        m.status.text = ""
+    end if
     loadMore()
 end sub
 
@@ -39,12 +50,31 @@ sub onPage(event as object)
     r = event.getData()
     m.loading = false
     if not r.ok
+        if m.showingSaved then return ' keep what was saved
         m.status.text = "Couldn't load this library (" + r.code.ToStr() + ")."
         return
     end if
     mc = r.json.MediaContainer
     m.total = numOr(mc.totalSize, numOr(mc.size, 0))
     items = metadataOf(r)
+    if m.loaded = 0
+        writeSaved(m.savedName, trimItems(items))
+        if m.showingSaved
+            ' Swap the saved page for the fresh one, keeping the place.
+            focused = m.grid.itemFocused
+            m.content = CreateObject("roSGNode", "ContentNode")
+            m.grid.content = m.content
+            m.showingSaved = false
+            for each it in items
+                m.content.appendChild(itemNode(it, "poster"))
+            end for
+            if focused > 0 and focused < items.Count() then m.grid.jumpToItem = focused
+            m.loaded = items.Count()
+            if items.Count() = 0 then m.total = 0
+            if m.loaded = 0 then m.status.text = "Nothing here yet." else m.status.text = ""
+            return
+        end if
+    end if
     for each it in items
         m.content.appendChild(itemNode(it, "poster"))
     end for
@@ -54,11 +84,12 @@ sub onPage(event as object)
 end sub
 
 sub onFocused()
+    if m.showingSaved = true then return
     if m.grid.itemFocused > m.loaded - 30 then loadMore()
 end sub
 
 sub onSelected()
-    node = m.content.getChild(m.grid.itemSelected)
+    node = m.grid.content.getChild(m.grid.itemSelected)
     navigate({ to: "details", ratingKey: node.ratingKey, item: node.raw })
 end sub
 

@@ -1,5 +1,7 @@
 package app.flixgoplxy.ui.screens
 
+import app.flixgoplxy.data.Hub
+import app.flixgoplxy.data.SavedLists
 import app.flixgoplxy.data.MetadataCache
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +40,7 @@ import app.flixgoplxy.ui.components.PlexImage
 import app.flixgoplxy.ui.components.ImageSize
 import app.flixgoplxy.ui.components.SectionRow
 import app.flixgoplxy.ui.components.rememberServerLoad
+import app.flixgoplxy.ui.components.rememberSavedLoad
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
 import app.flixgoplxy.ui.theme.Flix
@@ -45,9 +48,10 @@ import app.flixgoplxy.ui.components.PrimaryButton
 
 @Composable
 fun HomeScreen(onOpen: (Metadata) -> Unit) {
-    val hubs = rememberServerLoad(Unit) { app, server ->
-        app.plex.hubs(server).also { list -> list.forEach { MetadataCache.seed(it.metadata) } }
-    }
+    val hubs = rememberSavedLoad(
+        "home", kotlinx.serialization.builtins.ListSerializer(Hub.serializer()), Unit,
+        seed = { list -> list.forEach { MetadataCache.seed(it.metadata) } },
+    ) { app, server -> app.plex.hubs(server) }
     val context = LocalContext.current
     LoadView(hubs) { list ->
         val hero = list.flatMap { it.metadata }.firstOrNull { it.backdropPath != null }

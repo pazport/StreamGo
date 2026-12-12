@@ -1,5 +1,6 @@
 package app.flixgoplxy.ui.screens
 
+import app.flixgoplxy.data.SavedLists
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -102,7 +103,19 @@ fun DetailsScreen(
     var more by remember(ratingKey) { mutableStateOf<MoreRows?>(null) }
 
     LaunchedEffect(ratingKey) {
-        val server = app.server() ?: run { error = "No server selected"; return@LaunchedEffect }
+        // Not loaded yet this session: show the page as saved last time while it loads.
+        val savedKey = app.savedKey("details-$ratingKey")
+        val savedKidsKey = app.savedKey("children-$ratingKey")
+        val kidsSerializer = kotlinx.serialization.builtins.ListSerializer(Metadata.serializer())
+        if (MetadataCache.fullOrNull(ratingKey) == null) {
+            val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                SavedLists.read(savedKey, Metadata.serializer()) to
+                    SavedLists.read(savedKidsKey, kidsSerializer)
+            }
+            saved.first?.let { item = it; full = true }
+            if (children == null) saved.second?.let { children = it }
+        }
+        val server = app.server() ?: run { if (item == null) error = "No server selected"; return@LaunchedEffect }
         coroutineScope {
             // Full metadata and children load at the same time.
             val type = item?.type
@@ -111,7 +124,10 @@ fun DetailsScreen(
             } else null
             if (MetadataCache.fullOrNull(ratingKey) == null) {
                 try {
-                    app.plex.metadata(server, ratingKey)?.let { MetadataCache.putFull(it); item = it; full = true }
+                    app.plex.metadata(server, ratingKey)?.let {
+                        MetadataCache.putFull(it); item = it; full = true
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SavedLists.write(savedKey, Metadata.serializer(), it) }
+                    }
                         ?: run { if (item == null) error = "Not found" }
                 } catch (e: Exception) {
                     if (item == null) error = e.message ?: "Couldn't load"
@@ -119,7 +135,10 @@ fun DetailsScreen(
             }
             val t = item?.type
             if (t == "show" || t == "season") {
-                kids?.await()?.let { MetadataCache.putChildren(ratingKey, it); children = it }
+                kids?.await()?.let {
+                    MetadataCache.putChildren(ratingKey, it); children = it
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SavedLists.write(savedKidsKey, kidsSerializer, it) }
+                }
             } else kids?.cancel()
         }
     }

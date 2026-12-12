@@ -114,6 +114,7 @@ sub onSwitched(event as object)
         end if
         return
     end if
+    clearSaved()
     regWrite("userToken", token)
     m.global.userToken = token
     ' Same server, with this user's access.

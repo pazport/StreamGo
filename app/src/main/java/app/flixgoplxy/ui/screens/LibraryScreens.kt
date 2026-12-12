@@ -1,5 +1,7 @@
 package app.flixgoplxy.ui.screens
 
+import app.flixgoplxy.data.Directory
+import app.flixgoplxy.data.SavedLists
 import androidx.compose.material3.MaterialTheme
 import app.flixgoplxy.data.SearchResults
 import kotlinx.coroutines.launch
@@ -39,12 +41,13 @@ import app.flixgoplxy.ui.components.LoadView
 import app.flixgoplxy.ui.components.PosterCard
 import app.flixgoplxy.ui.components.app
 import app.flixgoplxy.ui.components.rememberServerLoad
+import app.flixgoplxy.ui.components.rememberSavedLoad
 import app.flixgoplxy.ui.theme.Flix
 import kotlinx.coroutines.delay
 
 @Composable
 fun LibraryScreen(onOpen: (Metadata) -> Unit) {
-    val sections = rememberServerLoad(Unit) { app, server -> app.plex.sections(server) }
+    val sections = rememberSavedLoad("sections", kotlinx.serialization.builtins.ListSerializer(Directory.serializer()), Unit) { app, server -> app.plex.sections(server) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var sort by rememberSaveable { mutableStateOf("titleSort") }
     LoadView(sections) { list ->
@@ -65,7 +68,10 @@ fun LibraryScreen(onOpen: (Metadata) -> Unit) {
                 }
             }
             if (key != null) {
-                val items = rememberServerLoad(key, sort) { app, server -> app.plex.sectionItems(server, key, sort).also { MetadataCache.seed(it) } }
+                val items = rememberSavedLoad(
+                    "section-$key-$sort", kotlinx.serialization.builtins.ListSerializer(Metadata.serializer()), key, sort,
+                    seed = { MetadataCache.seed(it) },
+                ) { app, server -> app.plex.sectionItems(server, key, sort) }
                 LoadView(items) { PosterGrid(it, onOpen) }
             }
         }

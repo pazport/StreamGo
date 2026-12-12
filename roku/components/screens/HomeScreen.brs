@@ -13,6 +13,15 @@ sub start()
     m.rows.rowLabelColor = t.text
     setFont(m.rows, "rowLabelFont", 32, true)
     m.rows.observeField("rowItemSelected", "onSelected")
+    ' The rows as they were last time, straight away; then the server's answer.
+    saved = readSaved("home")
+    if saved <> invalid and type(saved.hubs) = "roArray"
+        m.sections = saved.sections
+        m.continue = saved.continue
+        m.hubs = saved.hubs
+        m.showingSaved = true
+        build()
+    end if
     load()
 end sub
 
@@ -27,9 +36,7 @@ end sub
 
 sub load()
     m.pending = 3
-    m.sections = []
-    m.continue = []
-    m.hubs = []
+    m.fresh = { sections: [], continue: [], hubs: [], ok: 0 }
     startRequest(serverRequest("/library/sections"), "onSections")
     startRequest(serverRequest("/hubs/continueWatching"), "onContinue")
     startRequest(serverRequest("/hubs", [["count", 30]]), "onHubs")
@@ -41,9 +48,10 @@ sub onSections(event as object)
         navigate({ to: "servers" })
         return
     end if
+    if r.ok then m.fresh.ok = m.fresh.ok + 1
     for each d in directoriesOf(r)
         dt = strOr(d.type, "")
-        if dt = "movie" or dt = "show" then m.sections.Push(d)
+        if dt = "movie" or dt = "show" then m.fresh.sections.Push({ key: d.key, title: d.title, type: d.type })
     end for
     done()
 end sub
@@ -52,7 +60,7 @@ sub onContinue(event as object)
     for each h in hubsOf(event.getData())
         if h.Metadata <> invalid
             for each it in h.Metadata
-                m.continue.Push(it)
+                m.fresh.continue.Push(it)
             end for
         end if
     end for
@@ -60,13 +68,37 @@ sub onContinue(event as object)
 end sub
 
 sub onHubs(event as object)
-    m.hubs = dedupeHubs(hubsOf(event.getData()))
+    r = event.getData()
+    if r.ok then m.fresh.ok = m.fresh.ok + 1
+    m.fresh.hubs = dedupeHubs(hubsOf(r))
     done()
 end sub
 
 sub done()
     m.pending = m.pending - 1
     if m.pending > 0 then return
+    f = m.fresh
+    if f.ok = 0 and m.showingSaved = true
+        ' Couldn't reach the server: keep showing what was saved.
+        m.status.text = ""
+        return
+    end if
+    m.sections = f.sections
+    m.continue = f.continue
+    m.hubs = f.hubs
+    if m.showingSaved = true and m.restore = invalid then m.restore = m.rows.rowItemFocused
+    m.showingSaved = false
+    build()
+    if f.ok > 0
+        hubs = []
+        for each h in m.hubs
+            hubs.Push({ title: h.title, hubIdentifier: h.hubIdentifier, Metadata: trimItems(h.Metadata) })
+        end for
+        writeSaved("home", { sections: m.sections, continue: trimItems(m.continue), hubs: hubs })
+    end if
+end sub
+
+sub build()
     root = CreateObject("roSGNode", "ContentNode")
     sizes = []
     heights = []

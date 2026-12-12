@@ -128,3 +128,65 @@ sub allowHttps(node as object)
     node.setCertificatesFile("common:/certs/ca-bundle.crt")
     node.initClientCertificates()
 end sub
+
+' ---- Saved answers and artwork --------------------------------------------------------------
+' Screens show the answer saved last time straight away while they ask the server again, and
+' posters load from the Roku's own storage once seen. Kept in cachefs:, which the Roku may
+' clear when it needs room; limits are applied by ImageCacheTask. Cleared on sign-out and when
+' switching user.
+
+function md5Of(text as string) as string
+    ba = CreateObject("roByteArray")
+    ba.FromAsciiString(text)
+    d = CreateObject("roEVPDigest")
+    d.Setup("md5")
+    return d.Process(ba)
+end function
+
+' Per server and per user, so they never mix.
+function savedPath(name as string) as string
+    s = m.global.server
+    who = strOr(s.id, strOr(s.uri, "")) + "|" + md5Of(strOr(m.global.userToken, ""))
+    return "cachefs:/list-" + md5Of(who + "|" + name) + ".json"
+end function
+
+function readSaved(name as string) as dynamic
+    path = savedPath(name)
+    if not CreateObject("roFileSystem").Exists(path) then return invalid
+    text = ReadAsciiFile(path)
+    if text = "" then return invalid
+    return ParseJson(text)
+end function
+
+' Written by the cache task, which does all the writing to cachefs:.
+sub writeSaved(name as string, value as dynamic)
+    if m.global.imgCache <> invalid then m.global.imgCache.request = { write: savedPath(name), text: FormatJson(value) }
+end sub
+
+' Forgets saved answers and artwork (done by the cache task, off the screen's thread).
+sub clearSaved()
+    if m.global.imgCache <> invalid then m.global.imgCache.request = { clear: true }
+end sub
+
+' Where a poster at this size is kept once seen.
+function savedImagePath(key as string) as string
+    return "cachefs:/img-" + md5Of(key) + ".jpg"
+end function
+
+' Only what lists and the details page need, so saved answers stay small.
+function trimItem(it as object) as object
+    out = {}
+    for each k in ["ratingKey", "key", "type", "title", "titleSort", "year", "thumb", "art", "guid", "summary", "duration", "viewOffset", "viewCount", "leafCount", "viewedLeafCount", "childCount", "index", "parentIndex", "parentTitle", "parentThumb", "parentRatingKey", "parentGuid", "grandparentTitle", "grandparentThumb", "grandparentArt", "grandparentRatingKey", "grandparentGuid", "contentRating", "originallyAvailableAt", "librarySectionID", "lastViewedAt"]
+        if it[k] <> invalid then out[k] = it[k]
+    end for
+    return out
+end function
+
+function trimItems(list as dynamic) as object
+    out = []
+    if type(list) <> "roArray" then return out
+    for each it in list
+        if type(it) = "roAssociativeArray" then out.Push(trimItem(it))
+    end for
+    return out
+end function

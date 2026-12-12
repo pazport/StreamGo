@@ -14,6 +14,7 @@ import kotlinx.coroutines.awaitAll
 import app.flixgoplxy.data.SettingsStore
 import app.flixgoplxy.download.DownloadRepository
 import coil.ImageLoader
+import coil.imageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
@@ -80,6 +81,7 @@ class FlixApp : Application(), ImageLoaderFactory {
         val s = settings.current()
         settings.setUserToken(newToken)
         app.flixgoplxy.data.MetadataCache.clear()
+        clearSaved()
         val servers = runCatching { plex.servers(s.clientId, newToken) }.getOrDefault(emptyList())
         val same = servers.firstOrNull { it.clientIdentifier == s.serverId }
             ?: servers.firstOrNull { it.name == s.serverName }
@@ -149,6 +151,19 @@ class FlixApp : Application(), ImageLoaderFactory {
         return list
     }
 
+    /** Where a screen's saved answer is kept: per server and per user, so they never mix. */
+    suspend fun savedKey(name: String): String {
+        val s = settings.current()
+        return "${s.serverId ?: s.serverUri}|${s.userToken?.hashCode()}|$name"
+    }
+
+    /** Forgets saved lists and artwork: on sign-out and when switching user. */
+    fun clearSaved() {
+        app.flixgoplxy.data.SavedLists.clear()
+        runCatching { imageLoader.memoryCache?.clear() }
+        runCatching { imageLoader.diskCache?.clear() }
+    }
+
     /** Starts finding the account's servers, so the first search doesn't wait for it. */
     fun warmUpSearch() {
         appScope.launch { runCatching { reachableServers() } }
@@ -207,6 +222,7 @@ class FlixApp : Application(), ImageLoaderFactory {
         super.onCreate()
         appScope.launch { refreshConnection() }
         plex.attachArtCache(java.io.File(filesDir, "online-artwork.json"))
+        appScope.launch { app.flixgoplxy.data.SavedLists.attach(java.io.File(cacheDir, "lists")) }
         updates.startPolling()
         appScope.launch {
             settings.flow.collect { s ->

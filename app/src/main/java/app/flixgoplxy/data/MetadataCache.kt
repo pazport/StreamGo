@@ -14,7 +14,7 @@ object MetadataCache {
     private val full = ConcurrentHashMap<String, Metadata>()
     private val children = ConcurrentHashMap<String, List<Metadata>>()
 
-    fun seed(items: List<Metadata>) = items.forEach { if (it.ratingKey.isNotEmpty()) partial.putIfAbsent(it.ratingKey, it) }
+    fun seed(items: List<Metadata>) = items.forEach { if (it.ratingKey.isNotEmpty()) partial[it.ratingKey] = it }
     fun seed(item: Metadata) { if (item.ratingKey.isNotEmpty()) partial[item.ratingKey] = item }
 
     /** Best thing we have right now: full if loaded, otherwise what the list showed. */

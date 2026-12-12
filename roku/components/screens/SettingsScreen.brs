@@ -71,6 +71,7 @@ sub onOption()
     else if i = 3
         navigate({ to: "servers" })
     else if i = 4
+        clearSaved()
         regDelete("userToken")
         regDelete("server")
         m.global.userToken = ""

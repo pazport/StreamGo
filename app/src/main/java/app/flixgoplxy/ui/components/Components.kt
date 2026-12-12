@@ -1,5 +1,6 @@
 package app.flixgoplxy.ui.components
 
+import app.flixgoplxy.data.SavedLists
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -70,6 +71,44 @@ fun <T> rememberServerLoad(vararg keys: Any?, block: suspend (FlixApp, PlexClien
             Load.Ready(block(app, server))
         } catch (e: Exception) {
             Load.Failed(e.message ?: e.javaClass.simpleName)
+        }
+    }
+    return state
+}
+
+/**
+ * Like [rememberServerLoad], but shows the answer saved last time straight away (see
+ * [SavedLists]) while it asks the server, then the fresh answer. If the
+ * server can't be reached, the saved answer stays. [seed] runs on both.
+ */
+@Composable
+fun <T> rememberSavedLoad(
+    name: String,
+    serializer: kotlinx.serialization.KSerializer<T>,
+    vararg keys: Any?,
+    seed: (T) -> Unit = {},
+    block: suspend (FlixApp, PlexClient.Server) -> T,
+): Load<T> {
+    val app = app()
+    var state by remember(*keys) { mutableStateOf<Load<T>>(Load.Loading) }
+    LaunchedEffect(*keys) {
+        val key = app.savedKey(name)
+        val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            SavedLists.read(key, serializer)
+        }
+        if (saved != null) { seed(saved); state = Load.Ready(saved) }
+        try {
+            val server = app.server() ?: throw IllegalStateException("No server selected")
+            val fresh = block(app, server)
+            seed(fresh)
+            state = Load.Ready(fresh)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                SavedLists.write(key, serializer, fresh)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (saved == null) state = Load.Failed(e.message ?: e.javaClass.simpleName)
         }
     }
     return state

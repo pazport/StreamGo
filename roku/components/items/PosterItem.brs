@@ -28,6 +28,7 @@ sub init()
     m.progressBg.color = "0x00000099"
     m.progress.color = t.primary
     m.art.observeField("loadStatus", "onLoadStatus")
+    m.fs = CreateObject("roFileSystem")
     m.urls = []
     m.urlIndex = 0
     m.isMenu = false
@@ -149,14 +150,26 @@ sub startImage(path as string)
     m.urls = []
     m.urlIndex = 0
     m.onlineAsked = false
+    m.saveAs = invalid
     srv = currentServer()
     if path <> "" and srv.uri <> invalid
         if Left(path, 4) = "http"
-            m.urls.Push(path)
+            first = path
+            key = path
+            if Instr(1, path, "X-Plex-Token=") > 0 then key = Left(path, Instr(1, path, "X-Plex-Token=") - 1)
         else
-            m.urls.Push(plexImageUrl(srv, path, Int(m.artW * 1.25), Int(m.artH * 1.25)))
-            m.urls.Push(plexDirectImageUrl(srv, path))
+            first = plexImageUrl(srv, path, Int(m.artW * 1.25), Int(m.artH * 1.25))
+            key = strOr(srv.id, srv.uri) + path
         end if
+        ' Seen before at this size: load it from the Roku's storage.
+        saved = savedImagePath(key + "|" + m.artW.ToStr() + "x" + m.artH.ToStr())
+        if m.fs.Exists(saved)
+            m.urls.Push(saved)
+        else
+            m.saveAs = { url: first, file: saved }
+        end if
+        m.urls.Push(first)
+        if Left(path, 4) <> "http" then m.urls.Push(plexDirectImageUrl(srv, path))
     end if
     ' The server keeps answering 404: go online first when the item has a Plex ID.
     if m.global.artFails >= 3 and Left(m.guid, 7) = "plex://"
@@ -177,6 +190,18 @@ end sub
 
 sub onLoadStatus()
     st = m.art.loadStatus
+    ' Shown from the server: keep a copy for next time.
+    if st = "ready" and m.saveAs <> invalid and m.art.uri = m.saveAs.url and m.global.imgCache <> invalid
+        m.global.imgCache.request = m.saveAs
+        m.saveAs = invalid
+    end if
+    if st = "failed" and Left(m.art.uri, 8) = "cachefs:"
+        ' A saved copy that won't load: drop it and use the server.
+        m.fs.Delete(m.art.uri)
+        if m.urlIndex < m.urls.Count() then m.saveAs = { url: m.urls[m.urlIndex], file: m.art.uri }
+        nextUrl()
+        return
+    end if
     if st = "failed"
         if m.urlIndex = m.urls.Count() and m.urls.Count() > 0 then m.global.artFails = m.global.artFails + 1
         nextUrl()

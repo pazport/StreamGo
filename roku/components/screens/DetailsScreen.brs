@@ -46,6 +46,12 @@ sub refreshScreen()
 end sub
 
 sub load()
+    ' First time this page opens: show it as saved last time while the server answers.
+    if m.loadedOnce <> true
+        m.loadedOnce = true
+        saved = readSaved("details-" + m.ratingKey)
+        if type(saved) = "roAssociativeArray" and saved.ratingKey <> invalid then show(saved)
+    end if
     startRequest(serverRequest("/library/metadata/" + m.ratingKey), "onMetadata")
 end sub
 
@@ -55,6 +61,7 @@ sub onMetadata(event as object)
         if m.item = invalid then m.title.text = "Couldn't load this item."
         return
     end if
+    writeSaved("details-" + m.ratingKey, items[0])
     show(items[0])
     t = strOr(m.item.type, "")
     if t = "show" or t = "season"

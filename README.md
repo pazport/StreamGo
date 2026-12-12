@@ -157,6 +157,9 @@ fixed address in your router's settings stops the address changing after a resta
   `download/ParallelDownloader.kt`.
 - Downloads for offline viewing, resumable after interruption.
 - A 2 GB disk cache of streamed data, so seeking back doesn't re-download.
+- **Opens instantly:** Home, library lists and details pages show what they showed last time
+  straight away, then update from the server. Saved lists are small (up to 20 MB, unused ones go
+  after 30 days); posters are kept up to 256 MB. Both are cleared on sign-out and switching user.
 - **Details pages:** Cast & Crew with photos (tap a person to see everything they're in),
   the film's collection, "More with" the lead actor, related titles, ratings with their source,
   and a Details section (release date, studio, writers, video, audio, subtitles, file size).
@@ -268,7 +271,10 @@ What it does: sign in with a code at plex.tv/link, pick a server, home rows and 
 watching, libraries, search, show/season/episode pages, the Play button that resumes or goes to
 the next episode, details pages with ratings, Cast & Crew (each person opens a page of their
 titles), the collection, "More with" the lead actor, related titles and a Details panel, mark watched, playback with resume and progress reporting, switch user with
-PIN, a quality setting and the same five themes.
+PIN, a quality setting and the same five themes. Like the Android app it shows Home, library
+lists and details pages as they were last time while it updates them, and keeps posters it has
+shown (up to 20 MB of posters and 5 MB of lists, in the Roku's cache storage, which the Roku may
+clear when it needs room).
 
 How it differs from the Android app:
 

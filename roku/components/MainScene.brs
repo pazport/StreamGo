@@ -21,6 +21,9 @@ sub init()
     art = CreateObject("roSGNode", "ArtTask")
     art.control = "RUN"
     m.global.addFields({ art: art })
+    imgCache = CreateObject("roSGNode", "ImageCacheTask")
+    imgCache.control = "RUN"
+    m.global.addFields({ imgCache: imgCache })
 
     m.bg = m.top.findNode("bg")
     m.screens = m.top.findNode("screens")

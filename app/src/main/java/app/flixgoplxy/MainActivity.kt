@@ -167,7 +167,7 @@ private fun Root() {
                     AccountButton(
                         onSwitchUser = { nav.navigate("switch-user") },
                         onSettings = { nav.navigateTab(Tab.Settings.route) },
-                        onSignOut = { scope.launch { app.settings.signOut(); MetadataCache.clear(); resetTo("signin") } },
+                        onSignOut = { scope.launch { app.settings.signOut(); MetadataCache.clear(); app.clearSaved(); resetTo("signin") } },
                     )
                 }
                 if (showBar) UpdateBanner()
@@ -184,7 +184,7 @@ private fun Root() {
             composable("switch-user") {
                 SwitchUserScreen(
                     onSwitched = { sameServer -> resetTo(if (sameServer) Tab.Home.route else "servers") },
-                    onOtherAccount = { scope.launch { app.settings.signOut(); MetadataCache.clear(); resetTo("signin") } },
+                    onOtherAccount = { scope.launch { app.settings.signOut(); MetadataCache.clear(); app.clearSaved(); resetTo("signin") } },
                     onBack = { nav.popBackStack() },
                 )
             }
