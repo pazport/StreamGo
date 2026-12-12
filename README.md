@@ -38,6 +38,10 @@ Jetpack Compose and Media3 ExoPlayer.
     it can stutter on slower devices). If mpv can't play it either, the server converts it.
     mpv's controls: OK/Enter pauses, Left/Right seek 10 s back / 30 s forward, Up/Down show
     the controls.
+  - **Stall recovery:** if the player has plenty buffered but doesn't start, or the picture
+    freezes, for 10 seconds, the file moves to mpv (or to server conversion) at the same point.
+    The stats overlay shows the player state, the video decoder (hardware or software) and
+    frames shown/dropped.
   - **Automatic fallback:** if the device can't play a file, the server converts the audio only
     (the 4K/HDR video is kept as it is), or the video too if needed, and playback carries on
     from the same point.

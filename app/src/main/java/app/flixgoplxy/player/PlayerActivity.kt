@@ -75,6 +75,8 @@ class PlayerActivity : ComponentActivity() {
     private var audioTarget = "aac"
     @Volatile private var audioDecoder: String? = null
     private var handedToMpv = false
+    @Volatile private var videoDecoder: String? = null
+    private val stall = StallDetector()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -219,6 +221,9 @@ class PlayerActivity : ComponentActivity() {
             override fun onAudioInputFormatChanged(eventTime: AnalyticsListener.EventTime, format: Format, decoderReuseEvaluation: DecoderReuseEvaluation?) {
                 audioDecoder = null
             }
+            override fun onVideoDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
+                videoDecoder = decoderName
+            }
             override fun onAudioDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
                 audioDecoder = decoderName
             }
@@ -231,6 +236,7 @@ class PlayerActivity : ComponentActivity() {
             var n = 0
             while (isActive) {
                 readAhead?.onPlayhead(p.currentPosition)
+                checkStall(p)
                 updateStats(settings.bufferAheadSeconds, settings.connections)
                 if (++n % 10 == 0 && p.isPlaying) report("playing")
                 delay(1000)
@@ -293,6 +299,27 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Playback that should be running but isn't (plenty buffered, picture not moving) gets
+     * handed on: to mpv if allowed, else to the server converting everything.
+     */
+    private fun checkStall(p: ExoPlayer) {
+        val why = stall.update(
+            wantsToPlay = p.playWhenReady && p.playbackState != Player.STATE_ENDED && p.playbackState != Player.STATE_IDLE,
+            isPlaying = p.isPlaying,
+            positionMs = p.currentPosition,
+            bufferedAheadMs = p.bufferedPosition - p.currentPosition,
+        ) ?: return
+        val reason = "$why; video decoder ${videoDecoder ?: "never started"}"
+        Diagnostics.record("Playback stalled", reason)
+        if (tryMpv(reason)) return
+        val s = settings ?: return
+        if (s.autoFallback && intent.getStringExtra(EXTRA_LOCAL_FILE) == null && mode.ordinal < PlaybackMode.CONVERT_ALL.ordinal) {
+            stall.reset()
+            switchTo(PlaybackMode.CONVERT_ALL, reason)
+        }
+    }
+
     private fun fallBack(next: Pair<PlaybackMode, String>) {
         val s = settings ?: return
         if (s.autoFallback && intent.getStringExtra(EXTRA_LOCAL_FILE) == null) switchTo(next.first, next.second)
@@ -332,6 +359,7 @@ class PlayerActivity : ComponentActivity() {
         readAhead?.stop()
         readAhead = null
         val pos = p.currentPosition
+        videoDecoder = null
         p.setMediaItem(mediaItemFor(next, srv, meta), pos)
         p.prepare()
         p.playWhenReady = true
@@ -355,12 +383,23 @@ class PlayerActivity : ComponentActivity() {
                 audioDecoder?.contains("ffmpeg", ignoreCase = true) == true -> "decoded (FFmpeg)"
                 audioDecoder != null -> "decoded"
                 p.isPlaying -> "passthrough"
-                else -> "…"
+                else -> "waiting"
             }
             "\nAudio: ${AudioOutput.describe(f)} · $how"
         } ?: ""
         val how = fallbackNote ?: mode.label
-        stats.text = "Buffered ahead: $ahead\nConnections: $connections\n$res$kbps$audio\n$how"
+        val state = when {
+            p.isPlaying -> "Playing"
+            p.playbackState == Player.STATE_BUFFERING -> "Buffering"
+            p.playbackState == Player.STATE_READY && p.playWhenReady -> "Ready, not moving (suppressed: ${p.playbackSuppressionReason})"
+            p.playbackState == Player.STATE_READY -> "Paused"
+            p.playbackState == Player.STATE_ENDED -> "Ended"
+            else -> "Idle"
+        }
+        val counters = p.videoDecoderCounters
+        val frames = counters?.let { " · frames ${it.renderedOutputBufferCount} shown, ${it.droppedBufferCount} dropped" } ?: ""
+        val decoder = videoDecoder?.let { "\nVideo decoder: $it (${if (VideoDecoders.isSoftware(it)) "software" else "hardware"})" } ?: "\nVideo decoder: not started"
+        stats.text = "Buffered ahead: $ahead\nConnections: $connections\n$res$kbps$audio$decoder\n$state$frames\n$how"
     }
 
     private fun report(state: String) {
