@@ -53,6 +53,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.flixgoplxy.data.Metadata
 import app.flixgoplxy.data.MetadataCache
+import app.flixgoplxy.data.NextUp
+import app.flixgoplxy.data.Diagnostics
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.layout.size
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -148,7 +155,7 @@ private fun Header(item: Metadata) {
                     Column(Modifier.padding(start = 24.dp).widthIn(max = 640.dp)) {
                         TitleBlock(item)
                         Spacer(Modifier.height(14.dp))
-                        Actions(item)
+                        PlayActions(item)
                         Spacer(Modifier.height(14.dp))
                         Summary(item, maxLines = 5)
                     }
@@ -167,7 +174,7 @@ private fun Header(item: Metadata) {
                     Column(Modifier.padding(start = 14.dp)) { TitleBlock(item) }
                 }
                 Column(Modifier.padding(16.dp)) {
-                    Actions(item)
+                    PlayActions(item)
                     Spacer(Modifier.height(14.dp))
                     Summary(item, maxLines = Int.MAX_VALUE)
                     Extras(item)
@@ -197,6 +204,67 @@ private fun TitleBlock(item: Metadata) {
         item.leafCount?.takeIf { item.type == "show" || item.type == "season" }?.let { "$it episodes" },
     )
     if (facts.isNotEmpty()) Text(facts.joinToString("  ·  "), style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+}
+
+@Composable
+private fun PlayActions(item: Metadata) {
+    if (item.type == "show" || item.type == "season") ShowPlay(item) else Actions(item)
+}
+
+/**
+ * Play button for a show or season: resumes the episode last played if it isn't finished,
+ * otherwise plays the next one (see [NextUp]). Rechecked whenever the screen comes back,
+ * so it moves on after watching.
+ */
+@Composable
+private fun ShowPlay(item: Metadata) {
+    val context = LocalContext.current
+    val app = app()
+    var pick by remember(item.ratingKey) { mutableStateOf<NextUp.Pick?>(null) }
+    var loaded by remember(item.ratingKey) { mutableStateOf(false) }
+    var refresh by remember { mutableIntStateOf(0) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) refresh++ }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
+    }
+    LaunchedEffect(item.ratingKey, refresh) {
+        val server = app.server() ?: return@LaunchedEffect
+        // Back from the player: give the server a moment to save where playback stopped.
+        if (refresh > 1) kotlinx.coroutines.delay(1_500)
+        runCatching { app.plex.allLeaves(server, item.ratingKey) }
+            .onSuccess { pick = NextUp.pick(it) }
+            .onFailure { Diagnostics.record("Next episode", it.message ?: "failed") }
+        loaded = true
+    }
+    val play = remember { FocusRequester() }
+    LaunchedEffect(pick != null) { if (pick != null) runCatching { play.requestFocus() } }
+
+    val p = pick
+    if (p == null) {
+        if (!loaded) Button(onClick = {}, enabled = false) {
+            Icon(Icons.Filled.PlayArrow, null); Text("Play")
+        }
+        return
+    }
+    val ep = p.episode
+    val code = "S${ep.parentIndex ?: 0} · E${ep.index ?: 0}"
+    if (p.resume) ep.progress?.let { ProgressBar(it, Modifier.widthIn(max = 360.dp).clip(RoundedCornerShape(2.dp))); Spacer(Modifier.height(10.dp)) }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Button(
+            onClick = { context.startActivity(PlayerActivity.intent(context, ep.ratingKey, fromStart = !p.resume, localFile = app.downloads.completedFile(ep.ratingKey))) },
+            colors = ButtonDefaults.buttonColors(containerColor = Flix.Cyan),
+            modifier = Modifier.focusRequester(play),
+        ) {
+            Icon(Icons.Filled.PlayArrow, null)
+            Text(if (p.resume) "Resume $code" else "Play $code")
+        }
+        if (p.resume) OutlinedButton(onClick = {
+            context.startActivity(PlayerActivity.intent(context, ep.ratingKey, fromStart = true, localFile = app.downloads.completedFile(ep.ratingKey)))
+        }) { Icon(Icons.Filled.Replay, "Play episode from start") }
+        Text(ep.title, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable

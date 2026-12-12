@@ -80,6 +80,8 @@ data class Metadata(
     val duration: Long? = null,
     val viewOffset: Long? = null,
     val viewCount: Int? = null,
+    /** When this was last played (seconds since 1970). */
+    val lastViewedAt: Long? = null,
     val index: Int? = null,
     val parentIndex: Int? = null,
     val leafCount: Int? = null,

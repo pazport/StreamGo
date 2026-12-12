@@ -189,6 +189,10 @@ class PlexClient(val http: OkHttpClient) {
     suspend fun children(server: Server, ratingKey: String): List<Metadata> =
         get(server, "/library/metadata/$ratingKey/children").metadata
 
+    /** Every episode of a show (or season), in order, with watch state. */
+    suspend fun allLeaves(server: Server, ratingKey: String): List<Metadata> =
+        get(server, "/library/metadata/$ratingKey/allLeaves").metadata
+
     suspend fun search(server: Server, query: String): List<Metadata> =
         get(server, "/hubs/search?query=${Uri.encode(query)}&limit=30").hubs
             .flatMap { it.metadata }
