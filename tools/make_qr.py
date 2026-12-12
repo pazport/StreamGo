@@ -1,11 +1,16 @@
-"""Makes the README's download QR code: python3 tools/make_qr.py (needs: pip install qrcode pillow)."""
+"""Makes the README's download QR codes: python3 tools/make_qr.py (needs: pip install qrcode pillow)."""
 import qrcode
 
-URL = "https://github.com/pazport/flixgoplxy/releases/latest/download/FlixGoPlxy.apk"
+BASE = "https://github.com/pazport/flixgoplxy/releases/latest/download/"
+CODES = {
+    "docs/qr-android.png": BASE + "FlixGoPlxy.apk",
+    "docs/qr-roku.png": BASE + "FlixGoPlxy-Roku.zip",
+}
 
-qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=8, border=4)
-qr.add_data(URL)
-qr.make(fit=True)
-# Dark on white: phone cameras read this reliably, in light or dark README themes.
-qr.make_image(fill_color="black", back_color="white").save("docs/qr-android.png")
-print("docs/qr-android.png:", URL)
+for path, url in CODES.items():
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=8, border=4)
+    qr.add_data(url)
+    qr.make(fit=True)
+    # Dark on white: phone cameras read this reliably, in light or dark README themes.
+    qr.make_image(fill_color="black", back_color="white").save(path)
+    print(f"{path}: {url}")

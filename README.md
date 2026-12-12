@@ -10,9 +10,11 @@ Download links (always the newest release):
 - Android: **https://github.com/pazport/flixgoplxy/releases/latest/download/FlixGoPlxy.apk**
 - Roku: **https://github.com/pazport/flixgoplxy/releases/latest/download/FlixGoPlxy-Roku.zip**
 
-<img src="docs/qr-android.png" alt="QR code for the Android download link" width="180">
+| Android app | Roku channel |
+|:-:|:-:|
+| <img src="docs/qr-android.png" alt="QR code for the Android download link" width="180"> | <img src="docs/qr-roku.png" alt="QR code for the Roku download link" width="180"> |
 
-Scan with a phone camera to download the newest Android app.
+Scan with a phone camera to download the newest version.
 
 All releases, with version numbers and notes: https://github.com/pazport/flixgoplxy/releases
 
@@ -76,18 +78,20 @@ Google TV hides the setting until developer mode is on:
 
 ### Roku (Roku players, Roku Streaming Sticks, Roku TVs from TCL, Hisense and others)
 
-Roku has no APKs; the Roku channel is installed as a developer channel from a computer on the
-same home network.
+Roku has no APKs; the Roku channel is installed as a developer channel from a computer, phone
+or tablet on the same home network.
 
 1. **Turn on developer mode.** On the Roku remote press:
    **Home ×3, Up ×2, Right, Left, Right, Left, Right**.
    A Developer Settings screen appears. Note the address it shows (for example
    `http://192.168.1.50`), select **Enable installer and restart**, accept the agreement, choose a
    **password** and let the Roku restart.
-2. **Download the Roku zip** above on a computer (don't unzip it).
-3. **Open the Roku's installer:** on the computer, type the Roku's address in a browser. Sign in
-   with user name **rokudev** and the password you chose.
-4. Select **Upload**, pick `FlixGoPlxy-Roku.zip`, then select **Install with zip**. The channel
+2. **Download the Roku zip** (don't unzip it): use the Roku download link above on a computer,
+   or scan the Roku QR code above with a phone.
+3. **Open the Roku's installer:** on the same computer or phone, type the Roku's address in a
+   browser. Sign in with user name **rokudev** and the password you chose.
+4. Select **Upload**, pick `FlixGoPlxy-Roku.zip` (on a phone it's in Downloads), then select
+   **Install with zip**. The channel
    opens on the TV straight away and appears on the Roku home screen.
 
 To update, download the newer zip and do steps 3–4 again (the button says **Replace with
