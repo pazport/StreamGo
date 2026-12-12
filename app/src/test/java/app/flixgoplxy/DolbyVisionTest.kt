@@ -9,6 +9,8 @@ import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.RendererCapabilities
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
+import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.video.VideoRendererEventListener
@@ -102,6 +104,48 @@ class DolbyVisionTest {
         assertEquals(C.FORMAT_HANDLED, support)
         assertTrue(DolbyVision.playsBaseLayer(dv("dvhe.07.06")))
         assertTrue(DolbyVision.describe(dv("dvhe.07.06"))!!.contains("HDR10"))
+    }
+
+    /** Like many TV boxes: the hardware HEVC decoder reports 1080p only, the software one 4K. */
+    private fun addUnderReportingHardwareAndSoftwareDecoders() {
+        fun codec(name: String, w: Int, h: Int, hardware: Boolean) {
+            val caps = MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder()
+                .setMediaFormat(MediaFormat.createVideoFormat(MimeTypes.VIDEO_H265, w, h))
+                .setIsEncoder(false)
+                .setProfileLevels(arrayOf(
+                    CodecProfileLevel().apply { profile = CodecProfileLevel.HEVCProfileMain10; level = CodecProfileLevel.HEVCMainTierLevel51 },
+                ))
+                .setColorFormats(intArrayOf(0x7F420888))
+                .build()
+            ShadowMediaCodecList.addCodec(
+                MediaCodecInfoBuilder.newBuilder().setName(name).setIsEncoder(false)
+                    .setIsHardwareAccelerated(hardware).setIsSoftwareOnly(!hardware)
+                    .setCapabilities(caps).build(),
+            )
+        }
+        codec("OMX.google.hevc.decoder", 4096, 2304, hardware = false)
+        codec("OMX.amlogic.hevc.decoder.awesome2", 1920, 1088, hardware = true)
+        MediaCodecUtil.clearDecoderInfoCache()
+    }
+
+    @Test fun hardwareDecoderIsTriedFirstFor4k() {
+        addUnderReportingHardwareAndSoftwareDecoders()
+        val hevc4k = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H265).setCodecs("hvc1.2.4.L150.B0")
+            .setWidth(3840).setHeight(2160).setFrameRate(23.976f).build()
+        val method = MediaCodecVideoRenderer::class.java.getDeclaredMethod(
+            "getDecoderInfos", MediaCodecSelector::class.java, Format::class.java, Boolean::class.javaPrimitiveType,
+        ).apply { isAccessible = true }
+        // Media3 on its own would put the software decoder first, because it claims 4K...
+        @Suppress("UNCHECKED_CAST")
+        val stock = method.invoke(
+            MediaCodecVideoRenderer(ApplicationProvider.getApplicationContext(), MediaCodecSelector.DEFAULT),
+            MediaCodecSelector.DEFAULT, hevc4k, false,
+        ) as List<MediaCodecInfo>
+        assertEquals("OMX.google.hevc.decoder", stock.first().name)
+        // ...the app's renderer tries the hardware one first.
+        @Suppress("UNCHECKED_CAST")
+        val ours = method.invoke(renderer(), MediaCodecSelector.DEFAULT, hevc4k, false) as List<MediaCodecInfo>
+        assertEquals(listOf("OMX.amlogic.hevc.decoder.awesome2", "OMX.google.hevc.decoder"), ours.map { it.name })
     }
 
     @Test fun profile5StillHasNoDecoder() {

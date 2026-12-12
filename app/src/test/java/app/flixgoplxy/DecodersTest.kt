@@ -47,23 +47,31 @@ class DecodersTest {
     }
 
     @Test fun mpvUsesHardwareDecodingExceptForDolbyVision() {
-        fun opts(dv: Boolean) = MpvConfig.options(dv, 120, 512, emptyList(), emptyMap()).toMap()
-        assertEquals("mediacodec,mediacodec-copy", opts(false)["hwdec"])
+        fun opts(dv: Boolean) = MpvConfig.options(dv, false, 120, 512, emptyList(), emptyMap()).toMap()
+        assertEquals("mediacodec-copy", opts(false)["hwdec"])
         // Hardware decoders drop the Dolby Vision data mpv needs for correct colours.
         assertEquals("no", opts(true)["hwdec"])
-        assertEquals("gpu-next", opts(true)["vo"])
+        assertEquals("gpu-next,gpu", opts(true)["vo"])
         assertEquals("120", opts(false)["cache-secs"])
         assertEquals("512MiB", opts(false)["demuxer-max-bytes"])
         assertFalse(opts(false).containsKey("audio-spdif"))
     }
 
     @Test fun mpvHeadersAndPassthrough() {
-        val o = MpvConfig.options(false, 60, 256, listOf("ac3", "eac3"),
+        val o = MpvConfig.options(false, false, 60, 256, listOf("ac3", "eac3"),
             mapOf("X-Plex-Token" to "abc", "X-Plex-Device-Name" to "Box, living room")).toMap()
         assertEquals("ac3,eac3", o["audio-spdif"])
         assertEquals("X-Plex-Token: abc,X-Plex-Device-Name: Box\\, living room", o["http-header-fields"])
         val codecs = MpvConfig.passthroughCodecs { it == androidx.media3.common.MimeTypes.AUDIO_TRUEHD }
         assertEquals(listOf("truehd"), codecs)
+    }
+
+    @Test fun mpvTakingOverAStallDrawsHardwareFramesDirectly() {
+        val o = MpvConfig.options(false, true, 120, 512, emptyList(), emptyMap()).toMap()
+        assertEquals("mediacodec_embed", o["vo"])
+        assertEquals("mediacodec", o["hwdec"])
+        // Dolby Vision still needs mpv's renderer for its colours.
+        assertEquals("gpu-next,gpu", MpvConfig.videoOutput(dolbyVision = true, direct = true))
     }
 
     @Test fun clock() {

@@ -13,6 +13,7 @@ object MpvConfig {
 
     /**
      * Options set before mpv starts.
+     *  - [direct]: hardware decoding straight to the screen ([videoOutput]).
      *  - [dolbyVision]: the file is Dolby Vision. Its colours are only right after mpv's
      *    libplacebo renderer (gpu-next) applies the Dolby Vision data, which needs software
      *    decoding: Android's hardware decoders drop that data.
@@ -21,16 +22,23 @@ object MpvConfig {
      */
     fun options(
         dolbyVision: Boolean,
+        direct: Boolean,
         bufferSeconds: Int,
         bufferMb: Int,
         passthrough: List<String>,
         headers: Map<String, String>,
     ): List<Pair<String, String>> = buildList {
         add("config" to "no")
-        add("gpu-context" to "android")
-        add("opengl-es" to "yes")
-        add("vo" to "gpu-next")
-        add("hwdec" to if (dolbyVision) "no" else "mediacodec,mediacodec-copy")
+        add("vo" to videoOutput(dolbyVision, direct))
+        if (direct && !dolbyVision) {
+            // The device's hardware decoder draws straight to the screen: fast, handles 10-bit
+            // HDR and keeps HDR output. (No on-screen subtitles in this mode.)
+            add("hwdec" to "mediacodec")
+        } else {
+            add("gpu-context" to "android")
+            add("opengl-es" to "yes")
+            add("hwdec" to if (dolbyVision) "no" else "mediacodec-copy")
+        }
         add("hwdec-codecs" to "all")
         add("vd-lavc-threads" to "0")
         add("framedrop" to "vo")
@@ -53,6 +61,14 @@ object MpvConfig {
             add("http-header-fields" to headers.entries.joinToString(",") { (k, v) -> "$k: ${v.replace(",", "\\,")}" })
         }
     }
+
+    /**
+     * mpv's video output. [direct]: the codec has a hardware decoder (the main player just
+     * didn't manage with it), so let it draw to the screen itself. Otherwise mpv's renderer,
+     * with a fallback for older GPUs.
+     */
+    fun videoOutput(dolbyVision: Boolean, direct: Boolean) =
+        if (direct && !dolbyVision) "mediacodec_embed" else "gpu-next,gpu"
 
     /** mpv's names for the codecs this output takes as bitstreams. */
     fun passthroughCodecs(canPass: (String) -> Boolean): List<String> = buildList {

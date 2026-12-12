@@ -46,14 +46,17 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
         private const val EXTRA_REASON = "reason"
         private const val EXTRA_LOCAL_FILE = "localFile"
         private const val EXTRA_DOLBY_VISION = "dolbyVision"
+        private const val EXTRA_DIRECT = "direct"
 
-        fun intent(context: Context, ratingKey: String, positionMs: Long, reason: String, localFile: File?, dolbyVision: Boolean) =
+        /** [direct]: the video has a hardware decoder; see [MpvConfig.videoOutput]. */
+        fun intent(context: Context, ratingKey: String, positionMs: Long, reason: String, localFile: File?, dolbyVision: Boolean, direct: Boolean) =
             Intent(context, MpvPlayerActivity::class.java)
                 .putExtra(EXTRA_RATING_KEY, ratingKey)
                 .putExtra(EXTRA_POSITION, positionMs)
                 .putExtra(EXTRA_REASON, reason)
                 .putExtra(EXTRA_LOCAL_FILE, localFile?.absolutePath)
                 .putExtra(EXTRA_DOLBY_VISION, dolbyVision)
+                .putExtra(EXTRA_DIRECT, direct)
     }
 
     private var mpv: MPVLib? = null
@@ -215,6 +218,7 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
         val passthrough = if (s.audioPassthrough) MpvConfig.passthroughCodecs { AudioOutput.canPassThrough(this, it) } else emptyList()
         MpvConfig.options(
             dolbyVision = intent.getBooleanExtra(EXTRA_DOLBY_VISION, false),
+            direct = intent.getBooleanExtra(EXTRA_DIRECT, false),
             bufferSeconds = s.bufferAheadSeconds,
             bufferMb = s.maxBufferMb,
             passthrough = passthrough,
@@ -259,7 +263,8 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
             url?.let { m.command(arrayOf("loadfile", it)) }
             loaded = true
         } else {
-            m.setPropertyString("vo", "gpu-next")
+            m.setPropertyString("vo", MpvConfig.videoOutput(
+                intent.getBooleanExtra(EXTRA_DOLBY_VISION, false), intent.getBooleanExtra(EXTRA_DIRECT, false)))
         }
     }
 

@@ -90,7 +90,10 @@ object DolbyVision {
 
     private val DV_PREFIXES = setOf("dvhe", "dvh1", "dvav", "dva1", "dav1")
 
-    /** Video renderer that decodes Dolby Vision as its base picture when [decodeAs] says so. */
+    /**
+     * The app's video renderer: decodes Dolby Vision as its base picture when [decodeAs] says
+     * so, and tries hardware decoders before software ones ([VideoDecoders.hardwareFirst]).
+     */
     class Renderer(builder: MediaCodecVideoRenderer.Builder) : MediaCodecVideoRenderer(builder) {
 
         override fun supportsFormat(mediaCodecSelector: MediaCodecSelector, format: Format): Int =
@@ -100,8 +103,10 @@ object DolbyVision {
             mediaCodecSelector: MediaCodecSelector,
             format: Format,
             requiresSecureDecoder: Boolean,
-        ): List<MediaCodecInfo> = super.getDecoderInfos(
-            mediaCodecSelector, decodeAs(mediaCodecSelector, format, requiresSecureDecoder), requiresSecureDecoder,
+        ): List<MediaCodecInfo> = VideoDecoders.hardwareFirst(
+            super.getDecoderInfos(
+                mediaCodecSelector, decodeAs(mediaCodecSelector, format, requiresSecureDecoder), requiresSecureDecoder,
+            ),
         )
 
         override fun onInputFormatChanged(formatHolder: FormatHolder): DecoderReuseEvaluation? {

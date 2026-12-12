@@ -27,8 +27,20 @@ class StallDetector(private val limitSeconds: Int = 10, private val minBufferedM
     }
 }
 
-/** Names Android gives its software (CPU) video decoders. */
+/** Choosing between hardware and software video decoders. */
 object VideoDecoders {
+
+    /**
+     * Hardware decoders first, keeping the order within each group. Android ranks decoders by
+     * the limits they report, and many TV boxes report their hardware decoder as smaller than
+     * it is (say, 1080p only), so the software decoder, which claims 4K but can't keep up,
+     * would win. A hardware decoder that really can't play the file fails to start, and the
+     * player then moves on to the next decoder in the list.
+     */
+    fun hardwareFirst(decoders: List<androidx.media3.exoplayer.mediacodec.MediaCodecInfo>) =
+        decoders.sortedBy { if (it.softwareOnly || isSoftware(it.name)) 1 else 0 }
+
+    /** Names Android gives its software (CPU) video decoders. */
     fun isSoftware(name: String): Boolean {
         val n = name.lowercase()
         return n.startsWith("omx.google.") || n.startsWith("c2.android.") || n.contains(".sw.") ||

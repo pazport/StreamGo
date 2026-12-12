@@ -312,7 +312,9 @@ class PlayerActivity : ComponentActivity() {
         ) ?: return
         val reason = "$why; video decoder ${videoDecoder ?: "never started"}"
         Diagnostics.record("Playback stalled", reason)
-        if (tryMpv(reason)) return
+        // The codec has a decoder here (it was picked); it just didn't keep up, so mpv uses the
+        // hardware one directly.
+        if (tryMpv(reason, direct = true)) return
         val s = settings ?: return
         if (s.autoFallback && intent.getStringExtra(EXTRA_LOCAL_FILE) == null && mode.ordinal < PlaybackMode.CONVERT_ALL.ordinal) {
             stall.reset()
@@ -329,7 +331,7 @@ class PlayerActivity : ComponentActivity() {
      * Hands the file to mpv at the current position when the setting allows it and this is
      * still the original file. Returns false when mpv isn't an option.
      */
-    private fun tryMpv(reason: String): Boolean {
+    private fun tryMpv(reason: String, direct: Boolean = false): Boolean {
         val s = settings ?: return false
         if (!s.useMpv || !MpvConfig.isSupported() || mode != PlaybackMode.DIRECT || isFinishing) return false
         val ratingKey = intent.getStringExtra(EXTRA_RATING_KEY) ?: return false
@@ -341,7 +343,7 @@ class PlayerActivity : ComponentActivity() {
             ?: if (intent.getBooleanExtra(EXTRA_FROM_START, false)) 0L else item?.viewOffset ?: 0L
         Diagnostics.record("Playback in mpv", reason)
         p.stop()
-        startActivity(MpvPlayerActivity.intent(this, ratingKey, pos, reason, localFile, dolbyVision))
+        startActivity(MpvPlayerActivity.intent(this, ratingKey, pos, reason, localFile, dolbyVision, direct))
         handedToMpv = true
         finish()
         return true
