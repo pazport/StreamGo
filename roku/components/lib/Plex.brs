@@ -47,7 +47,9 @@ function anyToStr(v as dynamic) as string
         if v then return "1"
         return "0"
     end if
-    if t = "Integer" or t = "roInt" or t = "LongInteger" or t = "roLongInteger" then return v.ToStr()
+    ' roInteger: what a whole number from JSON is called once it has come back from a Task in
+    ' some Rokus and emulators (season and episode numbers, years).
+    if t = "Integer" or t = "roInt" or t = "roInteger" or t = "LongInteger" or t = "roLongInteger" then return v.ToStr()
     if t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble" then return Str(v).Trim()
     return ""
 end function
