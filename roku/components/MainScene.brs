@@ -66,7 +66,7 @@ sub onRefreshResources(event as object)
                 conns.Push({ uri: c.uri, local: isTrue(c.local), relay: isTrue(c.relay), protocol: strOr(c.protocol, "") })
             end for
             m.refreshToken = strOr(res.accessToken, m.global.server.token)
-            startRequest({ kind: "pickConnection", connections: conns, token: m.refreshToken, clientId: appClientId() }, "onRefreshPicked")
+            startRequest({ kind: "pickConnection", connections: conns, token: m.refreshToken, clientId: appClientId(), serverId: m.global.server.id }, "onRefreshPicked")
             return
         end if
     end for

@@ -700,10 +700,74 @@ end function
 ' HTTPS address answers.
 function connectionRank(c as object) as integer
     rank = 0
-    if LCase(Left(strOr(c.uri, ""), 8)) <> "https://" and LCase(strOr(c.protocol, "")) <> "https" then rank = rank + 2
-    if not isTrue(c.local) then rank = rank + 1
-    if isTrue(c.relay) then rank = rank + 4
+    if LCase(Left(strOr(c.uri, ""), 8)) <> "https://" and LCase(strOr(c.protocol, "")) <> "https" then rank = rank + 4
+    if not isTrue(c.local) then rank = rank + 2
+    if isTrue(c.relay) then rank = rank + 8
+    ' Your own domain before Plex's automatic plex.direct address.
+    if Instr(1, LCase(strOr(c.uri, "")), ".plex.direct") > 0 then rank = rank + 1
     return rank
+end function
+
+' Only worth looking for the server's custom access URLs when a better address could exist.
+' Fine already: HTTPS on the local network, or HTTPS on your own domain.
+function couldDoBetter(c as object) as boolean
+    https = LCase(Left(strOr(c.uri, ""), 8)) = "https://" or LCase(strOr(c.protocol, "")) = "https"
+    plexDirect = Instr(1, LCase(strOr(c.uri, "")), ".plex.direct") > 0
+    return not (https and (isTrue(c.local) or not plexDirect))
+end function
+
+' Same address, ignoring a default port, a trailing slash and letter case.
+function sameAddress(a as string, b as string) as boolean
+    return normAddress(a) = normAddress(b)
+end function
+
+function normAddress(u as string) as string
+    u = LCase(u.Trim())
+    while Right(u, 1) = "/"
+        u = Left(u, Len(u) - 1)
+    end while
+    if Left(u, 8) = "https://" and Right(u, 4) = ":443" then u = Left(u, Len(u) - 4)
+    if Left(u, 7) = "http://" and Right(u, 3) = ":80" then u = Left(u, Len(u) - 3)
+    return u
+end function
+
+' Plex's addresses plus custom ones not already among them (as remote addresses).
+function withExtraConnections(conns as object, extra as object) as object
+    out = []
+    for each c in conns
+        out.Push(c)
+    end for
+    for each e in extra
+        dup = false
+        for each c in out
+            if sameAddress(strOr(c.uri, ""), e) then dup = true
+        end for
+        if not dup
+            proto = "http"
+            if LCase(Left(e, 8)) = "https://" then proto = "https"
+            out.Push({ uri: e, local: false, relay: false, protocol: proto })
+        end if
+    end for
+    return out
+end function
+
+' The server's "Custom server access URLs" (Settings > Network) from a /:/prefs answer.
+function parseCustomConnections(json as dynamic) as object
+    out = []
+    if json = invalid or json.MediaContainer = invalid or type(json.MediaContainer.Setting) <> "roArray" then return out
+    for each st in json.MediaContainer.Setting
+        if strOr(st.id, "") = "customConnections"
+            for each part in strOr(st.value, "").Split(",")
+                u = part.Trim()
+                while Right(u, 1) = "/"
+                    u = Left(u, Len(u) - 1)
+                end while
+                lu = LCase(u)
+                if Left(lu, 7) = "http://" or Left(lu, 8) = "https://" then out.Push(u)
+            end for
+        end if
+    end for
+    return out
 end function
 
 ' ---- Search ------------------------------------------------------------------------------------

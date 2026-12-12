@@ -53,7 +53,7 @@ sub onResources(event as object)
                 conns.Push({ uri: c.uri, local: isTrue(c.local), relay: isTrue(c.relay), protocol: strOr(c.protocol, "") })
             end for
             m.picking[id] = { id: id, name: strOr(res.name, ""), token: res.accessToken, current: false }
-            startRequest({ kind: "pickConnection", connections: conns, token: res.accessToken, clientId: appClientId(), id: id }, "onPicked")
+            startRequest({ kind: "pickConnection", connections: conns, token: res.accessToken, clientId: appClientId(), id: id, serverId: id }, "onPicked")
         end if
     end for
 end sub

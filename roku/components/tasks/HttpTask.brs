@@ -5,7 +5,7 @@ end sub
 sub go()
     req = m.top.request
     if strOr(req.kind, "") = "pickConnection"
-        resp = pickConnection(req)
+        resp = pickWithCustom(req)
         resp.id = req.id
         m.top.response = resp
         return
@@ -60,6 +60,45 @@ end sub
 ' Tries every connection of a server at once; keeps the best that answers (see connectionRank:
 ' HTTPS before plain HTTP, local before remote, relay last). Doesn't wait for the slow ones:
 ' it stops once no better connection is still trying, or 0.7 s after the first one answered.
+'  Also tries the server's custom access URLs (e.g. your own domain with HTTPS), which plex.tv
+' doesn't always list: read from the server once connected, and remembered for next time.
+function pickWithCustom(req as object) as object
+    sid = strOr(req.serverId, "")
+    sec = CreateObject("roRegistrySection", "flixgoplxy")
+    known = []
+    if sid <> "" and sec.Exists("custom-" + sid)
+        known = ParseJson(sec.Read("custom-" + sid))
+        if type(known) <> "roArray" then known = []
+    end if
+    resp = pickConnection({ connections: withExtraConnections(req.connections, known), token: req.token, clientId: req.clientId })
+    if not resp.ok or sid = "" or not couldDoBetter(resp.conn) then return resp
+    ' Ask the server for its custom access URLs (only its owner may read them).
+    x = newTransfer(resp.uri + "/:/prefs", plexHeaders(req.clientId, req.token))
+    port = CreateObject("roMessagePort")
+    x.SetMessagePort(port)
+    if not x.AsyncGetToString() then return resp
+    msg = wait(4000, port)
+    if type(msg) <> "roUrlEvent" or msg.GetResponseCode() <> 200
+        x.AsyncCancel()
+        return resp
+    end if
+    custom = parseCustomConnections(ParseJson(msg.GetString()))
+    sec.Write("custom-" + sid, FormatJson(custom))
+    sec.Flush()
+    fresh = false
+    for each u in custom
+        isNew = true
+        for each c in withExtraConnections(req.connections, known)
+            if sameAddress(strOr(c.uri, ""), u) then isNew = false
+        end for
+        if isNew then fresh = true
+    end for
+    if not fresh then return resp
+    again = pickConnection({ connections: withExtraConnections(req.connections, custom), token: req.token, clientId: req.clientId })
+    if again.ok then return again
+    return resp
+end function
+
 function pickConnection(req as object) as object
     port = CreateObject("roMessagePort")
     pending = {}
@@ -98,7 +137,7 @@ function pickConnection(req as object) as object
         pending[k].xfer.AsyncCancel()
     end for
     if best = invalid then return { ok: false, code: 0, text: "No connection answered" }
-    return { ok: true, code: 200, uri: best.uri }
+    return { ok: true, code: 200, uri: best.uri, conn: best }
 end function
 
 function betterPending(pending as object, rank as integer) as boolean

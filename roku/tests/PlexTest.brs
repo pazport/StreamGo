@@ -145,6 +145,17 @@ sub testConnections()
     check("https before http, relay last", r[0] < r[1] and r[1] < r[2] and r[2] < r[3] and r[3] < r[4])
     check("own domain beats local http", connectionRank(domain) < connectionRank(localHttp))
     check("https from the address alone", connectionRank({ uri: "HTTPS://x" }) < connectionRank({ uri: "http://x", local: true }))
+    prefs = ParseJson("{""MediaContainer"":{""Setting"":[{""id"":""FriendlyName"",""value"":""FLIXGO""},{""id"":""customConnections"",""value"":""https://plex.flixgo.co.uk:443, http://116.202.213.215:42400/""}]}}")
+    custom = parseCustomConnections(prefs)
+    check("custom access URLs", custom.Count() = 2 and custom[0] = "https://plex.flixgo.co.uk:443" and custom[1] = "http://116.202.213.215:42400")
+    check("no custom URLs", parseCustomConnections(invalid).Count() = 0 and parseCustomConnections(ParseJson("{""MediaContainer"":{}}")).Count() = 0)
+    ip = { uri: "http://116.202.213.215:42400", local: false, protocol: "http" }
+    direct = { uri: "https://116-202-213-215.abc.plex.direct:42400", local: false, protocol: "https" }
+    all = withExtraConnections([ip, direct], custom)
+    check("custom added once", all.Count() = 3 and all[2].protocol = "https" and not all[2].local)
+    check("own domain first", connectionRank(all[2]) < connectionRank(direct) and connectionRank(direct) < connectionRank(ip))
+    check("same address", sameAddress("https://Plex.FlixGo.co.uk:443/", "https://plex.flixgo.co.uk") and not sameAddress("http://a:8080", "http://a"))
+    check("worth looking for better", couldDoBetter(ip) and couldDoBetter(direct) and not couldDoBetter(all[2]) and not couldDoBetter(localHttps))
 end sub
 
 sub testSearch()

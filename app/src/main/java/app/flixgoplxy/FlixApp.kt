@@ -222,6 +222,7 @@ class FlixApp : Application(), ImageLoaderFactory {
         super.onCreate()
         appScope.launch { refreshConnection() }
         plex.attachArtCache(java.io.File(filesDir, "online-artwork.json"))
+        plex.attachConnectionStore(java.io.File(filesDir, "custom-connections.json"))
         appScope.launch { app.flixgoplxy.data.SavedLists.attach(java.io.File(cacheDir, "lists")) }
         updates.startPolling()
         appScope.launch {

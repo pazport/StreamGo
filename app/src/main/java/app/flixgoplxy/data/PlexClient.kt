@@ -14,6 +14,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -162,9 +165,69 @@ class PlexClient(val http: OkHttpClient) {
      * Tries every connection of a server at once and returns the best one that answers, in
      * [preferred] order: HTTPS before HTTP, so plain HTTP is only used when no HTTPS address works.
      */
-    suspend fun pickConnection(clientId: String, server: PlexResource): String? = coroutineScope {
+    /**
+     * The best address for [server] that answers. Besides the addresses plex.tv lists, it tries
+     * the server's own custom access URLs (Settings > Network on the server, e.g. a domain with
+     * HTTPS), which plex.tv doesn't always list: they're read from the server once connected
+     * and remembered, so later they're tried alongside the rest.
+     */
+    suspend fun pickConnection(clientId: String, server: PlexResource): String? {
+        val known = customConnections[server.clientIdentifier].orEmpty()
+        val uri = pickFrom(clientId, server, withExtra(server.connections, known)) ?: return null
+        val token = server.accessToken ?: return uri
+        // Only worth asking when a better address could exist: one with HTTPS, or your own
+        // domain rather than Plex's automatic plex.direct one.
+        val chosen = withExtra(server.connections, known).firstOrNull { it.uri == uri } ?: PlexConnection(uri)
+        if (isHttps(chosen) && (chosen.local || !isPlexDirect(chosen))) {
+            if (known.isEmpty()) launchRememberCustom(clientId, server.clientIdentifier, uri, token)
+            return uri
+        }
+        val custom = runCatching { readCustomConnections(clientId, uri, token) }.getOrNull() ?: return uri
+        rememberCustom(server.clientIdentifier, custom)
+        val fresh = custom.filter { c -> server.connections.none { sameAddress(it.uri, c) } && c !in known }
+        if (fresh.isEmpty()) return uri
+        return pickFrom(clientId, server, withExtra(server.connections, custom)) ?: uri
+    }
+
+    /** Reads the server's custom access URLs in the background, for next time. */
+    private fun launchRememberCustom(clientId: String, serverId: String, uri: String, token: String) {
+        saveScope.launch { runCatching { rememberCustom(serverId, readCustomConnections(clientId, uri, token)) } }
+    }
+
+    /** The "Custom server access URLs" setting, from the server itself (owner only). */
+    suspend fun readCustomConnections(clientId: String, uri: String, token: String): List<String> {
         val quick = http.newBuilder().connectTimeout(4, TimeUnit.SECONDS).readTimeout(4, TimeUnit.SECONDS).build()
-        val ordered = preferred(server.connections)
+        val body = call(request("$uri/:/prefs", plexHeaders(clientId, token)).build(), quick)
+        return parseCustomConnections(json, body)
+    }
+
+    private val customConnections = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+    private var customFile: java.io.File? = null
+
+    fun attachConnectionStore(file: java.io.File) {
+        customFile = file
+        runCatching {
+            if (file.exists()) customConnections.putAll(json.decodeFromString<Map<String, List<String>>>(file.readText()))
+        }
+    }
+
+    private fun rememberCustom(serverId: String, urls: List<String>) {
+        if (customConnections[serverId] == urls) return
+        customConnections[serverId] = urls
+        val file = customFile ?: return
+        saveScope.launch {
+            runCatching {
+                val tmp = java.io.File(file.path + ".tmp")
+                tmp.writeText(json.encodeToString(kotlinx.serialization.builtins.MapSerializer(
+                    String.serializer(), kotlinx.serialization.builtins.ListSerializer(String.serializer())), HashMap(customConnections)))
+                tmp.renameTo(file)
+            }
+        }
+    }
+
+    private suspend fun pickFrom(clientId: String, server: PlexResource, connections: List<PlexConnection>): String? = coroutineScope {
+        val quick = http.newBuilder().connectTimeout(4, TimeUnit.SECONDS).readTimeout(4, TimeUnit.SECONDS).build()
+        val ordered = preferred(connections)
         val states = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
         val checks = ordered.mapIndexed { i, c ->
             launch {
@@ -192,7 +255,10 @@ class PlexClient(val http: OkHttpClient) {
          * plain HTTP, the local network before the internet, and Plex's relay last of all.
          */
         fun preferred(connections: List<PlexConnection>): List<PlexConnection> =
-            connections.sortedWith(compareBy({ it.relay }, { !isHttps(it) }, { !it.local }))
+            connections.sortedWith(compareBy({ it.relay }, { !isHttps(it) }, { !it.local }, { isPlexDirect(it) }))
+
+        /** Plex's automatic HTTPS addresses (…plex.direct); your own domain comes first. */
+        fun isPlexDirect(c: PlexConnection) = c.uri.contains(".plex.direct", ignoreCase = true)
 
         /**
          * Given each connection's check so far (best first; true = answered, false = failed,
@@ -205,6 +271,31 @@ class PlexClient(val http: OkHttpClient) {
             if (firstOk >= 0 && (graceOver || states.take(firstOk).none { it == null })) return firstOk
             if (states.all { it == false }) return -1
             return null
+        }
+
+        /** Plex's own addresses plus custom ones not already among them (as remote addresses). */
+        fun withExtra(connections: List<PlexConnection>, extra: List<String>): List<PlexConnection> =
+            connections + extra.filter { e -> connections.none { sameAddress(it.uri, e) } }
+                .map { PlexConnection(it, local = false, protocol = if (it.startsWith("https", true)) "https" else "http") }
+
+        /** Same address, ignoring a default port, a trailing slash and letter case. */
+        fun sameAddress(a: String, b: String): Boolean {
+            fun norm(u: String) = u.trim().trimEnd('/').lowercase()
+                .replace(Regex("^(https://[^/:]+):443"), "$1").replace(Regex("^(http://[^/:]+):80(?=$|/)"), "$1")
+            return norm(a) == norm(b)
+        }
+
+        /**
+         * The "Custom server access URLs" from a `/:/prefs` answer: comma-separated in the
+         * customConnections setting. Only http(s) addresses.
+         */
+        fun parseCustomConnections(json: Json, body: String): List<String> {
+            val mc = runCatching { json.parseToJsonElement(body).jsonObject["MediaContainer"]?.jsonObject }.getOrNull() ?: return emptyList()
+            val setting = mc["Setting"]?.jsonArray?.firstOrNull { it.jsonObject["id"]?.jsonPrimitive?.content == "customConnections" }
+            val value = setting?.jsonObject?.get("value")?.jsonPrimitive?.content ?: return emptyList()
+            return value.split(',').map { it.trim().trimEnd('/') }
+                .filter { it.startsWith("http://", true) || it.startsWith("https://", true) }
+                .distinct()
         }
 
         fun isHttps(c: PlexConnection) = c.uri.startsWith("https://", ignoreCase = true) || c.protocol.equals("https", true)

@@ -73,7 +73,7 @@ sub choose(i as integer)
             conns.Push({ uri: c.uri, local: isTrue(c.local), relay: isTrue(c.relay), protocol: strOr(c.protocol, "") })
         end for
     end if
-    startRequest({ kind: "pickConnection", connections: conns, token: res.accessToken, clientId: appClientId() }, "onPicked")
+    startRequest({ kind: "pickConnection", connections: conns, token: res.accessToken, clientId: appClientId(), serverId: strOr(res.clientIdentifier, "") }, "onPicked")
 end sub
 
 sub onPicked(event as object)

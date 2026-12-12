@@ -44,4 +44,25 @@ class ConnectionOrderTest {
         assertEquals(-1, PlexClient.chooseConnection(listOf(false, false), graceOver = false))
         assertEquals(null, PlexClient.chooseConnection(listOf(false, null), graceOver = true))
     }
+
+    @Test
+    fun readsCustomAccessUrls() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val body = """{"MediaContainer":{"size":2,"Setting":[
+            {"id":"FriendlyName","value":"FLIXGO"},
+            {"id":"customConnections","value":"https://plex.flixgo.co.uk:443, http://116.202.213.215:42400"}]}}"""
+        assertEquals(listOf("https://plex.flixgo.co.uk:443", "http://116.202.213.215:42400"), PlexClient.parseCustomConnections(json, body))
+        assertEquals(emptyList<String>(), PlexClient.parseCustomConnections(json, """{"MediaContainer":{"Setting":[{"id":"customConnections","value":""}]}}"""))
+        assertEquals(emptyList<String>(), PlexClient.parseCustomConnections(json, "<html>401</html>"))
+    }
+
+    @Test
+    fun ownDomainBeatsPlainAddressAndPlexDirect() {
+        val ip = PlexConnection("http://116.202.213.215:42400", local = false, protocol = "http")
+        val direct = PlexConnection("https://116-202-213-215.abc.plex.direct:42400", local = false, protocol = "https")
+        val all = PlexClient.withExtra(listOf(ip, direct), listOf("https://plex.flixgo.co.uk:443", "http://116.202.213.215:42400/"))
+        assertEquals(3, all.size) // the IP address isn't added twice
+        assertEquals(listOf("https://plex.flixgo.co.uk:443", direct.uri, ip.uri), PlexClient.preferred(all).map { it.uri })
+        assertEquals(true, PlexClient.sameAddress("https://Plex.FlixGo.co.uk:443/", "https://plex.flixgo.co.uk"))
+    }
 }
