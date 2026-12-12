@@ -66,6 +66,11 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
+            // UI previews are saved here when set: ./gradlew testDebugUnitTest -PpreviewDir=/some/dir
+            (project.findProperty("previewDir") as String?)?.let { dir ->
+                it.systemProperty("preview.dir", dir)
+                it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+            }
         }
     }
     buildFeatures {

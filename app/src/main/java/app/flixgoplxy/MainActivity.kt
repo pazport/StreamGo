@@ -20,9 +20,6 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,6 +53,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import kotlinx.coroutines.launch
 import app.flixgoplxy.ui.theme.Flix
 import app.flixgoplxy.ui.theme.FlixTheme
+import app.flixgoplxy.ui.components.BarItem
+import app.flixgoplxy.ui.components.CompactBottomBar
 import app.flixgoplxy.update.UpdateState
 import app.flixgoplxy.ui.screens.UpdateActions
 import app.flixgoplxy.ui.screens.updateStatusText
@@ -130,17 +129,9 @@ private fun Root() {
             }
         },
         bottomBar = {
-            if (showBar) NavigationBar(containerColor = Flix.Surface) {
-                Tab.entries.forEach { tab ->
-                    NavigationBarItem(
-                        selected = route == tab.route,
-                        onClick = { nav.navigateTab(tab.route) },
-                        icon = { Icon(tab.icon, null) },
-                        label = { Text(tab.label) },
-                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Flix.Cyan, selectedTextColor = Flix.Cyan, indicatorColor = Flix.SurfaceHigh),
-                    )
-                }
-            }
+            if (showBar) CompactBottomBar(
+                Tab.entries.map { tab -> BarItem(tab.label, tab.icon, route == tab.route) { nav.navigateTab(tab.route) } }
+            )
         },
     ) { padding ->
         NavHost(nav, startDestination = start, modifier = Modifier.padding(padding)) {
