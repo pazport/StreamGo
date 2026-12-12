@@ -1,12 +1,17 @@
 package app.flixgoplxy.player
 
 import android.content.Context
+import android.os.Handler
 import android.media.MediaCodecList
 import androidx.annotation.OptIn
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
+import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.exoplayer.audio.AudioCapabilities
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
@@ -32,6 +37,33 @@ object AudioOutput {
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .build()
+            }
+
+            // Swap the standard video renderer for one that plays Dolby Vision's HDR10 layer
+            // on devices that can't decode the Dolby Vision itself.
+            override fun buildVideoRenderers(
+                context: Context,
+                extensionRendererMode: Int,
+                mediaCodecSelector: MediaCodecSelector,
+                enableDecoderFallback: Boolean,
+                eventHandler: Handler,
+                eventListener: VideoRendererEventListener,
+                allowedVideoJoiningTimeMs: Long,
+                out: ArrayList<Renderer>,
+            ) {
+                val built = ArrayList<Renderer>()
+                super.buildVideoRenderers(
+                    context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback,
+                    eventHandler, eventListener, allowedVideoJoiningTimeMs, built,
+                )
+                val i = built.indexOfFirst { it is MediaCodecVideoRenderer }
+                if (i >= 0) {
+                    built[i] = DolbyVision.Renderer.build(
+                        context, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback,
+                        eventHandler, eventListener, allowedVideoJoiningTimeMs,
+                    )
+                }
+                out.addAll(built)
             }
         }.setEnableDecoderFallback(true)
 

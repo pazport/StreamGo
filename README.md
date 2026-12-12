@@ -24,6 +24,10 @@ Jetpack Compose and Media3 ExoPlayer.
     still get the full 120 s ahead, not just what fits in memory.
   - **Audio passthrough:** Dolby Digital, Dolby Digital+ (Atmos), TrueHD, DTS and DTS-HD are
     sent undecoded to a TV, soundbar or AV receiver that accepts them.
+  - **Dolby Vision without a Dolby Vision decoder:** profiles 4, 7 and 8 (4K Blu-ray remuxes
+    and most streaming rips) play their HDR10 picture directly in full 4K instead of being
+    converted by the server. The stats overlay then shows "Dolby Vision 7, playing its HDR10
+    layer". Profile 5 has no HDR10 picture inside, so on such devices it's still converted.
   - **Automatic fallback:** if the device can't play a file, the server converts the audio only
     (the 4K/HDR video is kept as it is), or the video too if needed, and playback carries on
     from the same point.

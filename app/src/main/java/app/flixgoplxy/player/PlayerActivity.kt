@@ -14,6 +14,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Tracks
@@ -298,7 +299,11 @@ class PlayerActivity : ComponentActivity() {
         else "${memS}s / ${targetS}s"
         val format = p.videoFormat
         val res = format?.let { "${it.width}×${it.height}" } ?: "—"
-        val kbps = format?.bitrate?.takeIf { it > 0 }?.let { " · ${it / 1000} kbps" } ?: ""
+        // The file's own video format: the renderer reports Dolby Vision as its base layer.
+        val trackFormat = p.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }
+            ?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let(g::getTrackFormat) }
+        val kbps = (format?.bitrate?.takeIf { it > 0 }?.let { " · ${it / 1000} kbps" } ?: "") +
+            (DolbyVision.describe(trackFormat)?.let { "\n$it" } ?: "")
         val audio = p.audioFormat?.let { f ->
             val how = when {
                 audioDecoder != null -> "decoded"
