@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="PlayerScreen" extends="BaseScreen">
+    <script type="text/brightscript" uri="PlayerScreen.brs" />
+    <children>
+        <Rectangle width="1920" height="1080" color="0x000000FF" />
+        <Video id="video" width="1920" height="1080" enableUI="true" />
+        <Label id="stats" translation="[60, 50]" width="900" wrap="true" visible="false" />
+    </children>
+</component>

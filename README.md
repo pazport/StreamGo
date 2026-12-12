@@ -86,6 +86,36 @@ Android only installs an update signed with the same key as the installed app. I
 signed with a different key, the app
 says so and links to the release page instead of trying to install it.
 
+## Roku channel
+
+Each release also has a `FlixGoPlxy-Roku-vX.Y.Z.zip`. It's a sideloaded (developer) channel,
+not one from the Roku Channel Store.
+
+1. On the Roku remote press **Home ×3, Up ×2, Right, Left, Right, Left, Right**. Turn on
+   developer mode, set a password and let the Roku restart. Note the IP address it shows.
+2. On a computer on the same network, open `http://<roku-ip>` in a browser and sign in as
+   `rokudev` with that password.
+3. Upload the zip and press **Install**. The channel opens straight away and stays on the
+   home screen.
+
+To update, upload the newer zip the same way. A Roku holds one sideloaded channel at a time.
+
+What it does: sign in with a code at plex.tv/link, pick a server, home rows and Continue
+watching, libraries, search, show/season/episode pages, the Play button that resumes or goes to
+the next episode, mark watched, playback with resume and progress reporting, switch user with
+PIN, a quality setting and the same five themes.
+
+How it differs from the Android app:
+
+- Roku decides buffering itself, so there's no buffer size or parallel-connection setting.
+- Files the Roku can't play directly are converted by the server, stepping down from direct
+  play to converting audio, then to converting everything if playback fails.
+- No downloads and no self-updating: install new versions from the release zip.
+
+Source is in `roku/`. CI compile-checks it with BrighterScript, checks the component wiring
+(`roku/tools/check_components.py`) and runs the logic tests in `roku/tests/`. The theme
+images are made by `roku/tools/make_images.py`.
+
 ## Not affiliated
 
 FlixGoPlxy is an independent app. It is not made, endorsed or supported by Plex, Inc.

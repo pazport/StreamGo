@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="ServerScreen" extends="BaseScreen">
+    <script type="text/brightscript" uri="ServerScreen.brs" />
+    <children>
+        <LabelList id="list" translation="[140, 320]" itemSize="[1000, 84]" itemSpacing="[0, 14]" numRows="7" vertFocusAnimationStyle="floatingFocus" />
+    </children>
+</component>

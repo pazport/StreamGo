@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="UsersScreen" extends="BaseScreen">
+    <script type="text/brightscript" uri="UsersScreen.brs" />
+    <children>
+        <MarkupGrid id="users" translation="[140, 300]" itemComponentName="UserItem" numColumns="6" numRows="2"
+            itemSize="[200, 300]" itemSpacing="[80, 40]" drawFocusFeedback="false" />
+        <Group id="pin" visible="false">
+            <Rectangle width="1920" height="1080" color="0x000000CC" />
+            <Rectangle id="pinCard" translation="[660, 140]" width="600" height="800" />
+            <Label id="pinTitle" translation="[660, 180]" width="600" horizAlign="center" />
+            <Label id="pinDots" translation="[660, 250]" width="600" horizAlign="center" />
+            <Label id="pinError" translation="[660, 340]" width="600" horizAlign="center" />
+            <MarkupGrid id="pad" translation="[735, 400]" itemComponentName="PosterItem" numColumns="3" numRows="4"
+                itemSize="[130, 110]" itemSpacing="[20, 20]" drawFocusFeedback="false" />
+        </Group>
+    </children>
+</component>

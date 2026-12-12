@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Common fields every screen has. params: set before it's shown. navigate: where to go next.
+     takeFocus: set when shown. refresh: set when it comes back to the top. closing: set when removed. -->
+<component name="BaseScreen" extends="Group">
+    <interface>
+        <field id="params" type="assocarray" />
+        <field id="navigate" type="assocarray" alwaysNotify="true" />
+        <field id="takeFocus" type="boolean" alwaysNotify="true" onChange="onTakeFocus" />
+        <field id="refresh" type="boolean" alwaysNotify="true" onChange="onRefresh" />
+        <field id="closing" type="boolean" onChange="onClosing" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/lib/Plex.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/Theme.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/App.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/Ui.brs" />
+</component>

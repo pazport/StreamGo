@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="UserItem" extends="Group">
+    <interface>
+        <field id="itemContent" type="node" onChange="showContent" />
+        <field id="focusPercent" type="float" onChange="onFocusPercent" />
+    </interface>
+    <script type="text/brightscript" uri="UserItem.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/Plex.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/Theme.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/App.brs" />
+    <children>
+        <Group id="avatar" scaleRotateCenter="[100, 100]">
+            <MaskGroup maskUri="pkg:/images/mask_circle.png" maskSize="[200, 200]">
+                <Rectangle id="fill" width="200" height="200" />
+                <Label id="initial" width="200" height="200" horizAlign="center" vertAlign="center" />
+                <Poster id="photo" width="200" height="200" loadDisplayMode="scaleToZoom" />
+            </MaskGroup>
+            <Poster id="lock" uri="pkg:/images/lock.png" width="40" height="48" translation="[150, 146]" visible="false" />
+        </Group>
+        <Label id="name" translation="[-20, 216]" width="240" horizAlign="center" />
+        <Label id="note" translation="[-20, 254]" width="240" horizAlign="center" />
+    </children>
+</component>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An episode in a season's list: still on the left, number, title, length and summary on the right. -->
+<component name="EpisodeItem" extends="Group">
+    <interface>
+        <field id="itemContent" type="node" onChange="showContent" />
+        <field id="width" type="float" />
+        <field id="height" type="float" />
+        <field id="focusPercent" type="float" onChange="onFocusPercent" />
+    </interface>
+    <script type="text/brightscript" uri="EpisodeItem.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/Plex.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/Theme.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/App.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/Ui.brs" />
+    <children>
+        <Rectangle id="bg" width="1740" height="180" />
+        <PosterItem id="thumb" translation="[11, 11]" width="281" height="158" />
+        <Label id="title" translation="[320, 16]" width="1390" />
+        <Label id="meta" translation="[320, 60]" width="1390" />
+        <Label id="summary" translation="[320, 96]" width="1390" height="72" wrap="true" maxLines="2" />
+    </children>
+</component>

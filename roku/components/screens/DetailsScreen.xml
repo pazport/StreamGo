@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="DetailsScreen" extends="BaseScreen">
+    <script type="text/brightscript" uri="DetailsScreen.brs" />
+    <children>
+        <PosterItem id="backdrop" width="1920" height="1080" />
+        <Poster id="shade" width="1920" height="1080" />
+        <PosterItem id="poster" translation="[90, 120]" width="300" height="450" />
+        <Group id="info" translation="[440, 120]" />
+        <ButtonRow id="buttons" translation="[440, 560]" />
+        <RowList id="seasons" translation="[90, 690]" itemComponentName="PosterItem" numRows="1"
+            itemSize="[1830, 360]" rowItemSize="[[180, 338]]" rowItemSpacing="[[26, 0]]" rowHeights="[360]"
+            showRowLabel="[true]" rowLabelOffset="[[0, 10]]" drawFocusFeedback="false" visible="false"
+            rowFocusAnimationStyle="floatingFocus" />
+        <MarkupList id="episodes" translation="[90, 680]" itemComponentName="EpisodeItem" itemSize="[1740, 180]"
+            itemSpacing="[0, 16]" numRows="2" drawFocusFeedback="false" vertFocusAnimationStyle="floatingFocus" visible="false" />
+    </children>
+</component>

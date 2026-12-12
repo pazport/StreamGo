@@ -1,4 +1,4 @@
-name: Build and release APK
+name: Build and release APK and Roku channel
 
 on:
   push:
@@ -111,6 +111,30 @@ jobs:
             '{versionCode: $code, versionName: $name, apkUrl: $url, sha256: $sha, signerSha256: $signer, releaseUrl: $release, notes: $notes}' > dist/version.json
           cat dist/version.json
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Check and package Roku channel
+        run: |
+          # Compile-check the BrightScript, check component wiring, run the logic tests.
+          npx -y brighterscript@0 --project roku/bsconfig.json
+          python3 roku/tools/check_components.py
+          npx -y @rokucommunity/brs roku/tests/PlexTest.brs roku/components/lib/Plex.brs | tee "$RUNNER_TEMP/brs.txt"
+          grep -q "FAILURES 0" "$RUNNER_TEMP/brs.txt" || { echo "::error::Roku tests failed"; exit 1; }
+          rm -rf build/roku-staging
+          IFS=. read -r major minor patch <<< "${{ steps.version.outputs.name }}"
+          stage="$RUNNER_TEMP/roku"
+          rm -rf "$stage"; mkdir -p "$stage"
+          cp -r roku/manifest roku/source roku/components roku/images "$stage/"
+          sed -i -e "s/^major_version=.*/major_version=$major/" \
+                 -e "s/^minor_version=.*/minor_version=$minor/" \
+                 -e "s/^build_version=.*/build_version=$patch/" "$stage/manifest"
+          mkdir -p dist
+          zip_name="FlixGoPlxy-Roku-v${{ steps.version.outputs.name }}.zip"
+          (cd "$stage" && zip -qr -X "$GITHUB_WORKSPACE/dist/$zip_name" manifest source components images)
+          unzip -l "dist/$zip_name" | tail -1
+
       - uses: actions/upload-artifact@v4
         with:
           name: FlixGoPlxy-v${{ steps.version.outputs.name }}
@@ -121,7 +145,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v${{ steps.version.outputs.name }}" dist/*.apk dist/version.json \
+          gh release create "v${{ steps.version.outputs.name }}" dist/*.apk dist/*.zip dist/version.json \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
             --title "FlixGoPlxy v${{ steps.version.outputs.name }}" \

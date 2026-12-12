@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A row of FlixButtons moved through with left/right. buttons: [{ text, primary }]. -->
+<component name="ButtonRow" extends="Group">
+    <interface>
+        <field id="buttons" type="array" onChange="build" />
+        <field id="focusIndex" type="integer" value="0" onChange="highlight" />
+        <field id="selected" type="integer" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="ButtonRow.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/Plex.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/Theme.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/App.brs" />
+</component>

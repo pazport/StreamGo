@@ -1,0 +1,185 @@
+sub init()
+    m.card = m.top.findNode("card")
+    m.mask = m.top.findNode("mask")
+    m.placeholder = m.top.findNode("placeholder")
+    m.placeholderText = m.top.findNode("placeholderText")
+    m.art = m.top.findNode("art")
+    m.gloss = m.top.findNode("gloss")
+    m.progressBg = m.top.findNode("progressBg")
+    m.progress = m.top.findNode("progress")
+    m.ring = m.top.findNode("ring")
+    m.menuLabel = m.top.findNode("menuLabel")
+    m.title = m.top.findNode("title")
+    m.subtitle = m.top.findNode("subtitle")
+
+    t = currentTheme()
+    m.placeholder.color = t.surfaceHigh
+    m.placeholderText.color = t.muted
+    m.placeholderText.font = sysFont(22)
+    m.ring.uri = themeImage(t, "focus.9.png")
+    m.gloss.uri = themeImage(t, "gloss.png")
+    m.title.color = t.text
+    m.title.font = sysFont(24, true)
+    m.subtitle.color = t.muted
+    m.subtitle.font = sysFont(20)
+    m.menuLabel.color = t.text
+    m.menuLabel.font = sysFont(28, true)
+    m.progressBg.color = "0x00000099"
+    m.progress.color = t.primary
+    m.art.observeField("loadStatus", "onLoadStatus")
+    m.urls = []
+    m.urlIndex = 0
+    m.isMenu = false
+    m.isArt = false
+    m.guid = ""
+    m.backdrop = false
+    layout()
+end sub
+
+sub showContent()
+    c = m.top.itemContent
+    if c = invalid then return
+    kind = c.kind
+    m.isMenu = kind = "menu"
+    ' "art": artwork only, no labels or focus ring (details page poster and backdrop).
+    m.isArt = kind = "art"
+    m.menuLabel.visible = m.isMenu
+    m.title.visible = not m.isMenu and not m.isArt
+    m.subtitle.visible = m.title.visible
+    m.art.visible = not m.isMenu
+    m.gloss.visible = not m.isMenu and not (m.isArt and isTrue(c.backdrop))
+    if m.isMenu
+        m.menuLabel.text = c.title
+        m.placeholderText.text = ""
+        m.art.uri = ""
+    else
+        m.title.text = c.title
+        m.subtitle.text = c.subtitle
+        m.placeholderText.text = c.title
+        m.guid = c.artGuid
+        m.backdrop = isTrue(c.backdrop)
+        startImage(c.artPath)
+    end if
+    p = c.progress
+    m.progressBg.visible = p <> invalid and p >= 0 and not m.isMenu
+    m.progress.visible = m.progressBg.visible
+    layout()
+end sub
+
+sub layout()
+    w = m.top.width
+    h = m.top.height
+    if w <= 0 or h <= 0 then return
+    t = currentTheme()
+    artH = h
+    if not m.isMenu and not m.isArt then artH = h - 68
+    m.artW = w
+    m.artH = artH
+    for each n in [m.placeholder, m.art, m.gloss]
+        n.width = w
+        n.height = artH
+    end for
+    m.placeholderText.width = w - 20
+    m.placeholderText.height = artH
+    m.placeholderText.translation = [10, 0]
+    m.menuLabel.width = w
+    m.menuLabel.height = artH
+    m.ring.width = w + 12
+    m.ring.height = artH + 12
+    m.ring.translation = [-6, -6]
+    if w > h
+        m.mask.maskUri = themeImage(t, "mask_wide.png")
+    else
+        m.mask.maskUri = themeImage(t, "mask_poster.png")
+    end if
+    m.mask.maskSize = [w, artH]
+    m.progressBg.width = w
+    m.progressBg.height = 6
+    m.progressBg.translation = [0, artH - 6]
+    c = m.top.itemContent
+    if c <> invalid and c.progress <> invalid and c.progress >= 0
+        m.progress.width = Int(w * c.progress)
+    end if
+    m.progress.height = 6
+    m.progress.translation = [0, artH - 6]
+    m.title.translation = [0, artH + 10]
+    m.title.width = w
+    m.subtitle.translation = [0, artH + 40]
+    m.subtitle.width = w
+    m.card.scaleRotateCenter = [w / 2, artH / 2]
+    ' Images are requested at the size shown, so the server resizes once and caches.
+    if m.pendingPath <> invalid then startImage(m.pendingPath)
+end sub
+
+sub onFocusPercent()
+    f = m.top.focusPercent
+    m.ring.opacity = f
+    s = 1 + 0.05 * f
+    m.card.scale = [s, s]
+end sub
+
+' ---- Artwork with fallbacks -----------------------------------------------------------------
+
+sub startImage(path as string)
+    if m.artW = invalid
+        m.pendingPath = path
+        return
+    end if
+    m.pendingPath = invalid
+    m.urls = []
+    m.urlIndex = 0
+    m.onlineAsked = false
+    srv = currentServer()
+    if path <> "" and srv.uri <> invalid
+        if Left(path, 4) = "http"
+            m.urls.Push(path)
+        else
+            m.urls.Push(plexImageUrl(srv, path, Int(m.artW * 1.25), Int(m.artH * 1.25)))
+            m.urls.Push(plexDirectImageUrl(srv, path))
+        end if
+    end if
+    ' The server keeps answering 404: go online first when the item has a Plex ID.
+    if m.global.artFails >= 3 and Left(m.guid, 7) = "plex://"
+        askOnline()
+    end if
+    nextUrl()
+end sub
+
+sub nextUrl()
+    if m.urlIndex < m.urls.Count()
+        m.art.uri = m.urls[m.urlIndex]
+        m.urlIndex = m.urlIndex + 1
+    else
+        m.art.uri = ""
+        askOnline()
+    end if
+end sub
+
+sub onLoadStatus()
+    st = m.art.loadStatus
+    if st = "failed"
+        if m.urlIndex = m.urls.Count() and m.urls.Count() > 0 then m.global.artFails = m.global.artFails + 1
+        nextUrl()
+    end if
+end sub
+
+sub askOnline()
+    if isTrue(m.onlineAsked) or Left(m.guid, 7) <> "plex://" then return
+    m.onlineAsked = true
+    m.global.art.observeFieldScoped("result", "onOnlineArt")
+    m.global.art.request = { guid: m.guid }
+end sub
+
+sub onOnlineArt(event as object)
+    r = event.getData()
+    if r = invalid or r.guid <> m.guid then return
+    m.global.art.unobserveFieldScoped("result")
+    url = r.poster
+    if m.backdrop or url = "" then url = r.backdrop
+    if url = "" then url = r.poster
+    if url <> "" and (m.art.loadStatus <> "ready" or m.art.uri = "")
+        m.urls = [url]
+        m.urlIndex = 0
+        nextUrl()
+    end if
+end sub

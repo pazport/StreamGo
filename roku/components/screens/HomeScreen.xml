@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="HomeScreen" extends="BaseScreen">
+    <script type="text/brightscript" uri="HomeScreen.brs" />
+    <children>
+        <RowList id="rows" translation="[90, 150]" itemComponentName="PosterItem" numRows="3"
+            itemSize="[1830, 430]" itemSpacing="[0, 36]" rowLabelOffset="[[0, 14]]" showRowLabel="[true]"
+            rowItemSpacing="[[30, 0]]" drawFocusFeedback="false" vertFocusAnimationStyle="fixedFocus"
+            rowFocusAnimationStyle="floatingFocus" />
+    </children>
+</component>

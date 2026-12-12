@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tile for rows and grids. kind: "poster" (2:3 with title), "wide" (16:9 with title) or "menu" (text tile).
+     Artwork: the server's resized image, then its original, then Plex's online artwork. -->
+<component name="PosterItem" extends="Group">
+    <interface>
+        <field id="itemContent" type="node" onChange="showContent" />
+        <field id="width" type="float" onChange="layout" />
+        <field id="height" type="float" onChange="layout" />
+        <field id="focusPercent" type="float" onChange="onFocusPercent" />
+    </interface>
+    <script type="text/brightscript" uri="PosterItem.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/Plex.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/Theme.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/App.brs" />
+    <children>
+        <Group id="card">
+            <MaskGroup id="mask">
+                <Rectangle id="placeholder" />
+                <Label id="placeholderText" horizAlign="center" vertAlign="center" wrap="true" maxLines="3" />
+                <Poster id="art" loadDisplayMode="scaleToZoom" />
+                <Poster id="gloss" />
+                <Rectangle id="progressBg" visible="false" />
+                <Rectangle id="progress" visible="false" />
+            </MaskGroup>
+            <Poster id="ring" opacity="0" />
+            <Label id="menuLabel" horizAlign="center" vertAlign="center" visible="false" />
+        </Group>
+        <Label id="title" />
+        <Label id="subtitle" />
+    </children>
+</component>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="LibraryScreen" extends="BaseScreen">
+    <script type="text/brightscript" uri="LibraryScreen.brs" />
+    <children>
+        <MarkupGrid id="grid" translation="[90, 190]" itemComponentName="PosterItem" numColumns="7"
+            numRows="2" itemSize="[228, 410]" itemSpacing="[28, 40]" drawFocusFeedback="false"
+            vertFocusAnimationStyle="floatingFocus" />
+    </children>
+</component>

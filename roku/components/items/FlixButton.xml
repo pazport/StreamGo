@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A themed button: the accent gradient (primary) or a plain surface, with gloss on glossy themes. -->
+<component name="FlixButton" extends="Group">
+    <interface>
+        <field id="text" type="string" onChange="layout" />
+        <field id="primary" type="boolean" onChange="layout" />
+        <field id="highlighted" type="boolean" onChange="layout" />
+        <field id="buttonWidth" type="float" />
+    </interface>
+    <script type="text/brightscript" uri="FlixButton.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/Plex.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/Theme.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/App.brs" />
+    <children>
+        <Poster id="bg" height="72" />
+        <Label id="label" height="72" vertAlign="center" horizAlign="center" />
+    </children>
+</component>
