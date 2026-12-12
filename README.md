@@ -10,6 +10,10 @@ Download links (always the newest release):
 - Android: **https://github.com/pazport/flixgoplxy/releases/latest/download/FlixGoPlxy.apk**
 - Roku: **https://github.com/pazport/flixgoplxy/releases/latest/download/FlixGoPlxy-Roku.zip**
 
+<img src="docs/qr-android.png" alt="QR code for the Android download link" width="180">
+
+Scan with a phone camera to download the newest Android app.
+
 All releases, with version numbers and notes: https://github.com/pazport/flixgoplxy/releases
 
 The Android app needs **Android 8.0 or newer** on an ARM device. That covers almost every
@@ -18,7 +22,8 @@ it updates itself (see [In-app updates](#in-app-updates)).
 
 ### Android phones and tablets
 
-1. On the phone, open the Android download link above in Chrome (or any browser).
+1. Scan the QR code above with the phone's camera, or open the Android download link in
+   Chrome (or any browser).
 2. When the download finishes, tap **Open** (or open it from the notification or the Files app).
 3. Android asks to allow installs from this source: tap **Settings**, turn on **Allow from this
    source**, then go back.
