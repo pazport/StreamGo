@@ -69,28 +69,8 @@ download against the SHA-256 and waits until nothing is playing.
 - The first time, Android asks you to let FlixGoPlxy "install unknown apps".
 
 Android only installs an update signed with the same key as the installed app. If a release is
-signed with a different key (for example, built before the signing secrets were set), the app
+signed with a different key, the app
 says so and links to the release page instead of trying to install it.
-
-## Signing
-
-Every release must be signed with the same key, so each new APK installs as an update over
-the previous one. The key is never committed. The workflow reads it from GitHub secrets
-(Settings, then Secrets and variables, then Actions):
-
-| Secret | Value |
-|---|---|
-| `SIGNING_KEYSTORE_BASE64` | the keystore, base64-encoded (`base64 -w0 release.jks`) |
-| `SIGNING_STORE_PASSWORD` | keystore password |
-| `SIGNING_KEY_ALIAS` | `flixgoplxy` |
-| `SIGNING_KEY_PASSWORD` | key password |
-
-If the secrets are missing, the build falls back to a throwaway debug key, and Android won't install
-that APK over one signed with the real key. Releases built that way are marked as such.
-
-For local release builds, put the keystore and a `release.properties` file (`storeFile`,
-`storePassword`, `keyAlias`, `keyPassword`) in `app/signing/`. That folder is git-ignored.
-Keep a backup of the keystore: if you lose it, users have to uninstall the app to get updates.
 
 ## Not affiliated
 
