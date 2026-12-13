@@ -716,6 +716,23 @@ function couldDoBetter(c as object) as boolean
     return not (https and (isTrue(c.local) or not plexDirect))
 end function
 
+' Puts the token in the address too (as Plex's own web app does) for requests to a Plex
+' server: a reverse proxy in front of it (e.g. for your own domain) may drop the X-Plex-Token
+' header, and the server then answers 401. Not for plex.tv.
+function withTokenInUrl(url as string, token as dynamic) as string
+    if type(token) <> "roString" and type(token) <> "String" then return url
+    if token = "" or Instr(1, url, "X-Plex-Token=") > 0 then return url
+    host = LCase(url)
+    p = Instr(1, host, "://")
+    if p > 0 then host = Mid(host, p + 3)
+    for each sepChar in ["/", "?", ":"]
+        q = Instr(1, host, sepChar)
+        if q > 0 then host = Left(host, q - 1)
+    end for
+    if host = "plex.tv" or Right(host, 8) = ".plex.tv" then return url
+    return withQuery(url, [["X-Plex-Token", token]])
+end function
+
 ' Same address, ignoring a default port, a trailing slash and letter case.
 function sameAddress(a as string, b as string) as boolean
     return normAddress(a) = normAddress(b)

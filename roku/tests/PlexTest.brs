@@ -155,6 +155,9 @@ sub testConnections()
     check("custom added once", all.Count() = 3 and all[2].protocol = "https" and not all[2].local)
     check("own domain first", connectionRank(all[2]) < connectionRank(direct) and connectionRank(direct) < connectionRank(ip))
     check("same address", sameAddress("https://Plex.FlixGo.co.uk:443/", "https://plex.flixgo.co.uk") and not sameAddress("http://a:8080", "http://a"))
+    check("token in address", withTokenInUrl("https://plex.flixgo.co.uk/library/sections/19/all?sort=titleSort", "abc") = "https://plex.flixgo.co.uk/library/sections/19/all?sort=titleSort&X-Plex-Token=abc")
+    check("token in plain address", withTokenInUrl("https://plex.flixgo.co.uk/:/prefs", "abc") = "https://plex.flixgo.co.uk/:/prefs?X-Plex-Token=abc")
+    check("token not twice, not for plex.tv", withTokenInUrl("https://x/a?X-Plex-Token=abc", "abc") = "https://x/a?X-Plex-Token=abc" and withTokenInUrl("https://plex.tv/api/v2/user", "abc") = "https://plex.tv/api/v2/user" and withTokenInUrl("https://metadata.provider.plex.tv/x", "abc") = "https://metadata.provider.plex.tv/x" and withTokenInUrl("https://x/a", invalid) = "https://x/a")
     check("worth looking for better", couldDoBetter(ip) and couldDoBetter(direct) and not couldDoBetter(all[2]) and not couldDoBetter(localHttps))
 end sub
 

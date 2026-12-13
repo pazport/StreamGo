@@ -65,4 +65,16 @@ class ConnectionOrderTest {
         assertEquals(listOf("https://plex.flixgo.co.uk:443", direct.uri, ip.uri), PlexClient.preferred(all).map { it.uri })
         assertEquals(true, PlexClient.sameAddress("https://Plex.FlixGo.co.uk:443/", "https://plex.flixgo.co.uk"))
     }
+
+    @Test
+    fun tokenGoesInTheAddressForServers() {
+        assertEquals("https://plex.flixgo.co.uk/library/sections/19/all?sort=titleSort&X-Plex-Token=abc",
+            PlexClient.withTokenInUrl("https://plex.flixgo.co.uk/library/sections/19/all?sort=titleSort", "abc"))
+        assertEquals("https://plex.flixgo.co.uk/:/prefs?X-Plex-Token=abc", PlexClient.withTokenInUrl("https://plex.flixgo.co.uk/:/prefs", "abc"))
+        // Already there, no token, or plex.tv: unchanged.
+        assertEquals("https://x/a?X-Plex-Token=abc", PlexClient.withTokenInUrl("https://x/a?X-Plex-Token=abc", "abc"))
+        assertEquals("https://x/a", PlexClient.withTokenInUrl("https://x/a", null))
+        assertEquals("https://plex.tv/api/v2/resources?includeHttps=1", PlexClient.withTokenInUrl("https://plex.tv/api/v2/resources?includeHttps=1", "abc"))
+        assertEquals("https://metadata.provider.plex.tv/library/metadata/1", PlexClient.withTokenInUrl("https://metadata.provider.plex.tv/library/metadata/1", "abc"))
+    }
 }

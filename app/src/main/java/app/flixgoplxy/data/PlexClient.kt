@@ -20,6 +20,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -80,7 +81,7 @@ class PlexClient(val http: OkHttpClient) {
     }
 
     private fun request(url: String, headers: Map<String, String>) =
-        Request.Builder().url(url).apply { headers.forEach { (k, v) -> header(k, v) } }
+        Request.Builder().url(withTokenInUrl(url, headers["X-Plex-Token"])).apply { headers.forEach { (k, v) -> header(k, v) } }
 
     // ---- plex.tv ----------------------------------------------------------------------------
 
@@ -296,6 +297,18 @@ class PlexClient(val http: OkHttpClient) {
             return value.split(',').map { it.trim().trimEnd('/') }
                 .filter { it.startsWith("http://", true) || it.startsWith("https://", true) }
                 .distinct()
+        }
+
+        /**
+         * Puts the token in the address too (as Plex's own web app does) for requests to a Plex
+         * server: a reverse proxy in front of the server (e.g. for your own domain) may drop
+         * the X-Plex-Token header, and the server then answers 401. Not for plex.tv.
+         */
+        fun withTokenInUrl(url: String, token: String?): String {
+            if (token.isNullOrEmpty() || "X-Plex-Token=" in url) return url
+            val parsed = url.toHttpUrlOrNull() ?: return url
+            if (parsed.host == "plex.tv" || parsed.host.endsWith(".plex.tv")) return url
+            return parsed.newBuilder().addQueryParameter("X-Plex-Token", token).build().toString()
         }
 
         fun isHttps(c: PlexConnection) = c.uri.startsWith("https://", ignoreCase = true) || c.protocol.equals("https", true)
