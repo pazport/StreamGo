@@ -101,6 +101,8 @@ fun DetailsScreen(
     var error by remember(ratingKey) { mutableStateOf<String?>(null) }
     var full by remember(ratingKey) { mutableStateOf(MetadataCache.fullOrNull(ratingKey) != null) }
     var more by remember(ratingKey) { mutableStateOf<MoreRows?>(null) }
+    var kidsError by remember(ratingKey) { mutableStateOf<String?>(null) }
+    var kidsTry by remember(ratingKey) { mutableStateOf(0) }
 
     LaunchedEffect(ratingKey) {
         // Not loaded yet this session: show the page as saved last time while it loads.
@@ -116,30 +118,40 @@ fun DetailsScreen(
             if (children == null) saved.second?.let { children = it }
         }
         val server = app.server() ?: run { if (item == null) error = "No server selected"; return@LaunchedEffect }
-        coroutineScope {
-            // Full metadata and children load at the same time.
-            val type = item?.type
-            val kids = if (type == null || type == "show" || type == "season") async {
-                runCatching { app.plex.children(server, ratingKey) }.getOrNull()
-            } else null
-            if (MetadataCache.fullOrNull(ratingKey) == null) {
-                try {
-                    app.plex.metadata(server, ratingKey)?.let {
-                        MetadataCache.putFull(it); item = it; full = true
-                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SavedLists.write(savedKey, Metadata.serializer(), it) }
-                    }
-                        ?: run { if (item == null) error = "Not found" }
-                } catch (e: Exception) {
-                    if (item == null) error = e.message ?: "Couldn't load"
+        if (MetadataCache.fullOrNull(ratingKey) == null) {
+            try {
+                app.plex.metadata(server, ratingKey)?.let {
+                    MetadataCache.putFull(it); item = it; full = true
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SavedLists.write(savedKey, Metadata.serializer(), it) }
                 }
+                    ?: run { if (item == null) error = "Not found" }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (item == null) error = e.message ?: "Couldn't load"
             }
-            val t = item?.type
-            if (t == "show" || t == "season") {
-                kids?.await()?.let {
-                    MetadataCache.putChildren(ratingKey, it); children = it
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SavedLists.write(savedKidsKey, kidsSerializer, it) }
-                }
-            } else kids?.cancel()
+        }
+    }
+
+    // Seasons (for a show) or episodes (for a season): as soon as we know which this is, so
+    // they load alongside the rest. A show without seasons lists its episodes instead.
+    val itemType = item?.type
+    LaunchedEffect(ratingKey, itemType, kidsTry) {
+        if (itemType != "show" && itemType != "season") return@LaunchedEffect
+        val server = app.server() ?: return@LaunchedEffect
+        kidsError = null
+        try {
+            var list = app.plex.children(server, ratingKey)
+            if (list.isEmpty()) list = app.plex.allLeaves(server, ratingKey)
+            MetadataCache.putChildren(ratingKey, list); children = list
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                SavedLists.write(app.savedKey("children-$ratingKey"), kotlinx.serialization.builtins.ListSerializer(Metadata.serializer()), list)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Diagnostics.record("Seasons/episodes of $ratingKey", e.message ?: e.javaClass.simpleName)
+            if (children.isNullOrEmpty()) kidsError = e.message ?: "Couldn't load"
         }
     }
 
@@ -157,12 +169,24 @@ fun DetailsScreen(
             current != null -> LazyColumn(Modifier.fillMaxSize()) {
                 item(key = "header") { Header(current) }
                 val kids = children
-                when (current.type) {
-                    "show" -> item(key = "seasons") {
-                        if (kids != null) SectionRow("Seasons", kids, wide = false, onOpen = onOpen) else SmallSpinner()
+                if (current.type == "show" || current.type == "season") when {
+                    kids.isNullOrEmpty() && kidsError != null -> item(key = "kids-error") {
+                        KidsProblem("Couldn't load ${if (current.type == "show") "seasons" else "episodes"}: $kidsError") { kidsTry++ }
                     }
-                    "season" -> if (kids != null) items(kids, key = { it.ratingKey }) { ep -> EpisodeRow(ep) { onOpen(ep) } }
-                        else item(key = "loading") { SmallSpinner() }
+                    kids == null -> item(key = "loading") { SmallSpinner() }
+                    kids.isEmpty() -> item(key = "kids-none") {
+                        KidsProblem(if (current.type == "show") "No seasons found for this show." else "No episodes found in this season.") { kidsTry++ }
+                    }
+                    // Seasons as a row of posters; episodes as a list.
+                    kids.any { it.type == "season" } -> item(key = "seasons") {
+                        SectionRow("Seasons", kids.filter { it.type == "season" }, wide = false, onOpen = onOpen)
+                    }
+                    else -> {
+                        if (current.type == "show") item(key = "episodes-title") {
+                            Text("Episodes", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                        }
+                        items(kids, key = { it.ratingKey }) { ep -> EpisodeRow(ep) { onOpen(ep) } }
+                    }
                 }
                 val people = DetailsInfo.people(current)
                 if (people.isNotEmpty() && current.type != "season") item(key = "cast") { CastRow(people, onPerson) }
@@ -241,6 +265,15 @@ private fun Header(item: Metadata) {
                 }
             }
         }
+    }
+}
+
+/** Seasons or episodes didn't come: say so, with a way to try again. */
+@Composable
+private fun KidsProblem(message: String, onRetry: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(message, color = Flix.TextSecondary)
+        PrimaryButton(onClick = onRetry, modifier = Modifier.padding(top = 8.dp)) { Text("Try again") }
     }
 }
 

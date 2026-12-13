@@ -14,6 +14,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -304,6 +306,20 @@ class PlexClient(val http: OkHttpClient) {
          * server: a reverse proxy in front of the server (e.g. for your own domain) may drop
          * the X-Plex-Token header, and the server then answers 401. Not for plex.tv.
          */
+        /**
+         * Items in a list answer. Some servers list seasons as `Directory` entries rather than
+         * `Metadata`, so both count; an entry that can't be read is skipped rather than losing
+         * the whole list, and "All episodes" style entries without a ratingKey are left out.
+         */
+        fun parseItems(json: Json, body: String): List<Metadata> {
+            val mc = json.parseToJsonElement(body).jsonObject["MediaContainer"] as? JsonObject
+                ?: return emptyList()
+            return listOf("Metadata", "Directory").flatMap { (mc[it] as? JsonArray).orEmpty() }
+                .mapNotNull { runCatching { json.decodeFromJsonElement(Metadata.serializer(), it) }.getOrNull() }
+                .filter { it.ratingKey.isNotEmpty() }
+                .distinctBy { it.ratingKey }
+        }
+
         fun withTokenInUrl(url: String, token: String?): String {
             if (token.isNullOrEmpty() || "X-Plex-Token=" in url) return url
             val parsed = url.toHttpUrlOrNull() ?: return url
@@ -363,11 +379,21 @@ class PlexClient(val http: OkHttpClient) {
         get(server, "/library/metadata/$ratingKey").metadata.firstOrNull()
 
     suspend fun children(server: Server, ratingKey: String): List<Metadata> =
-        get(server, "/library/metadata/$ratingKey/children").metadata
+        items(server, "/library/metadata/$ratingKey/children")
 
     /** Every episode of a show (or season), in order, with watch state. */
     suspend fun allLeaves(server: Server, ratingKey: String): List<Metadata> =
-        get(server, "/library/metadata/$ratingKey/allLeaves").metadata
+        items(server, "/library/metadata/$ratingKey/allLeaves")
+
+    /** Seasons or episodes, however the server lists them (see [parseItems]). */
+    private suspend fun items(server: Server, path: String): List<Metadata> {
+        val sep = if ('?' in path) '&' else '?'
+        val body = call(
+            request("${server.uri}$path${sep}X-Plex-Container-Size=500&X-Plex-Container-Start=0",
+                plexHeaders(server.clientId, server.token)).build()
+        )
+        return parseItems(json, body)
+    }
 
     /** Plex's "related" rows for an item: similar titles, more from the director, and so on. */
     suspend fun related(server: Server, ratingKey: String): List<Hub> =

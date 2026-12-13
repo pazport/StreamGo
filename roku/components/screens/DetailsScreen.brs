@@ -30,6 +30,10 @@ sub start()
     m.tagline = addLabel(m.info, "", 0, 186, 30, t.primary, true, 1380)
     m.summary = addLabel(m.info, "", 0, 236, 26, t.text, false, 1380)
     m.summary.wrap = true
+    ' Says so when a show's seasons (or a season's episodes) can't be loaded.
+    m.kidsNote = addLabel(m.page, "", 90, 700, 30, t.muted, false, 1740)
+    m.kidsNote.wrap = true
+    m.kidsTries = 0
 
     m.ratingKey = m.top.params.ratingKey
     known = m.top.params.item
@@ -46,12 +50,15 @@ sub refreshScreen()
 end sub
 
 sub load()
+    m.kidsAsked = false
     ' First time this page opens: show it as saved last time while the server answers.
     if m.loadedOnce <> true
         m.loadedOnce = true
         saved = readSaved("details-" + m.ratingKey)
         if type(saved) = "roAssociativeArray" and saved.ratingKey <> invalid then show(saved)
     end if
+    ' Seasons and episodes load alongside the rest when we already know this is a show or season.
+    if m.item <> invalid then askKids()
     startRequest(serverRequest("/library/metadata/" + m.ratingKey), "onMetadata")
 end sub
 
@@ -64,10 +71,7 @@ sub onMetadata(event as object)
     writeSaved("details-" + m.ratingKey, items[0])
     show(items[0])
     t = strOr(m.item.type, "")
-    if t = "show" or t = "season"
-        startRequest(serverRequest("/library/metadata/" + m.ratingKey + "/allLeaves"), "onLeaves")
-        startRequest(serverRequest("/library/metadata/" + m.ratingKey + "/children"), "onChildren")
-    end if
+    askKids()
     if t <> "season" then loadExtras(m.item)
 end sub
 
@@ -160,12 +164,54 @@ sub onLeaves(event as object)
     m.nextTitle = pick.episode.title
 end sub
 
+' Asks for the seasons (of a show) or episodes (of a season), once per load.
+sub askKids()
+    t = strOr(m.item.type, "")
+    if m.kidsAsked = true or (t <> "show" and t <> "season") then return
+    m.kidsAsked = true
+    startRequest(serverRequest("/library/metadata/" + m.ratingKey + "/allLeaves"), "onLeaves")
+    startRequest(serverRequest("/library/metadata/" + m.ratingKey + "/children"), "onChildren")
+end sub
+
 sub onChildren(event as object)
-    kids = metadataOf(event.getData())
-    t = currentTheme()
+    resp = event.getData()
+    kids = []
+    if resp <> invalid then kids = listItemsOf(resp.json)
     itype = strOr(m.item.type, "")
+    if kids.Count() = 0
+        if resp = invalid or not isTrue(resp.ok)
+            ' Try once more by itself, then say what went wrong.
+            if m.kidsTries < 1
+                m.kidsTries = m.kidsTries + 1
+                startRequest(serverRequest("/library/metadata/" + m.ratingKey + "/children"), "onChildren")
+                return
+            end if
+            why = "no answer"
+            if resp <> invalid and numOr(resp.code, 0) > 0 then why = "HTTP " + resp.code.ToStr()
+            what = "seasons"
+            if itype = "season" then what = "episodes"
+            m.kidsNote.text = "Couldn't load the " + what + " (" + why + "). Press Replay to try again."
+            return
+        end if
+        ' A show with no seasons listed: show its episodes instead.
+        if itype = "show" and m.askedLeavesForKids <> true
+            m.askedLeavesForKids = true
+            startRequest(serverRequest("/library/metadata/" + m.ratingKey + "/allLeaves"), "onChildren")
+            return
+        end if
+    end if
+    m.kidsNote.text = ""
+    if kids.Count() = 0
+        if itype = "show" then m.kidsNote.text = "No seasons found for this show." else m.kidsNote.text = "No episodes found in this season."
+        return
+    end if
     if itype = "show"
-        m.slots.seasons = { title: "Seasons", items: kids }
+        seasons = seasonsOf(kids)
+        if seasons.Count() > 0
+            m.slots.seasons = { title: "Seasons", items: seasons }
+        else
+            m.slots.seasons = { title: "Episodes", items: kids }
+        end if
         showRows()
     else if itype = "season"
         root = CreateObject("roSGNode", "ContentNode")
@@ -174,7 +220,7 @@ sub onChildren(event as object)
             root.appendChild(n)
         end for
         m.episodes.content = root
-        m.episodes.visible = kids.Count() > 0
+        m.episodes.visible = true
     end if
 end sub
 
@@ -368,6 +414,14 @@ end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return false
+    if key = "replay" and m.kidsNote.text <> "" and m.item <> invalid
+        m.kidsNote.text = ""
+        m.kidsTries = 0
+        m.askedLeavesForKids = false
+        m.kidsAsked = false
+        askKids()
+        return true
+    end if
     if key = "down" and not m.focusBelow and (m.rows.visible or m.episodes.visible)
         m.focusBelow = true
         focusLower()

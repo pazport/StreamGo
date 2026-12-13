@@ -11,6 +11,7 @@ sub Main()
     testVersions()
     testConnections()
     testSearch()
+    testChildren()
     print "TESTS " + m.count.ToStr() + " FAILURES " + m.failures.ToStr()
 end sub
 
@@ -188,4 +189,15 @@ sub testSearch()
     check("collections as Directory", got.Count() = 2 and got[1].ratingKey = "41")
     merged = mergeCollections([{ ratingKey: "41", type: "collection" }], [{ ratingKey: "1", type: "movie" }, { ratingKey: "42", type: "collection" }, { ratingKey: "41", type: "collection" }])
     check("collections first", merged.Count() = 3 and merged[0].ratingKey = "41" and merged[1].ratingKey = "42" and merged[2].ratingKey = "1")
+end sub
+
+sub testChildren()
+    md = ParseJson("{""MediaContainer"":{""Metadata"":[{""ratingKey"":""11"",""type"":""season""},{""ratingKey"":""12"",""type"":""season""}]}}")
+    check("seasons as Metadata", listItemsOf(md).Count() = 2)
+    dir = ParseJson("{""MediaContainer"":{""Directory"":[{""key"":""/library/metadata/10/allLeaves"",""title"":""All episodes""},{""ratingKey"":""11"",""type"":""season""},{""ratingKey"":""12"",""type"":""season""}]}}")
+    got = listItemsOf(dir)
+    check("seasons as Directory", got.Count() = 2 and got[0].ratingKey = "11")
+    eps = ParseJson("{""MediaContainer"":{""Metadata"":[{""ratingKey"":""21"",""type"":""episode""}]}}")
+    check("episodes are not seasons", seasonsOf(listItemsOf(eps)).Count() = 0 and seasonsOf(got).Count() = 2)
+    check("no answer", listItemsOf(invalid).Count() = 0 and listItemsOf(ParseJson("{""MediaContainer"":{""size"":0}}")).Count() = 0)
 end sub

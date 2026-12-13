@@ -890,3 +890,37 @@ function withServerArt(item as object, server as object) as object
     end for
     return out
 end function
+
+' Seasons or episodes in a list answer. Some servers list seasons as Directory entries rather
+' than Metadata, so both count; entries without a ratingKey ("All episodes") are left out.
+function listItemsOf(json as object) as object
+    out = []
+    if type(json) <> "roAssociativeArray" then return out
+    mc = json.MediaContainer
+    if type(mc) <> "roAssociativeArray" then return out
+    seen = {}
+    for each name in ["Metadata", "Directory"]
+        list = mc[name]
+        if type(list) = "roArray"
+            for each it in list
+                if type(it) = "roAssociativeArray"
+                    k = strOr(it.ratingKey, "")
+                    if k <> "" and not seen.DoesExist(k)
+                        seen[k] = true
+                        out.Push(it)
+                    end if
+                end if
+            end for
+        end if
+    end for
+    return out
+end function
+
+' Just the seasons in a show's children.
+function seasonsOf(items as object) as object
+    out = []
+    for each it in items
+        if strOr(it.type, "") = "season" then out.Push(it)
+    end for
+    return out
+end function
