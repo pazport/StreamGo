@@ -157,12 +157,13 @@ sub startImage(path as string)
             first = path
             key = path
             if Instr(1, path, "X-Plex-Token=") > 0 then key = Left(path, Instr(1, path, "X-Plex-Token=") - 1)
+            saved = savedImagePath(key + "|" + Int(m.artW).ToStr() + "x" + Int(m.artH).ToStr())
         else
-            first = plexImageUrl(srv, path, Int(m.artW * 1.25), Int(m.artH * 1.25))
-            key = strOr(srv.id, srv.uri) + path
+            job = posterImageJob(srv, path, Int(m.artW), Int(m.artH))
+            first = job.url
+            saved = job.file
         end if
         ' Seen before at this size: load it from the Roku's storage.
-        saved = savedImagePath(key + "|" + m.artW.ToStr() + "x" + m.artH.ToStr())
         if m.fs.Exists(saved)
             m.urls.Push(saved)
         else

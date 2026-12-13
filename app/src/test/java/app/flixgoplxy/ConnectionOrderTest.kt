@@ -77,4 +77,19 @@ class ConnectionOrderTest {
         assertEquals("https://plex.tv/api/v2/resources?includeHttps=1", PlexClient.withTokenInUrl("https://plex.tv/api/v2/resources?includeHttps=1", "abc"))
         assertEquals("https://metadata.provider.plex.tv/library/metadata/1", PlexClient.withTokenInUrl("https://metadata.provider.plex.tv/library/metadata/1", "abc"))
     }
+
+    @Test
+    fun imageKeepsItsNameWhenTheAddressChanges() {
+        val viaIp = PlexClient.Server("http://116.202.213.215:42400", "tok1", "c", "machine1")
+        val viaDomain = PlexClient.Server("https://plex.flixgo.co.uk", "tok2", "c", "machine1")
+        val path = "/photo/:/transcode?width=300&height=450&url=%2Flibrary%2Fmetadata%2F5%2Fthumb%2F1"
+        val a = PlexClient.imageCacheKey(viaIp.uri + path + "&X-Plex-Token=tok1", viaIp)
+        val b = PlexClient.imageCacheKey(viaDomain.uri + path + "&X-Plex-Token=tok2", viaDomain)
+        assertEquals(a, b)
+        assertEquals("plex-image:machine1$path", a)
+        // Another server's picture at the same path is kept apart.
+        val other = PlexClient.Server("https://plex.flixgo.co.uk", "tok2", "c", "machine2")
+        assertEquals(false, a == PlexClient.imageCacheKey(other.uri + path + "&X-Plex-Token=tok2", other))
+        assertEquals("https://image.tmdb.org/x.jpg", PlexClient.imageCacheKey("https://image.tmdb.org/x.jpg", viaIp))
+    }
 }

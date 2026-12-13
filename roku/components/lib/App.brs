@@ -173,6 +173,26 @@ function savedImagePath(key as string) as string
     return "cachefs:/img-" + md5Of(key) + ".jpg"
 end function
 
+'  The server's resized copy of [path] for a poster shown at [w] x [h], and where it's saved:
+' { url, file }. Named by the server's ID, so it survives a change of address.
+function posterImageJob(srv as object, path as string, w as integer, h as integer) as object
+    url = plexImageUrl(srv, path, Int(w * 1.25), Int(h * 1.25))
+    file = savedImagePath(strOr(srv.id, strOr(srv.uri, "")) + path + "|" + w.ToStr() + "x" + h.ToStr())
+    return { url: url, file: file }
+end function
+
+' Fetches the posters of [items] (shown at [w] x [h]) into the Roku's storage in the
+' background, so they're there when scrolled to.
+sub prefetchPosters(items as object, w as integer, h as integer)
+    if m.global.imgCache = invalid then return
+    srv = currentServer()
+    if srv.uri = invalid then return
+    for each it in items
+        p = strOr(posterOf(it).path, "")
+        if p <> "" and Left(p, 4) <> "http" then m.global.imgCache.request = posterImageJob(srv, p, w, h)
+    end for
+end sub
+
 ' Only what lists and the details page need, so saved answers stay small.
 function trimItem(it as object) as object
     out = {}

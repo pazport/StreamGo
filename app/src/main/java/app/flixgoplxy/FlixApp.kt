@@ -143,7 +143,7 @@ class FlixApp : Application(), ImageLoaderFactory {
                     val tok = res.accessToken ?: return@async null
                     val uri = if (res.clientIdentifier == s.serverId && !s.serverUri.isNullOrBlank()) s.serverUri
                         else runCatching { plex.pickConnection(s.clientId, res) }.getOrNull()
-                    uri?.let { Triple(res, res.name, PlexClient.Server(it, tok, s.clientId)) }
+                    uri?.let { Triple(res, res.name, PlexClient.Server(it, tok, s.clientId, res.clientIdentifier)) }
                 }
             }.awaitAll().filterNotNull()
         }.sortedBy { it.first.clientIdentifier != s.serverId }
@@ -236,7 +236,7 @@ class FlixApp : Application(), ImageLoaderFactory {
                 userToken = s.userToken
                 if (s.serverUri != _serverState.value?.uri) app.flixgoplxy.data.MetadataCache.clear()
                 _serverState.value = if (!s.serverUri.isNullOrBlank() && !s.serverToken.isNullOrBlank())
-                    PlexClient.Server(s.serverUri!!, s.serverToken!!, s.clientId) else null
+                    PlexClient.Server(s.serverUri!!, s.serverToken!!, s.clientId, s.serverId ?: "") else null
             }
         }
     }
@@ -268,6 +268,6 @@ class FlixApp : Application(), ImageLoaderFactory {
         val s = settings.current()
         val uri = s.serverUri ?: return null
         val token = s.serverToken ?: return null
-        return PlexClient.Server(uri, token, s.clientId)
+        return PlexClient.Server(uri, token, s.clientId, s.serverId ?: "")
     }
 }

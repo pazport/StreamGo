@@ -57,6 +57,8 @@ sub onPage(event as object)
     mc = r.json.MediaContainer
     m.total = numOr(mc.totalSize, numOr(mc.size, 0))
     items = metadataOf(r)
+    ' Grid posters are 228 x 342 (itemSize 228 x 410, less the title).
+    prefetchPosters(items, 228, 342)
     if m.loaded = 0
         writeSaved(m.savedName, trimItems(items))
         if m.showingSaved

@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
@@ -236,8 +237,13 @@ fun PlexImage(
 
     Box(modifier.background(Flix.SurfaceHigh)) {
         val url = candidates.getOrNull(index)
+        val context = LocalContext.current
         if (url != null) AsyncImage(
-            model = url,
+            model = remember(url, server) {
+                val cacheKey = PlexClient.imageCacheKey(url, server)
+                coil.request.ImageRequest.Builder(context).data(url)
+                    .memoryCacheKey(cacheKey).diskCacheKey(cacheKey).build()
+            },
             contentDescription = null,
             contentScale = if (crop) ContentScale.Crop else ContentScale.Fit,
             modifier = Modifier.fillMaxSize(),
@@ -251,6 +257,43 @@ fun PlexImage(
                 index++
             },
         )
+    }
+}
+
+/**
+ * Fetches the posters of [items] into the image cache in the background, a few at a time and in
+ * list order, so they're already there when scrolled to. Stops when the screen goes.
+ */
+@Composable
+fun PrefetchPosters(items: List<Metadata>) {
+    val app = app()
+    val context = LocalContext.current
+    val server by app.serverState.collectAsState()
+    LaunchedEffect(items, server) {
+        val srv = server ?: return@LaunchedEffect
+        // What's on screen loads first.
+        kotlinx.coroutines.delay(1500)
+        val loader = coil.Coil.imageLoader(context)
+        val gate = kotlinx.coroutines.sync.Semaphore(6)
+        kotlinx.coroutines.coroutineScope {
+            for (item in items.take(2000)) {
+                val path = item.posterPath ?: continue
+                val url = app.plex.imageUrl(srv, path, ImageSize.POSTER_W, ImageSize.POSTER_H) ?: continue
+                val cacheKey = PlexClient.imageCacheKey(url, srv)
+                gate.acquire()
+                launch {
+                    try {
+                        val saved = loader.diskCache?.openSnapshot(cacheKey)?.use { true } ?: false
+                        if (!saved) loader.execute(
+                            coil.request.ImageRequest.Builder(context).data(url)
+                                .diskCacheKey(cacheKey).memoryCacheKey(cacheKey)
+                                .memoryCachePolicy(coil.request.CachePolicy.DISABLED)
+                                .build()
+                        )
+                    } finally { gate.release() }
+                }
+            }
+        }
     }
 }
 

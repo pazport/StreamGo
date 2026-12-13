@@ -311,12 +311,23 @@ class PlexClient(val http: OkHttpClient) {
             return parsed.newBuilder().addQueryParameter("X-Plex-Token", token).build().toString()
         }
 
+        /**
+         * The name an image is saved under: the same whichever address or token reached it,
+         * so switching address (say from the IP to your own domain) keeps saved artwork.
+         */
+        fun imageCacheKey(url: String, server: Server?): String {
+            val noToken = url.replace(Regex("([?&])X-Plex-Token=[^&]*&?"), "$1").trimEnd('?', '&')
+            if (server == null || !noToken.startsWith(server.uri)) return noToken
+            return "plex-image:" + server.id.ifEmpty { server.uri } + noToken.removePrefix(server.uri)
+        }
+
         fun isHttps(c: PlexConnection) = c.uri.startsWith("https://", ignoreCase = true) || c.protocol.equals("https", true)
     }
 
     // ---- Plex Media Server ------------------------------------------------------------------
 
-    data class Server(val uri: String, val token: String, val clientId: String)
+    /** [id]: the server's machine ID, when known (keeps saved artwork across address changes). */
+    data class Server(val uri: String, val token: String, val clientId: String, val id: String = "")
 
     private suspend fun get(server: Server, path: String): MediaContainer {
         val sep = if ('?' in path) '&' else '?'

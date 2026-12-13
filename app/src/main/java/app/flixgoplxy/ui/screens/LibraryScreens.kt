@@ -42,6 +42,7 @@ import app.flixgoplxy.ui.components.PosterCard
 import app.flixgoplxy.ui.components.app
 import app.flixgoplxy.ui.components.rememberServerLoad
 import app.flixgoplxy.ui.components.rememberSavedLoad
+import app.flixgoplxy.ui.components.PrefetchPosters
 import app.flixgoplxy.ui.theme.Flix
 import kotlinx.coroutines.delay
 
@@ -72,7 +73,10 @@ fun LibraryScreen(onOpen: (Metadata) -> Unit) {
                     "section-$key-$sort", kotlinx.serialization.builtins.ListSerializer(Metadata.serializer()), key, sort,
                     seed = { MetadataCache.seed(it) },
                 ) { app, server -> app.plex.sectionItems(server, key, sort) }
-                LoadView(items) { PosterGrid(it, onOpen) }
+                LoadView(items) {
+                    PrefetchPosters(it)
+                    PosterGrid(it, onOpen)
+                }
             }
         }
     }
