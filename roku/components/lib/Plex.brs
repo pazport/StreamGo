@@ -965,3 +965,223 @@ function sameServerIds(ids as object, expected as string) as boolean
     end for
     return answered
 end function
+
+' ---- File details: quality, audio format, audio languages -------------------------------------
+
+function firstPartOf(item as object) as dynamic
+    if item = invalid or type(item.Media) <> "roArray" or item.Media.Count() = 0 then return invalid
+    md = item.Media[0]
+    if type(md.Part) <> "roArray" or md.Part.Count() = 0 then return invalid
+    return md.Part[0]
+end function
+
+function streamsOfType(item as object, kind as integer) as object
+    out = []
+    p = firstPartOf(item)
+    if p = invalid or type(p.Stream) <> "roArray" then return out
+    for each s in p.Stream
+        if numOr(s.streamType, 0) = kind then out.Push(s)
+    end for
+    return out
+end function
+
+function audioStreamsOf(item as object) as object
+    return streamsOfType(item, 2)
+end function
+
+' The audio track that plays: picked for this user, else the file's default, else the first.
+function chosenAudioOf(item as object) as dynamic
+    all = audioStreamsOf(item)
+    for each s in all
+        if isTrue(s.selected) then return s
+    end for
+    for each s in all
+        if isTrue(s.default) then return s
+    end for
+    if all.Count() > 0 then return all[0]
+    return invalid
+end function
+
+' "4K Dolby Vision", "1080p HDR", "720p".
+function qualityOf(item as object) as string
+    if item = invalid or type(item.Media) <> "roArray" or item.Media.Count() = 0 then return ""
+    r = LCase(anyToStr(item.Media[0].videoResolution))
+    res = ""
+    if r = "4k" or r = "2160"
+        res = "4K"
+    else if r <> "" and Val(r) > 0
+        res = r + "p"
+    else if r <> ""
+        res = UCase(r)
+    end if
+    rng = ""
+    vids = streamsOfType(item, 1)
+    if vids.Count() > 0
+        v = vids[0]
+        dt = strOr(v.displayTitle, "")
+        if isTrue(v.DOVIPresent) or Instr(1, LCase(dt), "dovi") > 0
+            rng = "Dolby Vision"
+        else if strOr(v.colorTrc, "") = "smpte2084" or Instr(1, UCase(dt), "HDR") > 0
+            rng = "HDR"
+        else if strOr(v.colorTrc, "") = "arib-std-b67"
+            rng = "HLG"
+        end if
+    end if
+    if res <> "" and rng <> "" then return res + " " + rng
+    return res + rng
+end function
+
+function channelLabel(n as dynamic) as string
+    c = numOr(n, 0)
+    if c = 1 then return "Mono"
+    if c = 2 then return "Stereo"
+    if c = 3 then return "2.1"
+    if c = 6 then return "5.1"
+    if c = 7 then return "6.1"
+    if c = 8 then return "7.1"
+    if c > 0 then return c.ToStr() + "ch"
+    return ""
+end function
+
+function codecName(codec as dynamic, text as string) as string
+    c = LCase(strOr(codec, ""))
+    t = LCase(text)
+    if c = "" then return "Audio"
+    if c = "aac" then return "AAC"
+    if c = "ac3" then return "Dolby Digital"
+    if c = "eac3" then return "Dolby Digital+"
+    if c = "truehd" then return "TrueHD"
+    if c = "dca-ma" or c = "dts-hd ma" then return "DTS-HD MA"
+    if c = "dca" or c = "dts"
+        if Instr(1, t, "dts-hd ma") > 0 or Instr(1, t, "dts-hd master") > 0 then return "DTS-HD MA"
+        if Instr(1, t, "dts:x") > 0 then return "DTS:X"
+        return "DTS"
+    end if
+    if c = "flac" then return "FLAC"
+    if c = "opus" then return "Opus"
+    if c = "mp3" then return "MP3"
+    if c = "vorbis" then return "Vorbis"
+    if c = "alac" then return "ALAC"
+    if Left(c, 3) = "pcm" then return "PCM"
+    return UCase(c)
+end function
+
+' "AAC 5.1", "TrueHD Atmos 7.1".
+function audioFormatOf(s as object) as string
+    text = strOr(s.displayTitle, "") + " " + strOr(s.extendedDisplayTitle, "") + " " + strOr(s.title, "")
+    name = codecName(s.codec, text)
+    if Instr(1, LCase(text), "atmos") > 0 and Instr(1, name, "Atmos") = 0 then name = name + " Atmos"
+    ch = channelLabel(s.channels)
+    if ch <> "" then return name + " " + ch
+    return name
+end function
+
+' The file's main audio when there are no track details: "AAC Stereo".
+function mediaAudioFormat(item as object) as string
+    if item = invalid or type(item.Media) <> "roArray" or item.Media.Count() = 0 then return ""
+    md = item.Media[0]
+    if md.audioCodec = invalid then return ""
+    name = codecName(md.audioCodec, "")
+    ch = channelLabel(md.audioChannels)
+    if ch <> "" then return name + " " + ch
+    return name
+end function
+
+' Three-letter language code, whichever form it came in ("en", "eng", "fre", "fr" -> "fra").
+function iso3(code as dynamic) as string
+    c = LCase(strOr(code, ""))
+    dash = Instr(1, c, "-")
+    if dash > 0 then c = Left(c, dash - 1)
+    if c = "" then return ""
+    m3 = { fre: "fra", ger: "deu", dut: "nld", chi: "zho", cze: "ces", gre: "ell", per: "fas", rum: "ron", slo: "slk", ice: "isl", arm: "hye", baq: "eus", mac: "mkd", may: "msa", alb: "sqi", bur: "mya", geo: "kat", tib: "bod", wel: "cym" }
+    if m3.DoesExist(c) then return m3[c]
+    m2 = { en: "eng", fr: "fra", de: "deu", es: "spa", it: "ita", pt: "por", nl: "nld", sv: "swe", no: "nor", nb: "nob", da: "dan", fi: "fin", pl: "pol", ru: "rus", uk: "ukr", cs: "ces", el: "ell", tr: "tur", ar: "ara", he: "heb", hi: "hin", ja: "jpn", ko: "kor", zh: "zho", th: "tha", hu: "hun", ro: "ron", ga: "gle", cy: "cym", is: "isl" }
+    if m2.DoesExist(c) then return m2[c]
+    return c
+end function
+
+' "English", from the track's language name, or its code.
+function languageOf(s as object) as string
+    name = strOr(s.language, "")
+    if name <> "" and LCase(name) <> "unknown" then return name
+    code = iso3(strOr(s.languageCode, strOr(s.languageTag, "")))
+    names = { eng: "English", fra: "French", deu: "German", spa: "Spanish", ita: "Italian", por: "Portuguese", nld: "Dutch", swe: "Swedish", nor: "Norwegian", dan: "Danish", fin: "Finnish", pol: "Polish", rus: "Russian", jpn: "Japanese", kor: "Korean", zho: "Chinese", hin: "Hindi", ara: "Arabic", tur: "Turkish" }
+    if names.DoesExist(code) then return names[code]
+    return UCase(code)
+end function
+
+' Each audio language once, in file order.
+function audioLanguagesOf(item as object) as object
+    out = []
+    seen = {}
+    for each s in audioStreamsOf(item)
+        l = languageOf(s)
+        if l <> "" and not seen.DoesExist(l)
+            seen[l] = true
+            out.Push(l)
+        end if
+    end for
+    return out
+end function
+
+' One line per track in the audio picker: "English · Dolby Digital 5.1 · Commentary".
+function trackLabelOf(s as object) as string
+    lang = languageOf(s)
+    if lang = "" then lang = "Unknown language"
+    text = lang + " · " + audioFormatOf(s)
+    t = strOr(s.title, "")
+    if t <> "" and LCase(t) <> LCase(lang) then text = text + " · " + t
+    return text
+end function
+
+function languageKeyOf(s as object) as string
+    k = iso3(strOr(s.languageCode, strOr(s.languageTag, "")))
+    if k = "" then k = LCase(strOr(s.language, ""))
+    return k
+end function
+
+' The track in language [key] to play instead of the current one, or invalid to keep it: the
+' main track in that language (most channels, not a commentary).
+function preferLanguageOf(item as object, key as string) as dynamic
+    if key = "" then return invalid
+    cur = chosenAudioOf(item)
+    if cur <> invalid and languageKeyOf(cur) = key then return invalid
+    best = invalid
+    bestScore = -1000
+    for each s in audioStreamsOf(item)
+        if languageKeyOf(s) = key
+            score = numOr(s.channels, 0)
+            if Instr(1, LCase(strOr(s.title, "")), "comment") > 0 then score = score - 100
+            if score > bestScore
+                best = s
+                bestScore = score
+            end if
+        end if
+    end for
+    return best
+end function
+
+' Marks track [id] as the chosen audio of [item] (changes item).
+sub selectAudioIn(item as object, id as dynamic)
+    for each s in audioStreamsOf(item)
+        s.selected = (anyToStr(s.id) = anyToStr(id))
+    end for
+end sub
+
+' Position of [s] among the file's audio tracks, or -1.
+function audioOrdinalOf(item as object, s as object) as integer
+    all = audioStreamsOf(item)
+    for i = 0 to all.Count() - 1
+        if anyToStr(all[i].id) = anyToStr(s.id) then return i
+    end for
+    return -1
+end function
+
+' The show an episode or season belongs to, for remembering its audio language.
+function showKeyOf(item as object) as string
+    t = strOr(item.type, "")
+    if t = "show" then return strOr(item.ratingKey, "")
+    if t = "season" then return strOr(item.parentRatingKey, "")
+    if t = "episode" then return strOr(item.grandparentRatingKey, "")
+    return ""
+end function

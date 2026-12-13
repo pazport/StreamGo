@@ -137,6 +137,12 @@ class SettingsStore(private val context: Context) {
     suspend fun setDiskBuffer(on: Boolean) = context.dataStore.edit { it[Keys.diskBuffer] = on }
     suspend fun setAudioPassthrough(on: Boolean) = context.dataStore.edit { it[Keys.audioPassthrough] = on }
     suspend fun setAutoFallback(on: Boolean) = context.dataStore.edit { it[Keys.autoFallback] = on }
+    /** The audio language picked for a show (by its ratingKey), used for all its episodes. */
+    suspend fun showAudioLanguage(showKey: String): String? =
+        context.dataStore.data.first()[stringPreferencesKey("audio_lang_$showKey")]
+    suspend fun setShowAudioLanguage(showKey: String, language: String) =
+        context.dataStore.edit { it[stringPreferencesKey("audio_lang_$showKey")] = language }
+
     suspend fun setLastSeenVersion(v: String) = context.dataStore.edit { it[Keys.lastSeenVersion] = v }
     suspend fun setUseMpv(on: Boolean) = context.dataStore.edit { it[Keys.useMpv] = on }
     suspend fun setTheme(id: String) = context.dataStore.edit { it[Keys.theme] = id }

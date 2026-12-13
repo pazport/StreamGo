@@ -521,6 +521,18 @@ class PlexClient(val http: OkHttpClient) {
         }.awaitAll().flatten()
     }
 
+    /**
+     * Makes [streamId] the audio track this user plays for [partId]. The server remembers it,
+     * so other Plex apps and server conversion use it too.
+     */
+    suspend fun selectAudio(server: Server, partId: Long, streamId: Long) {
+        call(
+            request("${server.uri}/library/parts/$partId?audioStreamID=$streamId&allParts=1",
+                plexHeaders(server.clientId, server.token))
+                .put(ByteArray(0).toRequestBody()).build()
+        )
+    }
+
     /** Reports playback position so "continue watching" stays in sync. */
     suspend fun reportTimeline(server: Server, item: Metadata, state: String, timeMs: Long, durationMs: Long) {
         runCatching {

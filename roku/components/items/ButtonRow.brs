@@ -18,6 +18,8 @@ sub build()
         m.views.Push(v)
         x = x + v.buttonWidth + 20
     end for
+    if x > 0 then x = x - 20
+    m.top.width = x
     if m.top.focusIndex >= m.views.Count() then m.top.focusIndex = 0
     highlight()
 end sub

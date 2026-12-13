@@ -5,6 +5,8 @@
         <field id="buttons" type="array" onChange="build" />
         <field id="focusIndex" type="integer" value="0" onChange="highlight" />
         <field id="selected" type="integer" alwaysNotify="true" />
+        <!-- Width of the buttons once built, for placing things beside them. -->
+        <field id="width" type="integer" value="0" />
     </interface>
     <script type="text/brightscript" uri="ButtonRow.brs" />
     <script type="text/brightscript" uri="pkg:/components/lib/Plex.brs" />

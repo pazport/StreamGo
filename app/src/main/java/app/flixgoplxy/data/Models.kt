@@ -65,6 +65,9 @@ data class Metadata(
     val guid: String? = null,
     val parentGuid: String? = null,
     val grandparentGuid: String? = null,
+    /** For an episode: its show. For a season: [parentRatingKey] is its show. */
+    val grandparentRatingKey: String? = null,
+    val parentRatingKey: String? = null,
     val type: String = "",
     val title: String = "",
     val grandparentTitle: String? = null,
@@ -172,9 +175,23 @@ data class Part(
 /** A video, audio or subtitle track in a file. */
 @Serializable
 data class Stream(
+    val id: Long = 0,
     /** 1 video, 2 audio, 3 subtitles. */
     val streamType: Int = 0,
     val codec: String? = null,
+    val index: Int? = null,
+    val channels: Int? = null,
+    /** "eng", "fre" and so on. */
+    val languageCode: String? = null,
+    /** "en", "fr" and so on. */
+    val languageTag: String? = null,
+    /** The track's own name, e.g. "Commentary". */
+    val title: String? = null,
+    /** The track this user plays by default (set with [PlexClient.selectAudio]). */
+    val selected: Boolean? = null,
+    val audioChannelLayout: String? = null,
+    @SerialName("DOVIPresent") val doviPresent: Boolean? = null,
+    val colorTrc: String? = null,
     /** Short description, e.g. "4K DoVi/HDR10 (HEVC Main 10)" or "English (TRUEHD 7.1)". */
     val displayTitle: String? = null,
     val extendedDisplayTitle: String? = null,

@@ -1,5 +1,15 @@
 package app.flixgoplxy.ui.screens
 
+import app.flixgoplxy.data.MediaInfo
+import app.flixgoplxy.data.Stream
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.RadioButtonChecked
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import app.flixgoplxy.data.SavedLists
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -311,6 +321,7 @@ private fun PlayActions(item: Metadata) {
  * so it moves on after watching.
  */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun ShowPlay(item: Metadata) {
     val context = LocalContext.current
     val app = app()
@@ -343,9 +354,16 @@ private fun ShowPlay(item: Metadata) {
         return
     }
     val ep = p.episode
+    // The next episode's file details (track list) for the quality, audio and language labels.
+    var epFull by remember(ep.ratingKey) { mutableStateOf<Metadata?>(MetadataCache.fullOrNull(ep.ratingKey)) }
+    LaunchedEffect(ep.ratingKey) {
+        if (epFull != null) return@LaunchedEffect
+        val server = app.server() ?: return@LaunchedEffect
+        runCatching { app.plex.metadata(server, ep.ratingKey) }.getOrNull()?.let { MetadataCache.putFull(it); epFull = it }
+    }
     val code = "S${ep.parentIndex ?: 0} · E${ep.index ?: 0}"
     if (p.resume) ep.progress?.let { ProgressBar(it, Modifier.widthIn(max = 360.dp).clip(RoundedCornerShape(2.dp))); Spacer(Modifier.height(10.dp)) }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PrimaryButton(
             onClick = { context.startActivity(PlayerActivity.intent(context, ep.ratingKey, fromStart = !p.resume, localFile = app.downloads.completedFile(ep.ratingKey))) },
             modifier = Modifier.focusRequester(play),
@@ -356,11 +374,14 @@ private fun ShowPlay(item: Metadata) {
         if (p.resume) OutlinedButton(onClick = {
             context.startActivity(PlayerActivity.intent(context, ep.ratingKey, fromStart = true, localFile = app.downloads.completedFile(ep.ratingKey)))
         }) { Icon(Icons.Filled.Replay, "Play episode from start") }
-        Text(ep.title, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        FileInfo(epFull ?: ep, showKey = if (item.type == "show") item.ratingKey else item.parentRatingKey ?: ep.grandparentRatingKey)
     }
+    Spacer(Modifier.height(6.dp))
+    Text(ep.title, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun Actions(item: Metadata) {
     if (!item.isPlayable) return
     val context = LocalContext.current
@@ -371,7 +392,7 @@ private fun Actions(item: Metadata) {
     LaunchedEffect(item.ratingKey) { runCatching { play.requestFocus() } }
 
     item.progress?.let { ProgressBar(it, Modifier.widthIn(max = 360.dp).clip(RoundedCornerShape(2.dp))); Spacer(Modifier.height(10.dp)) }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PrimaryButton(
             onClick = { context.startActivity(PlayerActivity.intent(context, item.ratingKey, localFile = app.downloads.completedFile(item.ratingKey))) },
             modifier = Modifier.focusRequester(play),
@@ -394,7 +415,80 @@ private fun Actions(item: Metadata) {
         }) {
             Icon(if (downloaded) Icons.Filled.DownloadDone else Icons.Filled.Download, "Download")
         }
+        FileInfo(item, showKey = item.grandparentRatingKey)
     }
+}
+
+/** A small label next to the buttons: "1080p", "AAC 5.1", "English". */
+@Composable
+private fun InfoChip(text: String) {
+    Box(Modifier.height(40.dp), contentAlignment = Alignment.Center) {
+        Text(text, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary, maxLines = 1,
+            modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, Flix.TextSecondary.copy(alpha = 0.4f), RoundedCornerShape(50))
+                .padding(horizontal = 10.dp, vertical = 4.dp))
+    }
+}
+
+/**
+ * Picture quality, audio format and language of [item]'s file. With more than one audio track,
+ * the language is a button that picks which one plays: the server remembers it for this title,
+ * and for an episode it's remembered for the whole show ([showKey]).
+ */
+@Composable
+private fun FileInfo(item: Metadata, showKey: String?) {
+    val app = app()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var remembered by remember(showKey) { mutableStateOf<String?>(null) }
+    LaunchedEffect(showKey) { if (showKey != null) remembered = app.settings.showAudioLanguage(showKey) }
+    var picked by remember(item.ratingKey) { mutableStateOf<Stream?>(null) }
+    var open by remember { mutableStateOf(false) }
+    val tracks = MediaInfo.audioStreams(item)
+    val current = picked ?: MediaInfo.preferLanguage(item, remembered) ?: MediaInfo.chosenAudio(item)
+
+    MediaInfo.quality(item)?.let { InfoChip(it) }
+    (current?.let(MediaInfo::audioFormat) ?: MediaInfo.audioFormat(item.media.firstOrNull()))?.let { InfoChip(it) }
+    if (tracks.size > 1) {
+        OutlinedButton(onClick = { open = true }) {
+            Icon(Icons.Filled.Translate, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(current?.let(MediaInfo::language) ?: "Audio")
+            Icon(Icons.Filled.ArrowDropDown, "Choose audio")
+        }
+    } else current?.let(MediaInfo::language)?.let { InfoChip(it) }
+
+    if (open) AlertDialog(
+        onDismissRequest = { open = false },
+        title = { Text("Audio") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                tracks.forEach { t ->
+                    val on = t.id == current?.id
+                    TextButton(onClick = {
+                        open = false
+                        picked = t
+                        scope.launch {
+                            val server = app.server() ?: return@launch
+                            val part = item.media.firstOrNull()?.parts?.firstOrNull() ?: return@launch
+                            runCatching { app.plex.selectAudio(server, part.id, t.id) }.onFailure {
+                                Diagnostics.record("Audio choice", it.message ?: "failed")
+                                Toast.makeText(context, "Couldn't save the audio choice on the server", Toast.LENGTH_SHORT).show()
+                            }
+                            MetadataCache.fullOrNull(item.ratingKey)?.let { MetadataCache.putFull(MediaInfo.withSelectedAudio(it, t.id)) }
+                            if (showKey != null) MediaInfo.languageKey(t)?.let { app.settings.setShowAudioLanguage(showKey, it); remembered = it }
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(if (on) Icons.Filled.RadioButtonChecked else Icons.Filled.RadioButtonUnchecked, null, Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(MediaInfo.trackLabel(t), modifier = Modifier.weight(1f))
+                    }
+                }
+                if (showKey != null) Text("Used for every episode of this show.", style = MaterialTheme.typography.labelMedium,
+                    color = Flix.TextSecondary, modifier = Modifier.padding(top = 8.dp))
+            }
+        },
+        confirmButton = { TextButton(onClick = { open = false }) { Text("Close") } },
+    )
 }
 
 @Composable

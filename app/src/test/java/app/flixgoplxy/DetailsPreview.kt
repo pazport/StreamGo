@@ -34,9 +34,10 @@ class DetailsPreview {
       "Media":[{"id":1,"bitrate":62000,"videoResolution":"4k","container":"mkv",
         "Part":[{"id":9,"key":"/library/parts/9/file.mkv","size":58300000000,"container":"mkv",
           "Stream":[
-            {"streamType":1,"codec":"hevc","displayTitle":"4K DoVi/HDR10 (HEVC Main 10)"},
-            {"streamType":2,"codec":"truehd","displayTitle":"English (TRUEHD 7.1)","language":"English"},
-            {"streamType":2,"codec":"ac3","displayTitle":"English (AC3 5.1)","language":"English"},
+            {"streamType":1,"codec":"hevc","displayTitle":"4K DoVi/HDR10 (HEVC Main 10)","DOVIPresent":true},
+            {"id":21,"streamType":2,"codec":"truehd","channels":8,"displayTitle":"English (TRUEHD 7.1)","extendedDisplayTitle":"English (TrueHD Atmos 7.1)","language":"English","languageCode":"eng","default":true},
+            {"id":22,"streamType":2,"codec":"ac3","channels":6,"displayTitle":"French (AC3 5.1)","language":"Français","languageCode":"fre"},
+            {"id":23,"streamType":2,"codec":"aac","channels":2,"displayTitle":"English (AAC Stereo)","language":"English","languageCode":"eng","title":"Commentary"},
             {"streamType":3,"codec":"srt","displayTitle":"English (SRT)","language":"English"},
             {"streamType":3,"codec":"pgs","displayTitle":"French (PGS)","language":"French"}
           ]}]}],

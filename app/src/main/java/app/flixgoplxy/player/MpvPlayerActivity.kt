@@ -192,7 +192,8 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
         val localFile = intent.getStringExtra(EXTRA_LOCAL_FILE)?.let(::File)?.takeIf { it.exists() }
         val srv = app.server()
         server = srv
-        val meta = if (srv != null) runCatching { app.plex.metadata(srv, ratingKey) }.getOrNull() else null
+        val meta = (if (srv != null) runCatching { app.plex.metadata(srv, ratingKey) }.getOrNull() else null)
+            ?.let { AudioChoice.apply(app, srv, it) }
         item = meta
         titleView.text = when {
             meta == null -> ""
@@ -225,6 +226,8 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
             headers = headers,
         ).forEach { (k, v) -> m.setOptionString(k, v) }
         val startMs = intent.getLongExtra(EXTRA_POSITION, 0L)
+        // The audio track picked on the details page (mpv counts audio tracks from 1).
+        AudioChoice.ordinal(meta).takeIf { it >= 0 }?.let { m.setOptionString("aid", (it + 1).toString()) }
         if (startMs > 0) m.setOptionString("start", "%.3f".format(java.util.Locale.US, startMs / 1000.0))
         m.init()
         m.addObserver(this)

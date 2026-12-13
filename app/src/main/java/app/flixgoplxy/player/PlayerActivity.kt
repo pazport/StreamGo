@@ -29,6 +29,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import app.flixgoplxy.FlixApp
+import app.flixgoplxy.data.MediaInfo
 import app.flixgoplxy.data.Metadata
 import app.flixgoplxy.data.PlexClient
 import kotlinx.coroutines.Job
@@ -151,7 +152,8 @@ class PlayerActivity : ComponentActivity() {
 
         val srv = app.server()
         server = srv
-        val meta = if (srv != null) runCatching { app.plex.metadata(srv, ratingKey) }.getOrNull() else null
+        val meta = (if (srv != null) runCatching { app.plex.metadata(srv, ratingKey) }.getOrNull() else null)
+            ?.let { AudioChoice.apply(app, srv, it) }
         item = meta
         titleView.text = when {
             meta == null -> ""
@@ -199,6 +201,7 @@ class PlayerActivity : ComponentActivity() {
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) = report(if (isPlaying) "playing" else "paused")
             override fun onTracksChanged(tracks: Tracks) {
+                pickAudioTrack(tracks)
                 val next = Fallback.fromTracks(mode, tracks) ?: return
                 playerView.post {
                     // Video this device can't decode: mpv first, then the server.
@@ -265,6 +268,34 @@ class PlayerActivity : ComponentActivity() {
                 copyVideo = false, copyAudio = false, maxResolution = "1920x1080", audioCodec = audioTarget))
             PlaybackMode.USER_QUALITY -> hls(plex.transcodeUrl(srv, meta, s.maxBitrateKbps, 0, audioCodec = audioTarget))
         }
+    }
+
+    private var audioPicked = false
+
+    /**
+     * Plays the audio track picked on the details page. Only the original file has several;
+     * a server-converted stream already carries the picked one.
+     */
+    private fun pickAudioTrack(tracks: Tracks) {
+        if (audioPicked) return
+        val p = player ?: return
+        val meta = item ?: return
+        val groups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+        if (groups.isEmpty()) return
+        audioPicked = true
+        if (groups.size < 2) return
+        val streams = MediaInfo.audioStreams(meta)
+        val chosen = MediaInfo.chosenAudio(meta) ?: return
+        val ord = MediaInfo.audioOrdinal(meta, chosen)
+        fun lang(g: Tracks.Group) = MediaInfo.iso3(g.getTrackFormat(0).language)
+        val wantLang = MediaInfo.iso3(chosen.languageCode ?: chosen.languageTag)
+        val group = groups.getOrNull(ord)?.takeIf { groups.size == streams.size && (wantLang == null || lang(it) == null || lang(it) == wantLang) }
+            ?: groups.firstOrNull { wantLang != null && lang(it) == wantLang }
+            ?: return
+        if (group.isSelected) return
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .setOverrideForType(androidx.media3.common.TrackSelectionOverride(group.mediaTrackGroup, 0))
+            .build()
     }
 
     private fun cacheKey(partId: Long) = "plex-part-$partId"

@@ -34,6 +34,24 @@ sub start()
     m.kidsNote = addLabel(m.page, "", 90, 700, 30, t.muted, false, 1740)
     m.kidsNote.wrap = true
     m.kidsTries = 0
+    ' Quality, audio format and language, beside the buttons; and the audio picker.
+    m.fileInfo = addLabel(m.page, "", 0, 560, 26, t.muted, false, 900)
+    m.fileInfo.height = 72
+    m.fileInfo.vertAlign = "center"
+    m.fileInfo.wrap = true
+    m.fileInfo.maxLines = 2
+    m.buttons.observeField("width", "placeFileInfo")
+    m.audioPicker = m.top.findNode("audioPicker")
+    m.top.findNode("audioPanel").color = t.surface
+    m.audioTitle = addLabel(m.audioPicker, "Audio", 510, 280, 40, t.text, true, 900)
+    m.audioList = m.top.findNode("audioList")
+    m.audioList.color = t.text
+    m.audioList.focusedColor = t.onPrimary
+    setFont(m.audioList, "font", 30)
+    setFont(m.audioList, "focusedFont", 30, true)
+    m.audioList.focusBitmapUri = themeImage(t, "btn_focus.9.png")
+    m.audioList.observeField("itemSelected", "onAudioPicked")
+    m.audioNote = addLabel(m.audioPicker, "", 510, 790, 24, t.muted, false, 900)
 
     m.ratingKey = m.top.params.ratingKey
     known = m.top.params.item
@@ -127,12 +145,54 @@ sub show(item as object)
         m.poster.itemContent = p
         m.backdrop.itemContent = itemNode(item, "backdrop")
     end if
-    if t = "movie" or t = "episode" or t = "clip" then playButtons(item, false, "")
+    if t = "movie" or t = "episode" or t = "clip"
+        setInfoItem(item)
+        playButtons(item, false, "")
+    end if
+end sub
+
+' The title whose file the labels and the audio button describe: this one, or for a show or
+' season the episode Play would start. A language picked for the show is shown as chosen.
+sub setInfoItem(item as object)
+    m.infoItem = item
+    key = showKeyOf(item)
+    if key <> ""
+        pref = preferLanguageOf(item, regRead("audioLang-" + key))
+        if pref <> invalid then selectAudioIn(item, pref.id)
+    end if
+    updateFileInfo()
+end sub
+
+sub updateFileInfo()
+    it = m.infoItem
+    if it = invalid then return
+    parts = []
+    q = qualityOf(it)
+    if q <> "" then parts.Push(q)
+    a = chosenAudioOf(it)
+    if a <> invalid
+        parts.Push(audioFormatOf(a))
+        ' With several tracks, the language is on the Audio button instead.
+        if audioStreamsOf(it).Count() < 2 and languageOf(a) <> "" then parts.Push(languageOf(a))
+    else
+        f = mediaAudioFormat(it)
+        if f <> "" then parts.Push(f)
+    end if
+    m.fileInfo.text = parts.Join("  ·  ")
+    placeFileInfo()
+end sub
+
+sub placeFileInfo()
+    x = 440 + m.buttons.width + 30
+    m.fileInfo.translation = [x, 560]
+    m.fileInfo.width = 1830 - x
 end sub
 
 ' Buttons: Play/Resume, From start, and Mark watched for single items.
 sub playButtons(target as object, isNext as boolean, code as string)
     m.playTarget = target
+    m.playIsNext = isNext
+    m.playCode = code
     resume = progressOf(target) > 0
     label = "Play"
     if resume then label = "Resume"
@@ -152,6 +212,13 @@ sub playButtons(target as object, isNext as boolean, code as string)
             m.actions.Push("watched")
         end if
     end if
+    if m.infoItem <> invalid and audioStreamsOf(m.infoItem).Count() > 1
+        a = chosenAudioOf(m.infoItem)
+        lang = "Audio"
+        if a <> invalid then lang = languageOf(a)
+        list.Push({ text: "Audio: " + lang })
+        m.actions.Push("audio")
+    end if
     keep = m.buttons.focusIndex
     m.buttons.buttons = list
     if keep < list.Count() then m.buttons.focusIndex = keep
@@ -162,6 +229,9 @@ sub onLeaves(event as object)
     if pick = invalid then return
     playButtons(pick.episode, true, episodeCode(pick.episode))
     m.nextTitle = pick.episode.title
+    ' The episode's track list, for the labels and the audio button.
+    m.infoItem = invalid
+    startRequest(serverRequest("/library/metadata/" + pick.episode.ratingKey), "onNextEpisode")
 end sub
 
 ' Asks for the seasons (of a show) or episodes (of a season), once per load.
@@ -224,8 +294,70 @@ sub onChildren(event as object)
     end if
 end sub
 
+sub onNextEpisode(event as object)
+    items = metadataOf(event.getData())
+    if items.Count() = 0 then return
+    setInfoItem(items[0])
+    playButtons(m.playTarget, m.playIsNext, m.playCode)
+end sub
+
+sub openAudioPicker()
+    it = m.infoItem
+    if it = invalid then return
+    m.audioTracks = audioStreamsOf(it)
+    root = CreateObject("roSGNode", "ContentNode")
+    cur = chosenAudioOf(it)
+    focus = 0
+    for i = 0 to m.audioTracks.Count() - 1
+        s = m.audioTracks[i]
+        n = root.createChild("ContentNode")
+        n.title = trackLabelOf(s)
+        if cur <> invalid and anyToStr(s.id) = anyToStr(cur.id)
+            n.title = n.title + "   (current)"
+            focus = i
+        end if
+    end for
+    m.audioList.content = root
+    m.audioList.jumpToItem = focus
+    if showKeyOf(it) <> "" then m.audioNote.text = "Used for every episode of this show." else m.audioNote.text = ""
+    m.audioPicker.visible = true
+    m.audioList.setFocus(true)
+end sub
+
+sub closeAudioPicker()
+    m.audioPicker.visible = false
+    focusButtons()
+end sub
+
+' Saves the pick on the server (other Plex apps and server conversion use it too) and, for an
+' episode, remembers the language for the whole show.
+sub onAudioPicked()
+    s = m.audioTracks[m.audioList.itemSelected]
+    it = m.infoItem
+    selectAudioIn(it, s.id)
+    p = firstPartOf(it)
+    if p <> invalid
+        req = serverRequest("/library/parts/" + anyToStr(p.id), [["audioStreamID", anyToStr(s.id)], ["allParts", "1"]])
+        req.method = "PUT"
+        req.parse = ""
+        startRequest(req, "ignoreAnswer")
+    end if
+    key = showKeyOf(it)
+    if key <> "" and languageKeyOf(s) <> "" then regWrite("audioLang-" + key, languageKeyOf(s))
+    closeAudioPicker()
+    updateFileInfo()
+    playButtons(m.playTarget, m.playIsNext, m.playCode)
+end sub
+
+sub ignoreAnswer()
+end sub
+
 sub onButton()
     a = m.actions[m.buttons.selected]
+    if a = "audio"
+        openAudioPicker()
+        return
+    end if
     target = m.playTarget
     if a = "play"
         navigate({ to: "player", ratingKey: target.ratingKey, fromStart: false })
@@ -414,6 +546,13 @@ end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return false
+    if m.audioPicker.visible
+        if key = "back"
+            closeAudioPicker()
+            return true
+        end if
+        return false
+    end if
     if key = "replay" and m.kidsNote.text <> "" and m.item <> invalid
         m.kidsNote.text = ""
         m.kidsTries = 0

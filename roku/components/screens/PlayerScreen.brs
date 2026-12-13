@@ -9,6 +9,7 @@ sub start()
     m.stats.color = "0xFFFFFFFF"
     m.video.observeField("state", "onState")
     m.video.observeField("position", "onPosition")
+    m.video.observeField("availableAudioTracks", "onAudioTracks")
     m.position = 0
     m.lastReport = -100
     m.ratingKey = m.top.params.ratingKey
@@ -35,6 +36,25 @@ sub onMetadata(event as object)
     m.item = items[0]
     m.media = m.item.Media[0]
     m.part = m.media.Part[0]
+    ' An episode plays in the language picked for its show, when it has a track in it. The
+    ' server is told first, so a converted stream carries that track too.
+    key = showKeyOf(m.item)
+    if key <> ""
+        pref = preferLanguageOf(m.item, regRead("audioLang-" + key))
+        if pref <> invalid
+            selectAudioIn(m.item, pref.id)
+            req = serverRequest("/library/parts/" + anyToStr(m.part.id), [["audioStreamID", anyToStr(pref.id)], ["allParts", "1"]])
+            req.method = "PUT"
+            req.parse = ""
+            req.timeout = 5000
+            startRequest(req, "beginPlayback")
+            return
+        end if
+    end if
+    beginPlayback()
+end sub
+
+sub beginPlayback()
     m.mode = chooseMode()
     resume = 0
     if not m.fromStart then resume = Int(numOr(m.item.viewOffset, 0) / 1000)
@@ -50,14 +70,22 @@ function chooseMode() as string
     vq = { Codec: rokuVideoCodec(m.media.videoCodec) }
     if fmt <> "" then vq.Container = fmt
     videoOk = di.CanDecodeVideo(vq).result = true
-    aq = { Codec: rokuAudioCodec(m.media.audioCodec) }
-    if m.media.audioChannels <> invalid then aq.ChCnt = m.media.audioChannels
+    ' The audio track that will play (picked on the details page), else the file's main one.
+    m.audioCodec = m.media.audioCodec
+    ch = m.media.audioChannels
+    a = chosenAudioOf(m.item)
+    if a <> invalid and a.codec <> invalid
+        m.audioCodec = a.codec
+        if a.channels <> invalid then ch = a.channels
+    end if
+    aq = { Codec: rokuAudioCodec(m.audioCodec) }
+    if ch <> invalid then aq.ChCnt = ch
     audioOk = di.CanDecodeAudio(aq).result = true
     m.why = ""
     if fmt <> "" and videoOk and audioOk then return "direct"
     if videoOk
         if not audioOk
-            m.why = UCase(rokuAudioCodec(m.media.audioCodec)) + " audio isn't supported here"
+            m.why = UCase(rokuAudioCodec(m.audioCodec)) + " audio isn't supported here"
         else
             m.why = "this file type isn't supported here"
         end if
@@ -88,6 +116,7 @@ sub play(startSeconds as integer)
         c.streamFormat = "hls"
     end if
     c.PlayStart = startSeconds
+    m.audioDone = false
     m.video.content = c
     m.video.control = "play"
     updateStats()
@@ -121,6 +150,33 @@ sub onState()
     updateStats()
 end sub
 
+' The original file has every audio track: play the one picked on the details page. (A
+' converted stream has only that one.)
+sub onAudioTracks()
+    if m.audioDone = true or m.mode <> "direct" or m.item = invalid then return
+    tracks = m.video.availableAudioTracks
+    if tracks = invalid or tracks.Count() < 2 then return
+    m.audioDone = true
+    a = chosenAudioOf(m.item)
+    if a = invalid then return
+    want = languageKeyOf(a)
+    ord = audioOrdinalOf(m.item, a)
+    pick = invalid
+    if ord >= 0 and ord < tracks.Count() and tracks.Count() = audioStreamsOf(m.item).Count()
+        l = iso3(tracks[ord].Language)
+        if l = "" or want = "" or l = want then pick = tracks[ord]
+    end if
+    if pick = invalid and want <> ""
+        for each t in tracks
+            if iso3(t.Language) = want
+                pick = t
+                exit for
+            end if
+        end for
+    end if
+    if pick <> invalid and strOr(m.video.currentAudioTrack, "") <> strOr(pick.Track, "") then m.video.audioTrack = pick.Track
+end sub
+
 sub onPosition()
     m.position = m.video.position
 end sub
@@ -145,7 +201,7 @@ sub updateStats()
     text = "Playing: " + labels[m.mode]
     if m.why <> invalid and m.why <> "" then text = text + " — " + m.why
     text = text + Chr(10) + "Video: " + UCase(strOr(m.media.videoCodec, "?")) + " " + strOr(m.media.videoResolution, "")
-    text = text + "   Audio: " + UCase(rokuAudioCodec(m.media.audioCodec)) + " " + strOr(m.media.audioChannels, "") + "ch"
+    text = text + "   Audio: " + UCase(rokuAudioCodec(strOr(m.audioCodec, strOr(m.media.audioCodec, "")))) + " " + strOr(m.media.audioChannels, "") + "ch"
     if m.video.streamInfo <> invalid and m.video.streamInfo.measuredBitrate <> invalid
         text = text + Chr(10) + "Connection: " + Int(m.video.streamInfo.measuredBitrate / 1000).ToStr() + " kbps"
     end if

@@ -17,5 +17,11 @@
             <MarkupList id="episodes" translation="[90, 680]" itemComponentName="EpisodeItem" itemSize="[1740, 180]"
                 itemSpacing="[0, 16]" numRows="2" drawFocusFeedback="false" vertFocusAnimationStyle="floatingFocus" visible="false" />
         </Group>
+        <!-- Audio track picker, over everything. -->
+        <Group id="audioPicker" visible="false">
+            <Rectangle width="1920" height="1080" color="0x000000C8" />
+            <Rectangle id="audioPanel" translation="[460, 240]" width="1000" height="600" color="0x141A2EFF" />
+            <LabelList id="audioList" translation="[510, 360]" itemSize="[900, 64]" itemSpacing="[0, 8]" numRows="6" />
+        </Group>
     </children>
 </component>

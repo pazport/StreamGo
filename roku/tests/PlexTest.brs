@@ -13,6 +13,7 @@ sub Main()
     testSearch()
     testChildren()
     testIdentity()
+    testFileDetails()
     print "TESTS " + m.count.ToStr() + " FAILURES " + m.failures.ToStr()
 end sub
 
@@ -211,4 +212,17 @@ sub testIdentity()
     check("one server", sameServerIds(["1edb", invalid, "1edb"], "1edb") and not sameServerIds([invalid, invalid], "1edb"))
     check("no id to compare", sameServerIds(["x"], "") and sameServerIds([""], "1edb"))
     check("checks per address", identityChecks({ uri: "https://plex.example.co.uk" }) = 5 and identityChecks({ uri: "https://1-2-3-4.abc.plex.direct:32400" }) = 1 and identityChecks({ uri: "http://192.168.1.5:32400", local: true }) = 1)
+end sub
+
+sub testFileDetails()
+    item = ParseJson("{""type"":""movie"",""Media"":[{""videoResolution"":""4k"",""audioCodec"":""truehd"",""audioChannels"":8,""Part"":[{""id"":9,""Stream"":[" + "{""id"":1,""streamType"":1,""displayTitle"":""4K DoVi/HDR10 (HEVC Main 10)"",""DOVIPresent"":true}," + "{""id"":2,""streamType"":2,""codec"":""truehd"",""channels"":8,""language"":""English"",""languageCode"":""eng"",""extendedDisplayTitle"":""English (TrueHD Atmos 7.1)"",""default"":true}," + "{""id"":3,""streamType"":2,""codec"":""ac3"",""channels"":6,""language"":""Français"",""languageCode"":""fre""}," + "{""id"":4,""streamType"":2,""codec"":""aac"",""channels"":2,""language"":""English"",""languageCode"":""eng"",""title"":""Commentary""}]}]}]}")
+    check("quality", qualityOf(item) = "4K Dolby Vision" and qualityOf({ Media: [{ videoResolution: "1080" }] }) = "1080p")
+    check("audio format", audioFormatOf(chosenAudioOf(item)) = "TrueHD Atmos 7.1" and mediaAudioFormat({ Media: [{ audioCodec: "aac", audioChannels: 2 }] }) = "AAC Stereo")
+    check("audio tracks", audioStreamsOf(item).Count() = 3 and audioLanguagesOf(item).Count() = 2)
+    check("track label", trackLabelOf(audioStreamsOf(item)[2]) = "English · AAC Stereo · Commentary")
+    check("language from code", languageOf({ languageCode: "ger" }) = "German" and iso3("fre") = "fra" and iso3("en-GB") = "eng")
+    check("prefer French", preferLanguageOf(item, "fra").id = 3 and preferLanguageOf(item, "eng") = invalid and preferLanguageOf(item, "spa") = invalid)
+    selectAudioIn(item, 3)
+    check("picked track", chosenAudioOf(item).id = 3 and audioOrdinalOf(item, chosenAudioOf(item)) = 1)
+    check("show key", showKeyOf({ type: "episode", grandparentRatingKey: "300" }) = "300" and showKeyOf({ type: "show", ratingKey: "300" }) = "300")
 end sub
