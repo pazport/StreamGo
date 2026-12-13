@@ -12,6 +12,7 @@ sub Main()
     testConnections()
     testSearch()
     testChildren()
+    testIdentity()
     print "TESTS " + m.count.ToStr() + " FAILURES " + m.failures.ToStr()
 end sub
 
@@ -200,4 +201,14 @@ sub testChildren()
     eps = ParseJson("{""MediaContainer"":{""Metadata"":[{""ratingKey"":""21"",""type"":""episode""}]}}")
     check("episodes are not seasons", seasonsOf(listItemsOf(eps)).Count() = 0 and seasonsOf(got).Count() = 2)
     check("no answer", listItemsOf(invalid).Count() = 0 and listItemsOf(ParseJson("{""MediaContainer"":{""size"":0}}")).Count() = 0)
+end sub
+
+sub testIdentity()
+    check("identity from JSON", identityOf("{""MediaContainer"":{""size"":0,""machineIdentifier"":""abc"",""version"":""1""}}") = "abc")
+    check("identity from XML", identityOf("<MediaContainer size=""0"" machineIdentifier=""282f"" version=""1.43""/>") = "282f")
+    check("no identity", identityOf("<html>401</html>") = "" and identityOf(invalid) = "")
+    check("shared address skipped", not sameServerIds(["1edb", "282f", "1edb", "8388", "282f"], "1edb"))
+    check("one server", sameServerIds(["1edb", invalid, "1edb"], "1edb") and not sameServerIds([invalid, invalid], "1edb"))
+    check("no id to compare", sameServerIds(["x"], "") and sameServerIds([""], "1edb"))
+    check("checks per address", identityChecks({ uri: "https://plex.example.co.uk" }) = 5 and identityChecks({ uri: "https://1-2-3-4.abc.plex.direct:32400" }) = 1 and identityChecks({ uri: "http://192.168.1.5:32400", local: true }) = 1)
 end sub

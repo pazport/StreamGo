@@ -70,7 +70,7 @@ function pickWithCustom(req as object) as object
         known = ParseJson(sec.Read("custom-" + sid))
         if type(known) <> "roArray" then known = []
     end if
-    resp = pickConnection({ connections: withExtraConnections(req.connections, known), token: req.token, clientId: req.clientId })
+    resp = pickConnection({ connections: withExtraConnections(req.connections, known), token: req.token, clientId: req.clientId, serverId: sid })
     if not resp.ok or sid = "" or not couldDoBetter(resp.conn) then return resp
     ' Ask the server for its custom access URLs (only its owner may read them).
     x = newTransfer(resp.uri + "/:/prefs", plexHeaders(req.clientId, req.token))
@@ -94,24 +94,34 @@ function pickWithCustom(req as object) as object
         if isNew then fresh = true
     end for
     if not fresh then return resp
-    again = pickConnection({ connections: withExtraConnections(req.connections, custom), token: req.token, clientId: req.clientId })
+    again = pickConnection({ connections: withExtraConnections(req.connections, custom), token: req.token, clientId: req.clientId, serverId: sid })
     if again.ok then return again
     return resp
 end function
 
+' The best address that answers, and only ever as this server (see identityChecks). If every
+' address that answers also answers as other servers, the best of those, as before.
 function pickConnection(req as object) as object
     port = CreateObject("roMessagePort")
+    expected = strOr(req.serverId, "")
     pending = {}
+    groups = []
     for each c in req.connections
-        x = newTransfer(c.uri + "/identity", plexHeaders(req.clientId, req.token))
-        x.SetMessagePort(port)
-        if x.AsyncGetToString()
-            pending[x.GetIdentity().ToStr()] = { xfer: x, conn: c, rank: connectionRank(c) }
-        end if
+        g = { conn: c, rank: connectionRank(c), left: 0, ids: [] }
+        groups.Push(g)
+        for i = 1 to identityChecks(c)
+            x = newTransfer(c.uri + "/identity", plexHeaders(req.clientId, req.token))
+            x.SetMessagePort(port)
+            if x.AsyncGetToString()
+                pending[x.GetIdentity().ToStr()] = { xfer: x, group: g, rank: g.rank }
+                g.left = g.left + 1
+            end if
+        end for
     end for
 
     best = invalid
     bestRank = 99
+    mixed = invalid
     clock = CreateObject("roTimespan")
     firstAt = -1
     while pending.Count() > 0 and clock.TotalMilliseconds() < 6000
@@ -122,11 +132,18 @@ function pickConnection(req as object) as object
             entry = pending[key]
             if entry <> invalid
                 pending.Delete(key)
-                if msg.GetResponseCode() = 200
-                    if firstAt < 0 then firstAt = clock.TotalMilliseconds()
-                    if entry.rank < bestRank
-                        bestRank = entry.rank
-                        best = entry.conn
+                g = entry.group
+                g.left = g.left - 1
+                if msg.GetResponseCode() = 200 then g.ids.Push(identityOf(msg.GetString())) else g.ids.Push(invalid)
+                if g.left = 0
+                    if sameServerIds(g.ids, expected)
+                        if firstAt < 0 then firstAt = clock.TotalMilliseconds()
+                        if g.rank < bestRank
+                            bestRank = g.rank
+                            best = g.conn
+                        end if
+                    else if answeredAny(g.ids)
+                        if mixed = invalid or g.rank < mixed.rank then mixed = g
                     end if
                 end if
             end if
@@ -136,8 +153,16 @@ function pickConnection(req as object) as object
     for each k in pending
         pending[k].xfer.AsyncCancel()
     end for
+    if best = invalid and mixed <> invalid then best = mixed.conn
     if best = invalid then return { ok: false, code: 0, text: "No connection answered" }
     return { ok: true, code: 200, uri: best.uri, conn: best }
+end function
+
+function answeredAny(ids as object) as boolean
+    for each id in ids
+        if id <> invalid then return true
+    end for
+    return false
 end function
 
 function betterPending(pending as object, rank as integer) as boolean

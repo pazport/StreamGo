@@ -924,3 +924,44 @@ function seasonsOf(items as object) as object
     end for
     return out
 end function
+
+' How many times an address that isn't local or plex.direct is asked which server it is: a
+' domain that spreads requests over several servers gives itself away.
+function identityChecks(c as object) as integer
+    if isTrue(c.local) or Instr(1, LCase(strOr(c.uri, "")), ".plex.direct") > 0 then return 1
+    return 5
+end function
+
+' The machineIdentifier in an /identity answer (JSON or XML), or "" if there is none.
+function identityOf(body as dynamic) as string
+    if type(body) <> "roString" and type(body) <> "String" then return ""
+    at = Instr(1, body, "machineIdentifier")
+    if at = 0 then return ""
+    rest = Mid(body, at + 17)
+    q = Instr(1, rest, Chr(34))
+    if q = 0 then return ""
+    sepPart = Left(rest, q - 1)
+    ' "machineIdentifier":"x" (JSON) has the closing quote first; skip it.
+    if sepPart = "" then
+        rest = Mid(rest, 2)
+        q = Instr(1, rest, Chr(34))
+        if q = 0 then return ""
+    end if
+    rest = Mid(rest, q + 1)
+    e = Instr(1, rest, Chr(34))
+    if e = 0 then return ""
+    return Left(rest, e - 1)
+end function
+
+' Given what each /identity check said (invalid = no answer, "" = answered without an ID): true
+' when at least one answered and none named a server other than expected.
+function sameServerIds(ids as object, expected as string) as boolean
+    answered = false
+    for each id in ids
+        if id <> invalid
+            answered = true
+            if expected <> "" and id <> "" and id <> expected then return false
+        end if
+    end for
+    return answered
+end function

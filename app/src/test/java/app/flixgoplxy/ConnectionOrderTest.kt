@@ -92,4 +92,19 @@ class ConnectionOrderTest {
         assertEquals(false, a == PlexClient.imageCacheKey(other.uri + path + "&X-Plex-Token=tok2", other))
         assertEquals("https://image.tmdb.org/x.jpg", PlexClient.imageCacheKey("https://image.tmdb.org/x.jpg", viaIp))
     }
+
+    @Test fun identityFromJsonOrXml() {
+        assertEquals("abc", PlexClient.identityOf("""{"MediaContainer":{"size":0,"claimed":true,"machineIdentifier":"abc","version":"1"}}"""))
+        assertEquals("282f", PlexClient.identityOf("""<MediaContainer size="0" claimed="1" machineIdentifier="282f" version="1.43"/>"""))
+        assertEquals(null, PlexClient.identityOf("<html>401</html>"))
+    }
+
+    @Test fun addressSharedBetweenServersIsSkipped() {
+        // A domain spreading requests over three servers, as seen on a real setup.
+        assertEquals(false, PlexClient.sameServer(listOf("1edb", "282f", "1edb", "8388", "282f"), "1edb"))
+        assertEquals(true, PlexClient.sameServer(listOf("1edb", "1edb", null, "1edb", "1edb"), "1edb"))
+        assertEquals(false, PlexClient.sameServer(listOf(null, null), "1edb"))
+        assertEquals(true, PlexClient.sameServer(listOf("anything"), ""))
+        assertEquals(true, PlexClient.sameServer(listOf(""), "1edb"))
+    }
 }

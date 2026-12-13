@@ -232,9 +232,13 @@ class PlexClient(val http: OkHttpClient) {
         val quick = http.newBuilder().connectTimeout(4, TimeUnit.SECONDS).readTimeout(4, TimeUnit.SECONDS).build()
         val ordered = preferred(connections)
         val states = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
+        // Addresses that answered, but not always as this server.
+        val mixed = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
         val checks = ordered.mapIndexed { i, c ->
             launch {
-                states[i] = runCatching { quick.newCall(request("${c.uri}/identity", plexHeaders(clientId, server.accessToken)).build()).await() }.isSuccess
+                val answer = answersAs(quick, clientId, server, c)
+                if (answer == null) mixed[i] = true
+                states[i] = answer == true
             }
         }
         // Answer as soon as the best connection that works is known, or shortly after the
@@ -249,10 +253,53 @@ class PlexClient(val http: OkHttpClient) {
             delay(50)
         }
         checks.forEach { it.cancel() }
-        pick?.takeIf { it >= 0 }?.let { ordered[it].uri }
+        pick?.takeIf { it >= 0 }?.let { return@coroutineScope ordered[it].uri }
+        // Nothing answers only as this server: rather than not connecting at all, use the best
+        // of the others, as before.
+        ordered.indices.firstOrNull { mixed[it] == true }?.let { ordered[it].uri }
+    }
+
+    /**
+     * Whether [c] answers, and as this server. An address shared by several servers (a domain
+     * that spreads requests between them) would send some requests to a server this sign-in
+     * doesn't work on, so such an address is asked a few times at once and skipped if any
+     * answer names another server.
+     */
+    private suspend fun answersAs(quick: OkHttpClient, clientId: String, server: PlexResource, c: PlexConnection): Boolean? = coroutineScope {
+        val tries = if (c.local || isPlexDirect(c)) 1 else IDENTITY_CHECKS
+        val ids = (1..tries).map {
+            async {
+                runCatching { quick.newCall(request("${c.uri}/identity", plexHeaders(clientId, server.accessToken)).build()).await() }
+                    .map { identityOf(it) ?: "" }.getOrNull()
+            }
+        }.awaitAll()
+        val ok = sameServer(ids, server.clientIdentifier)
+        if (!ok && ids.any { it != null }) {
+            Diagnostics.record("Connection", "Skipped ${c.uri}: it answers as ${ids.filterNotNull().filter { it.isNotEmpty() }.distinct().joinToString()} " +
+                "instead of only ${server.clientIdentifier}")
+        }
+        when {
+            ok -> true
+            ids.any { it != null } -> null   // answers, but as other servers too
+            else -> false
+        }
     }
 
     companion object {
+        /** How many times an address that isn't local or plex.direct is asked which server it is. */
+        const val IDENTITY_CHECKS = 5
+
+        /** The machineIdentifier in an /identity answer (JSON or XML). */
+        fun identityOf(body: String): String? =
+            Regex("machineIdentifier\"?\\s*[:=]\\s*\"([^\"]+)\"").find(body)?.groupValues?.get(1)
+
+        /**
+         * Given what each /identity check said (null = no answer, "" = answered without an ID):
+         * true when at least one check answered and none named a server other than [expected].
+         */
+        fun sameServer(ids: List<String?>, expected: String): Boolean =
+            ids.any { it != null } && ids.all { it == null || expected.isEmpty() || it.isEmpty() || it == expected }
+
         /**
          * Best connection first: HTTPS (the server's own domain, or its plex.direct address) before
          * plain HTTP, the local network before the internet, and Plex's relay last of all.

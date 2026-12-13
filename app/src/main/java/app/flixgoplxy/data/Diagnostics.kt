@@ -19,7 +19,7 @@ object Diagnostics {
     fun record(what: String, detail: String) {
         val e = Entry(fmt.format(Date()), what, redact(detail))
         _entries.update { (listOf(e) + it).take(40) }
-        android.util.Log.w("FlixGoPlxy", "$what: ${e.detail}")
+        runCatching { android.util.Log.w("FlixGoPlxy", "$what: ${e.detail}") } // not there in plain unit tests
     }
 
     fun clear() { _entries.value = emptyList() }
