@@ -177,6 +177,18 @@ sub startImage(path as string)
         askOnline()
     end if
     nextUrl()
+    ' Not shown after a moment (the server is slow, or not answering): look it up online
+    ' meanwhile, and show whichever comes first.
+    if Left(m.guid, 7) = "plex://" and not isTrue(m.onlineAsked)
+        if m.slowTimer = invalid
+            m.slowTimer = CreateObject("roSGNode", "Timer")
+            m.slowTimer.duration = 2.5
+            m.slowTimer.observeField("fire", "onSlowImage")
+            m.top.appendChild(m.slowTimer)
+        end if
+        m.slowTimer.control = "stop"
+        m.slowTimer.control = "start"
+    end if
 end sub
 
 sub nextUrl()
@@ -207,6 +219,10 @@ sub onLoadStatus()
         if m.urlIndex = m.urls.Count() and m.urls.Count() > 0 then m.global.artFails = m.global.artFails + 1
         nextUrl()
     end if
+end sub
+
+sub onSlowImage()
+    if m.art.loadStatus <> "ready" then askOnline()
 end sub
 
 sub askOnline()

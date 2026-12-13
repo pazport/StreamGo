@@ -205,6 +205,20 @@ fun PlexImage(
         return runCatching { pickOnline(app.plex.onlineArtwork(guid, token, srv.clientId)) }.getOrNull()
     }
 
+    var loaded by remember(server, key) { mutableStateOf(false) }
+
+    // The server's copy hasn't appeared after a moment (slow, or not answering): look it up
+    // online meanwhile and show whichever comes first, rather than waiting for it to give up.
+    LaunchedEffect(server, key) {
+        kotlinx.coroutines.delay(2500)
+        if (loaded || onlineTried || guid == null) return@LaunchedEffect
+        onlineTried = true
+        val url = lookupOnline() ?: return@LaunchedEffect
+        if (!loaded && url !in candidates) {
+            candidates = candidates.take(index) + url + candidates.drop(index)
+        }
+    }
+
     // Server known to lack artwork: look it up online right away instead of after two 404s.
     LaunchedEffect(server, key) {
         if (skipServer && !onlineTried) {
@@ -248,6 +262,7 @@ fun PlexImage(
             contentScale = if (crop) ContentScale.Crop else ContentScale.Fit,
             modifier = Modifier.fillMaxSize(),
             onSuccess = {
+                loaded = true
                 ImageRoutes.remember(key, url)
                 if (url in serverUrls) ImageRoutes.serverHit(host)
             },

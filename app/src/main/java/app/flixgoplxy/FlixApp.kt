@@ -246,7 +246,9 @@ class FlixApp : Application(), ImageLoaderFactory {
             .okHttpClient {
                 // Same connection setup as the rest of the app, plus the Plex headers some
                 // servers expect on image requests.
-                http.newBuilder().addInterceptor { chain ->
+                // A picture that takes longer than this is given up on, so the next source
+                // (the original, or online artwork) gets its turn.
+                http.newBuilder().readTimeout(10, TimeUnit.SECONDS).callTimeout(15, TimeUnit.SECONDS).addInterceptor { chain ->
                     val req = chain.request()
                     val server = _serverState.value
                     val sameHost = server != null && req.url.host == server.uri.toHttpUrlOrNull()?.host
