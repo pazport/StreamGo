@@ -567,6 +567,19 @@ class PlexClient(val http: OkHttpClient) {
         )
     }
 
+    /** Switches subtitles for this user: [streamId] 0 turns them off. */
+    suspend fun selectSubtitle(server: Server, partId: Long, streamId: Long) {
+        call(
+            request("${server.uri}/library/parts/$partId?subtitleStreamID=$streamId&allParts=1",
+                plexHeaders(server.clientId, server.token))
+                .put(ByteArray(0).toRequestBody()).build()
+        )
+    }
+
+    /** Where a subtitle file kept next to the video ([Stream.key]) can be downloaded. */
+    fun subtitleUrl(server: Server, key: String): String =
+        "${server.uri}$key".toHttpUrl().newBuilder().addQueryParameter("X-Plex-Token", server.token).build().toString()
+
     /** Reports playback position so "continue watching" stays in sync. */
     suspend fun reportTimeline(server: Server, item: Metadata, state: String, timeMs: Long, durationMs: Long) {
         runCatching {
@@ -698,6 +711,7 @@ class PlexClient(val http: OkHttpClient) {
         copyAudio: Boolean = true,
         maxResolution: String? = null,
         audioCodec: String = "aac",
+        burnSubtitles: Boolean = false,
     ): String {
         val surround = audioCodec != "aac"
         // Plex client profile additions: let HLS carry HEVC (4K/HDR) and surround audio, so the
@@ -720,6 +734,8 @@ class PlexClient(val http: OkHttpClient) {
             .addQueryParameter("maxVideoBitrate", maxKbps.toString())
             .apply { if (maxResolution != null) addQueryParameter("videoResolution", maxResolution) }
             .addQueryParameter("audioBoost", "100")
+            // The subtitles picked for this user, drawn into the picture (the stream can't carry them).
+            .addQueryParameter("subtitles", if (burnSubtitles) "burn" else "none")
             .addQueryParameter("offset", (offsetMs / 1000).toString())
             .addQueryParameter("session", UUID.randomUUID().toString())
             .addQueryParameter("X-Plex-Client-Identifier", server.clientId)

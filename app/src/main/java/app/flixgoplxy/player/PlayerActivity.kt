@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -29,6 +30,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import app.flixgoplxy.FlixApp
+import app.flixgoplxy.ui.theme.Flix
+import app.flixgoplxy.ui.theme.Themes
 import app.flixgoplxy.data.MediaInfo
 import app.flixgoplxy.data.Metadata
 import app.flixgoplxy.data.PlexClient
@@ -39,7 +42,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 @OptIn(UnstableApi::class)
-class PlayerActivity : ComponentActivity() {
+class PlayerActivity : ComponentActivity(), ControlsHost {
 
     companion object {
         private const val EXTRA_RATING_KEY = "ratingKey"
@@ -48,6 +51,7 @@ class PlayerActivity : ComponentActivity() {
         private const val EXTRA_MODE = "mode"
         private const val EXTRA_POSITION = "positionMs"
         private const val EXTRA_REASON = "reason"
+        private const val EXTRA_KBPS = "kbps"
 
         fun intent(context: Context, ratingKey: String, fromStart: Boolean = false, localFile: File? = null) =
             Intent(context, PlayerActivity::class.java)
@@ -58,13 +62,21 @@ class PlayerActivity : ComponentActivity() {
         /** Start straight in [mode] at [positionMs], e.g. when mpv hands a file back. */
         fun withMode(intent: Intent, mode: PlaybackMode, positionMs: Long, reason: String): Intent =
             intent.putExtra(EXTRA_MODE, mode.name).putExtra(EXTRA_POSITION, positionMs).putExtra(EXTRA_REASON, reason)
+
+        /** Start at [positionMs] with the server converting to [kbps] (0: the original file). */
+        fun withQuality(intent: Intent, kbps: Int, positionMs: Long): Intent =
+            intent.putExtra(EXTRA_KBPS, kbps).putExtra(EXTRA_POSITION, positionMs)
     }
 
     private var player: ExoPlayer? = null
     private lateinit var playerView: PlayerView
     private lateinit var stats: TextView
-    private lateinit var topBar: android.widget.LinearLayout
-    private lateinit var titleView: TextView
+    private val controls = ControlsState()
+    private var around = app.flixgoplxy.data.Episodes.Around(null, null)
+    /** This session's quality: 0 plays the original file. */
+    private var sessionKbps = 0
+    private var subtitlePicked = false
+    private var uiJob: Job? = null
     private var item: Metadata? = null
     private var server: PlexClient.Server? = null
     private var tickerJob: Job? = null
@@ -98,46 +110,20 @@ class PlayerActivity : ComponentActivity() {
             setShadowLayer(4f, 0f, 0f, 0xFF000000.toInt())
             setPadding(24, 24, 24, 24)
         }
-        val density = resources.displayMetrics.density
-        fun dp(v: Int) = (v * density).toInt()
-        val back = android.widget.ImageButton(this).apply {
-            setImageResource(app.flixgoplxy.R.drawable.ic_arrow_back)
-            setBackgroundResource(app.flixgoplxy.R.drawable.bg_round_button)
-            contentDescription = "Back"
-            isFocusable = true
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            setOnClickListener { finish() }
-        }
-        titleView = TextView(this).apply {
-            setTextColor(0xFFFFFFFF.toInt())
-            textSize = 18f
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            setShadowLayer(4f, 0f, 0f, 0xFF000000.toInt())
-            setPadding(dp(14), 0, 0, 0)
-        }
-        topBar = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            addView(back, android.widget.LinearLayout.LayoutParams(dp(48), dp(48)))
-            addView(titleView, android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        stats.visibility = android.view.View.GONE
+        playerView.useController = false
+        val overlay = androidx.compose.ui.platform.ComposeView(this).apply {
+            setContent { PlayerControls(controls, this@PlayerActivity) }
         }
         val root = FrameLayout(this).apply {
+            setBackgroundColor(0xFF000000.toInt())
             addView(playerView, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            addView(overlay, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             addView(stats, FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END
-            ))
-            // Leave room on the right for the buffer stats.
-            addView(topBar, FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START
-            ).apply { rightMargin = dp(260) })
+            ).apply { topMargin = (72 * resources.displayMetrics.density).toInt() })
         }
         setContentView(root)
-        playerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
-            stats.visibility = v
-            topBar.visibility = v
-        })
 
         lifecycleScope.launch { start() }
     }
@@ -155,10 +141,17 @@ class PlayerActivity : ComponentActivity() {
         val meta = (if (srv != null) runCatching { app.plex.metadata(srv, ratingKey) }.getOrNull() else null)
             ?.let { AudioChoice.apply(app, srv, it) }
         item = meta
-        titleView.text = when {
-            meta == null -> ""
-            meta.type == "episode" -> "${meta.grandparentTitle ?: ""} · S${meta.parentIndex ?: 0} E${meta.index ?: 0} · ${meta.title}"
-            else -> meta.title
+        Flix.palette = Themes.byId(settings.theme)
+        PlayerMenus.titles(meta).let { (t, sub) -> controls.title = t; controls.subtitle = sub }
+        sessionKbps = if (intent.hasExtra(EXTRA_KBPS)) intent.getIntExtra(EXTRA_KBPS, 0) else settings.maxBitrateKbps
+        controls.qualityKbps = sessionKbps
+        controls.qualityLabel = PlayerChoices.qualityLabel(sessionKbps)
+        controls.autoPlay = app.settings.autoPlayNext()
+        refreshLabels()
+        lifecycleScope.launch {
+            around = PlayerMenus.around(app, srv, meta)
+            controls.hasPrevious = around.previous != null
+            controls.hasNext = around.next != null
         }
 
         val headers = srv?.let { app.plex.plexHeaders(it.clientId, it.token) } ?: emptyMap()
@@ -171,7 +164,7 @@ class PlayerActivity : ComponentActivity() {
 
         val forcedMode = intent.getStringExtra(EXTRA_MODE)?.let { n -> PlaybackMode.entries.firstOrNull { it.name == n } }
         val resumeMs = when {
-            forcedMode != null -> intent.getLongExtra(EXTRA_POSITION, 0L)
+            forcedMode != null || intent.hasExtra(EXTRA_KBPS) -> intent.getLongExtra(EXTRA_POSITION, 0L)
             fromStart -> 0L
             else -> meta?.viewOffset ?: 0L
         }
@@ -182,7 +175,7 @@ class PlayerActivity : ComponentActivity() {
                 return
             }
             else -> {
-                mode = forcedMode ?: if (settings.maxBitrateKbps > 0) PlaybackMode.USER_QUALITY else PlaybackMode.DIRECT
+                mode = forcedMode ?: if (sessionKbps > 0) PlaybackMode.USER_QUALITY else PlaybackMode.DIRECT
                 if (forcedMode != null) fallbackNote = "${forcedMode.label} (${intent.getStringExtra(EXTRA_REASON) ?: ""})"
                 if (mode == PlaybackMode.DIRECT && meta.media.firstOrNull()?.parts?.firstOrNull() == null) {
                     stats.text = "No playable file."; return
@@ -196,12 +189,17 @@ class PlayerActivity : ComponentActivity() {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) {
                     report("stopped")
-                    finish()
+                    onEnded()
                 }
             }
-            override fun onIsPlayingChanged(isPlaying: Boolean) = report(if (isPlaying) "playing" else "paused")
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                controls.playing = isPlaying
+                if (!isPlaying) controls.show()
+                report(if (isPlaying) "playing" else "paused")
+            }
             override fun onTracksChanged(tracks: Tracks) {
                 pickAudioTrack(tracks)
+                pickSubtitleTrack(tracks)
                 val next = Fallback.fromTracks(mode, tracks) ?: return
                 playerView.post {
                     // Video this device can't decode: mpv first, then the server.
@@ -235,6 +233,14 @@ class PlayerActivity : ComponentActivity() {
         p.prepare()
         p.playWhenReady = true
 
+        uiJob = lifecycleScope.launch {
+            while (isActive) {
+                controls.positionMs = p.currentPosition
+                controls.durationMs = p.duration.takeIf { it > 0 } ?: meta?.duration ?: 0
+                controls.bufferedMs = p.bufferedPosition
+                delay(250)
+            }
+        }
         tickerJob = lifecycleScope.launch {
             var n = 0
             while (isActive) {
@@ -250,23 +256,37 @@ class PlayerActivity : ComponentActivity() {
     private fun mediaItemFor(mode: PlaybackMode, srv: PlexClient.Server, meta: Metadata): MediaItem {
         val plex = (application as FlixApp).plex
         val s = settings ?: return MediaItem.EMPTY
+        val burn = MediaInfo.chosenSubtitle(meta) != null
         fun hls(url: String) = MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8).build()
         return when (mode) {
             PlaybackMode.DIRECT -> {
                 val part = meta.media.first().parts.first()
+                // Subtitles kept next to the file come in separately.
+                val external = MediaInfo.chosenSubtitle(meta)?.takeIf { it.key != null }
+                val subs = external?.let { sub ->
+                    val mime = PlayerMenus.subtitleMime(sub.codec) ?: return@let null
+                    listOf(MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(plex.subtitleUrl(srv, sub.key!!)))
+                        .setMimeType(mime)
+                        .setLanguage(sub.languageTag ?: sub.languageCode)
+                        .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                        .setId("plex-sub-${sub.id}")
+                        .build())
+                }.orEmpty()
                 MediaItem.Builder()
                     .setUri(plex.directUrl(srv, part))
                     .setCustomCacheKey(cacheKey(part.id))
+                    .setSubtitleConfigurations(subs)
                     .build()
             }
             // Keep the 4K/HDR video exactly as it is; only the audio is converted.
             PlaybackMode.CONVERT_AUDIO -> hls(plex.transcodeUrl(srv, meta, maxKbps = 200_000, offsetMs = 0,
-                copyVideo = true, copyAudio = false, audioCodec = audioTarget))
+                copyVideo = true, copyAudio = false, audioCodec = audioTarget, burnSubtitles = burn))
             // This device can't decode the video: ask for 1080p, which every device can.
             PlaybackMode.CONVERT_ALL -> hls(plex.transcodeUrl(srv, meta,
-                maxKbps = if (s.maxBitrateKbps > 0) s.maxBitrateKbps else 20_000, offsetMs = 0,
-                copyVideo = false, copyAudio = false, maxResolution = "1920x1080", audioCodec = audioTarget))
-            PlaybackMode.USER_QUALITY -> hls(plex.transcodeUrl(srv, meta, s.maxBitrateKbps, 0, audioCodec = audioTarget))
+                maxKbps = if (sessionKbps > 0) sessionKbps else 20_000, offsetMs = 0,
+                copyVideo = false, copyAudio = false, maxResolution = "1920x1080", audioCodec = audioTarget, burnSubtitles = burn))
+            PlaybackMode.USER_QUALITY -> hls(plex.transcodeUrl(srv, meta, if (sessionKbps > 0) sessionKbps else 20_000, 0,
+                audioCodec = audioTarget, burnSubtitles = burn))
         }
     }
 
@@ -296,6 +316,202 @@ class PlayerActivity : ComponentActivity() {
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
             .setOverrideForType(androidx.media3.common.TrackSelectionOverride(group.mediaTrackGroup, 0))
             .build()
+    }
+
+    /**
+     * Shows the subtitles chosen for this user in the original file: ones inside the file by
+     * their place among its subtitle tracks (or language); a kept-alongside file is already
+     * marked default in the media item. Nothing chosen: subtitles stay off.
+     */
+    private fun pickSubtitleTrack(tracks: Tracks) {
+        if (subtitlePicked) return
+        val p = player ?: return
+        val meta = item ?: return
+        if (mode != PlaybackMode.DIRECT) { subtitlePicked = true; return }
+        val groups = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+        val chosen = MediaInfo.chosenSubtitle(meta)
+        val params = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT)
+        if (chosen == null) {
+            subtitlePicked = true
+            p.trackSelectionParameters = params.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+            return
+        }
+        if (groups.isEmpty()) return
+        subtitlePicked = true
+        params.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+        val group = if (chosen.key != null) groups.firstOrNull { g -> g.getTrackFormat(0).id?.contains("plex-sub-${chosen.id}") == true }
+        else {
+            val ord = MediaInfo.embeddedSubtitleOrdinal(meta, chosen)
+            val embedded = groups.filter { g -> g.getTrackFormat(0).id?.contains("plex-sub-") != true }
+            val want = MediaInfo.iso3(chosen.languageCode ?: chosen.languageTag)
+            fun lang(g: Tracks.Group) = MediaInfo.iso3(g.getTrackFormat(0).language)
+            embedded.getOrNull(ord)?.takeIf { want == null || lang(it) == null || lang(it) == want }
+                ?: embedded.firstOrNull { want != null && lang(it) == want }
+        }
+        if (group != null) params.setOverrideForType(androidx.media3.common.TrackSelectionOverride(group.mediaTrackGroup, 0))
+        p.trackSelectionParameters = params.build()
+    }
+
+    private fun refreshLabels() {
+        controls.audioLabel = PlayerMenus.audioLabel(item)
+        controls.subtitleLabel = PlayerMenus.subtitleLabel(item)
+    }
+
+    /** Plays the same title again from where it is, in [newMode] (after a quality, audio or subtitle change). */
+    private fun restart(newMode: PlaybackMode) {
+        val p = player ?: return
+        val srv = server ?: return
+        val meta = item ?: return
+        if (intent.getStringExtra(EXTRA_LOCAL_FILE) != null) return
+        val pos = p.currentPosition
+        mode = newMode
+        fallbackNote = null
+        readAhead?.stop()
+        readAhead = null
+        audioPicked = false
+        subtitlePicked = false
+        videoDecoder = null
+        p.setMediaItem(mediaItemFor(newMode, srv, meta), pos)
+        p.prepare()
+        p.playWhenReady = true
+        if (newMode == PlaybackMode.DIRECT) startReadAhead(pos)
+    }
+
+    /** The end of the title: the next episode when auto play is on, else back to where we were. */
+    private fun onEnded() {
+        val next = around.next
+        if (controls.autoPlay && next != null) openEpisode(next, fromStart = true) else finish()
+    }
+
+    private fun openEpisode(ep: Metadata, fromStart: Boolean) {
+        report("stopped")
+        startActivity(Companion.intent(this, ep.ratingKey, fromStart = fromStart))
+        finish()
+    }
+
+    // ---- ControlsHost: the on-screen buttons ----
+
+    override fun togglePause() {
+        val p = player ?: return
+        if (p.isPlaying) p.pause() else {
+            if (p.playbackState == Player.STATE_ENDED) p.seekTo(0)
+            p.play()
+        }
+    }
+
+    override fun seekBy(ms: Long) {
+        val p = player ?: return
+        val dur = p.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+        p.seekTo((p.currentPosition + ms).coerceIn(0, dur))
+        controls.positionMs = p.currentPosition
+    }
+
+    override fun seekTo(ms: Long) { player?.seekTo(ms.coerceAtLeast(0)) }
+
+    override fun stop() { report("stopped"); finish() }
+
+    override fun back() = finish()
+
+    override fun previous() { around.previous?.let { openEpisode(it, fromStart = false) } }
+
+    override fun next() { around.next?.let { openEpisode(it, fromStart = false) } }
+
+    override fun audioChoices() = PlayerMenus.audioChoices(item)
+
+    override fun pickAudio(id: String) {
+        val meta = item ?: return
+        val streamId = id.toLongOrNull() ?: return
+        if (MediaInfo.chosenAudio(meta)?.id == streamId) return
+        item = MediaInfo.withSelectedAudio(meta, streamId)
+        refreshLabels()
+        val app = application as FlixApp
+        lifecycleScope.launch {
+            PlayerMenus.saveAudio(app, server, meta, streamId)
+            // The original file has every track: switch here. A converted stream has only one,
+            // so the server starts again with the new one.
+            if (mode == PlaybackMode.DIRECT) { audioPicked = false; player?.currentTracks?.let(::pickAudioTrack) }
+            else restart(mode)
+        }
+    }
+
+    override fun subtitleChoices() = PlayerMenus.subtitleChoices(item)
+
+    override fun pickSubtitle(id: String) {
+        val meta = item ?: return
+        val streamId = id.toLongOrNull() ?: return
+        val before = MediaInfo.chosenSubtitle(meta)
+        if ((before?.id ?: 0L) == streamId) return
+        val updated = MediaInfo.withSelectedSubtitle(meta, streamId)
+        item = updated
+        refreshLabels()
+        val app = application as FlixApp
+        lifecycleScope.launch {
+            PlayerMenus.saveSubtitle(app, server, meta, streamId)
+            val now = MediaInfo.chosenSubtitle(updated)
+            when {
+                // Converted: the server draws them into the picture, so it starts again.
+                mode != PlaybackMode.DIRECT -> restart(mode)
+                // A file kept next to the video is added to the playback.
+                now?.key != null || before?.key != null -> restart(mode)
+                else -> { subtitlePicked = false; player?.currentTracks?.let(::pickSubtitleTrack) }
+            }
+        }
+    }
+
+    override fun pickQuality(kbps: Int) {
+        if (kbps == sessionKbps) return
+        sessionKbps = kbps
+        controls.qualityKbps = kbps
+        controls.qualityLabel = PlayerChoices.qualityLabel(kbps)
+        restart(if (kbps > 0) PlaybackMode.USER_QUALITY else PlaybackMode.DIRECT)
+    }
+
+    override fun pickSpeed(speed: Float) {
+        player?.setPlaybackSpeed(speed)
+        controls.speed = speed
+    }
+
+    override fun setAutoPlay(on: Boolean) {
+        controls.autoPlay = on
+        val app = application as FlixApp
+        lifecycleScope.launch { app.settings.setAutoPlayNext(on) }
+    }
+
+    override fun toggleInfo() {
+        controls.infoShown = !controls.infoShown
+        stats.visibility = if (controls.infoShown) android.view.View.VISIBLE else android.view.View.GONE
+    }
+
+    /**
+     * Remote and keyboard: with the controls hidden, OK or Up/Down bring them up, Left/Right
+     * skip back 10 s and on 30 s. Back closes a menu, then the controls, then the player.
+     * Media keys work either way.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE -> { togglePause(); controls.show(); return true }
+            KeyEvent.KEYCODE_MEDIA_PLAY -> { player?.play(); return true }
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> { player?.pause(); return true }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(30_000); controls.show(); return true }
+            KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-10_000); controls.show(); return true }
+            KeyEvent.KEYCODE_MEDIA_NEXT -> { next(); return true }
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { previous(); return true }
+            KeyEvent.KEYCODE_MEDIA_STOP -> { stop(); return true }
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
+                if (controls.panel != null) { controls.panel = null; controls.poke++; return true }
+                if (controls.visible && player?.isPlaying == true) { controls.hide(); return true }
+            }
+        }
+        if (!controls.visible) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> { seekBy(-10_000); return true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { seekBy(30_000); return true }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO -> { controls.show(); return true }
+            }
+        } else controls.poke++
+        return super.dispatchKeyEvent(event)
     }
 
     private fun cacheKey(partId: Long) = "plex-part-$partId"
@@ -460,6 +676,7 @@ class PlayerActivity : ComponentActivity() {
         // mpv carries on with the same session, so don't tell the server playback stopped.
         if (!handedToMpv) report("stopped")
         tickerJob?.cancel()
+        uiJob?.cancel()
         readAhead?.stop()
         player?.release()
         player = null

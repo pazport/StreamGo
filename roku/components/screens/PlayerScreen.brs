@@ -1,33 +1,97 @@
 ' Plays a Plex item. The original file when this Roku can decode it; otherwise the server
 ' converts the audio (video kept, 4K/HDR included) or the video too. If playback fails it
 ' steps to the next of those by itself. Position is reported to the server every 10 s.
+'
+' Our own controls (match the Android app's PlayerControls): previous episode, back 10 s,
+' play/pause, forward 30 s, next episode, stop; then audio, subtitles, playback settings
+' (quality, audio, subtitles, auto play) and playback info. A progress line above them.
 sub start()
+    t = currentTheme()
+    m.t = t
     m.video = m.top.findNode("video")
     allowHttps(m.video)
     m.stats = m.top.findNode("stats")
-    setFont(m.stats, "font", 26)
+    setFont(m.stats, "font", 24)
     m.stats.color = "0xFFFFFFFF"
     m.video.observeField("state", "onState")
     m.video.observeField("position", "onPosition")
     m.video.observeField("availableAudioTracks", "onAudioTracks")
-    m.position = 0
-    m.lastReport = -100
-    m.ratingKey = m.top.params.ratingKey
-    m.fromStart = isTrue(m.top.params.fromStart)
+    m.video.observeField("availableSubtitleTracks", "onSubtitleTracks")
     m.timer = CreateObject("roSGNode", "Timer")
     m.timer.repeat = true
     m.timer.duration = 10
     m.timer.observeField("fire", "onTick")
     m.top.appendChild(m.timer)
-    startRequest(serverRequest("/library/metadata/" + m.ratingKey), "onMetadata")
+
+    m.osd = m.top.findNode("osd")
+    m.titleLabel = m.top.findNode("title")
+    setFont(m.titleLabel, "font", 44, true)
+    m.titleLabel.color = "0xFFFFFFFF"
+    m.subLabel = m.top.findNode("subtitle")
+    setFont(m.subLabel, "font", 28)
+    m.subLabel.color = "0xFFFFFFB3"
+    m.played = m.top.findNode("played")
+    m.played.color = t.primary
+    m.knob = m.top.findNode("knob")
+    m.track = m.top.findNode("track")
+    m.elapsed = m.top.findNode("elapsed")
+    m.remaining = m.top.findNode("remaining")
+    for each l in [m.elapsed, m.remaining]
+        setFont(l, "font", 26)
+        l.color = "0xFFFFFFFF"
+    end for
+    m.hint = m.top.findNode("hint")
+    setFont(m.hint, "font", 22)
+    m.hint.color = "0xFFFFFF99"
+    m.hideTimer = m.top.findNode("hideTimer")
+    m.hideTimer.observeField("fire", "onHideTimer")
+
+    m.panel = m.top.findNode("panel")
+    m.panelTitle = m.top.findNode("panelTitle")
+    setFont(m.panelTitle, "font", 34, true)
+    m.panelTitle.color = "0xFFFFFFFF"
+    m.panelList = m.top.findNode("panelList")
+    m.panelList.color = "0xFFFFFFFF"
+    m.panelList.focusedColor = t.onPrimary
+    setFont(m.panelList, "font", 28)
+    setFont(m.panelList, "focusedFont", 28, true)
+    m.panelList.focusBitmapUri = themeImage(t, "btn_focus.9.png")
+    m.panelList.observeField("itemSelected", "onPanelPick")
+
+    buildButtons()
+    m.quality = m.global.quality
+    m.autoPlay = regRead("autoPlay", "1") = "1"
+    loadItem(m.top.params.ratingKey, isTrue(m.top.params.fromStart))
 end sub
 
 sub focusDefault()
-    m.video.setFocus(true)
+    if m.panel.visible then m.panelList.setFocus(true) else m.top.setFocus(true)
+end sub
+
+' Starts [ratingKey] in this screen: the first title, or the previous or next episode.
+sub loadItem(ratingKey as string, fromStart as boolean)
+    if m.item <> invalid
+        report("stopped")
+        m.video.control = "stop"
+    end if
+    m.ratingKey = ratingKey
+    m.fromStart = fromStart
+    m.item = invalid
+    m.position = 0
+    m.lastReport = -100
+    m.around = { previous: invalid, next: invalid }
+    m.titleLabel.text = ""
+    m.subLabel.text = ""
+    m.stats.text = ""
+    m.timer.control = "stop"
+    updateButtons()
+    showOsd()
+    startRequest(serverRequest("/library/metadata/" + m.ratingKey), "onMetadata")
 end sub
 
 sub onMetadata(event as object)
-    items = metadataOf(event.getData())
+    r = event.getData()
+    items = metadataOf(r)
     if items.Count() = 0 or items[0].Media = invalid or items[0].Media.Count() = 0
         m.stats.visible = true
         m.stats.text = "Couldn't load this item. Press Back."
@@ -36,6 +100,14 @@ sub onMetadata(event as object)
     m.item = items[0]
     m.media = m.item.Media[0]
     m.part = m.media.Part[0]
+    m.titleLabel.text = displayTitle(m.item)
+    if strOr(m.item.type, "") = "episode"
+        m.subLabel.text = "S" + strOr(m.item.parentIndex, "0") + " E" + strOr(m.item.index, "0") + " · " + strOr(m.item.title, "")
+        show = strOr(m.item.grandparentRatingKey, "")
+        if show <> "" then startRequest(serverRequest("/library/metadata/" + show + "/allLeaves", [["X-Plex-Container-Start", 0], ["X-Plex-Container-Size", 2000]]), "onEpisodes")
+    else
+        m.subLabel.text = strOr(m.item.year, "")
+    end if
     ' An episode plays in the language picked for its show, when it has a track in it. The
     ' server is told first, so a converted stream carries that track too.
     key = showKeyOf(m.item)
@@ -43,15 +115,26 @@ sub onMetadata(event as object)
         pref = preferLanguageOf(m.item, regRead("audioLang-" + key))
         if pref <> invalid
             selectAudioIn(m.item, pref.id)
-            req = serverRequest("/library/parts/" + anyToStr(m.part.id), [["audioStreamID", anyToStr(pref.id)], ["allParts", "1"]])
-            req.method = "PUT"
-            req.parse = ""
-            req.timeout = 5000
-            startRequest(req, "beginPlayback")
+            putPart([["audioStreamID", anyToStr(pref.id)], ["allParts", "1"]], "beginPlayback")
             return
         end if
     end if
     beginPlayback()
+end sub
+
+sub onEpisodes(event as object)
+    if m.item = invalid then return
+    m.around = episodesAround(listItemsOf(event.getData().json), m.ratingKey)
+    updateButtons()
+end sub
+
+' Tells the server about an audio or subtitle choice, then calls [callback].
+sub putPart(params as object, callback as string)
+    req = serverRequest("/library/parts/" + anyToStr(m.part.id), params)
+    req.method = "PUT"
+    req.parse = ""
+    req.timeout = 5000
+    startRequest(req, callback)
 end sub
 
 sub beginPlayback()
@@ -64,7 +147,7 @@ end sub
 
 ' "direct", "audio" (server converts audio), "all" (server converts video too) or "quality".
 function chooseMode() as string
-    if m.global.quality > 0 then return "quality"
+    if m.quality > 0 then return "quality"
     fmt = streamFormatFor(strOr(m.part.container, strOr(m.media.container, "")))
     di = CreateObject("roDeviceInfo")
     vq = { Codec: rokuVideoCodec(m.media.videoCodec) }
@@ -101,25 +184,36 @@ sub play(startSeconds as integer)
     title = displayTitle(m.item)
     if strOr(m.item.type, "") = "episode" then title = title + " · " + episodeCode(m.item) + " · " + strOr(m.item.title, "")
     c.title = title
+    chosenSub = chosenSubtitleOf(m.item)
+    m.subtitleUrl = ""
     if m.mode = "direct"
         c.url = directPlayUrl(srv, m.part)
         c.streamFormat = streamFormatFor(strOr(m.part.container, strOr(m.media.container, "")))
+        ' Subtitles kept next to the file: Roku downloads and shows SRT and WebVTT itself.
+        if chosenSub <> invalid and isRokuSubtitleFile(chosenSub)
+            m.subtitleUrl = withQuery(srv.uri + chosenSub.key, [["X-Plex-Token", srv.token]])
+            c.SubtitleTracks = [{ Language: iso3(strOr(chosenSub.languageCode, strOr(chosenSub.languageTag, ""))), Description: subtitleLabelOf(chosenSub), TrackName: m.subtitleUrl }]
+        end if
     else
-        opts = { copyVideo: true, copyAudio: true }
+        opts = { copyVideo: true, copyAudio: true, burnSubtitles: chosenSub <> invalid }
         if m.mode = "audio" then opts.copyAudio = false
         if m.mode = "all"
-            opts = { copyVideo: false, copyAudio: false, maxKbps: 20000, maxResolution: "1920x1080" }
+            opts = { copyVideo: false, copyAudio: false, maxKbps: 20000, maxResolution: "1920x1080", burnSubtitles: chosenSub <> invalid }
         else if m.mode = "quality"
-            opts.maxKbps = m.global.quality
+            opts.maxKbps = m.quality
         end if
         c.url = transcodeUrl(srv, appClientId(), m.ratingKey, opts)
         c.streamFormat = "hls"
     end if
     c.PlayStart = startSeconds
+    m.position = startSeconds
     m.audioDone = false
+    m.subtitleDone = false
     m.video.content = c
     m.video.control = "play"
+    applySubtitles()
     updateStats()
+    updateProgress()
 end sub
 
 sub onState()
@@ -128,9 +222,14 @@ sub onState()
         report("playing")
     else if st = "paused"
         report("paused")
+        showOsd()
     else if st = "finished"
         report("stopped")
-        navigate({ to: "back" })
+        if m.autoPlay and m.around.next <> invalid
+            loadItem(strOr(m.around.next.ratingKey, ""), true)
+        else
+            navigate({ to: "back" })
+        end if
     else if st = "error"
         nextMode = ""
         if m.mode = "direct"
@@ -147,11 +246,12 @@ sub onState()
             m.stats.text = "Couldn't play this: " + strOr(m.video.errorMsg, "unknown error") + Chr(10) + "Press Back."
         end if
     end if
+    updateButtons()
     updateStats()
 end sub
 
-' The original file has every audio track: play the one picked on the details page. (A
-' converted stream has only that one.)
+' The original file has every audio track: play the one picked. (A converted stream has only
+' that one.)
 sub onAudioTracks()
     if m.audioDone = true or m.mode <> "direct" or m.item = invalid then return
     tracks = m.video.availableAudioTracks
@@ -177,8 +277,46 @@ sub onAudioTracks()
     if pick <> invalid and strOr(m.video.currentAudioTrack, "") <> strOr(pick.Track, "") then m.video.audioTrack = pick.Track
 end sub
 
+sub onSubtitleTracks()
+    applySubtitles()
+end sub
+
+' Shows the chosen subtitles, or none. In the original file: a kept-alongside file (added in
+' play), else the file's own track in that language; if Roku has no such track, the server
+' draws them into the picture instead. A converted stream already has them drawn in.
+sub applySubtitles()
+    if m.item = invalid then return
+    chosenSub = chosenSubtitleOf(m.item)
+    if chosenSub = invalid or m.mode <> "direct"
+        m.video.subtitleTrack = ""
+        if chosenSub = invalid then m.video.globalCaptionMode = "Off"
+        return
+    end if
+    if m.subtitleUrl <> ""
+        m.video.subtitleTrack = m.subtitleUrl
+        m.video.globalCaptionMode = "On"
+        return
+    end if
+    tracks = m.video.availableSubtitleTracks
+    if tracks = invalid or tracks.Count() = 0 then return
+    if m.subtitleDone = true then return
+    m.subtitleDone = true
+    want = iso3(strOr(chosenSub.languageCode, strOr(chosenSub.languageTag, "")))
+    for each t in tracks
+        if want <> "" and iso3(strOr(t.Language, "")) = want
+            m.video.subtitleTrack = t.TrackName
+            m.video.globalCaptionMode = "On"
+            return
+        end if
+    end for
+    m.why = "subtitles drawn by the server"
+    m.mode = "all"
+    play(Int(m.position))
+end sub
+
 sub onPosition()
     m.position = m.video.position
+    updateProgress()
 end sub
 
 sub onTick()
@@ -209,17 +347,450 @@ sub updateStats()
     m.stats.text = text
 end sub
 
-function onKeyEvent(key as string, press as boolean) as boolean
-    if press and key = "options"
+' ---- Controls ------------------------------------------------------------------------------
+
+' Left group from x 90, right group ending at x 1830. Each button: a circle behind (shown when
+' focused, and always faintly for Play) and the icon.
+sub buildButtons()
+    m.buttonSpecs = [
+        { id: "prev", x: 90 }, { id: "back10", x: 186 }, { id: "play", x: 282, big: true }, { id: "fwd30", x: 398 },
+        { id: "next", x: 494 }, { id: "stop", x: 590 },
+        { id: "audio", x: 1478 }, { id: "subtitles", x: 1574 }, { id: "settings", x: 1670 }, { id: "info", x: 1766 }
+    ]
+    m.buttonNodes = []
+    holder = m.top.findNode("buttons")
+    for each b in m.buttonSpecs
+        size = 76
+        if b.big = true then size = 92
+        g = holder.createChild("Group")
+        g.translation = [b.x, 38 - size / 2]
+        ring = g.createChild("Poster")
+        ring.uri = "pkg:/images/player/circle.png"
+        ring.width = size
+        ring.height = size
+        icon = g.createChild("Poster")
+        isz = Int(size * 0.6)
+        icon.uri = "pkg:/images/player/" + b.id + ".png"
+        icon.width = isz
+        icon.height = isz
+        icon.translation = [(size - isz) / 2, (size - isz) / 2]
+        m.buttonNodes.Push({ group: g, ring: ring, icon: icon, spec: b })
+    end for
+    m.focusIndex = 2
+    m.onSeekBar = false
+    updateButtons()
+end sub
+
+function buttonEnabled(i as integer) as boolean
+    id = m.buttonSpecs[i].id
+    if id = "prev" then return m.around <> invalid and m.around.previous <> invalid
+    if id = "next" then return m.around <> invalid and m.around.next <> invalid
+    return true
+end function
+
+sub updateButtons()
+    if m.buttonNodes = invalid then return
+    playing = m.video.state = "playing" or m.video.state = "buffering"
+    for i = 0 to m.buttonNodes.Count() - 1
+        b = m.buttonNodes[i]
+        focused = (not m.onSeekBar) and i = m.focusIndex
+        if b.spec.id = "play"
+            if playing then b.icon.uri = "pkg:/images/player/pause.png" else b.icon.uri = "pkg:/images/player/play.png"
+        end if
+        if focused
+            b.ring.visible = true
+            b.ring.blendColor = m.t.primary
+            b.ring.opacity = 1
+        else if b.spec.big = true
+            b.ring.visible = true
+            b.ring.blendColor = "0xFFFFFFFF"
+            b.ring.opacity = 0.18
+        else
+            b.ring.visible = false
+        end if
+        if not buttonEnabled(i)
+            b.icon.opacity = 0.3
+        else if b.spec.id = "info" and m.stats.visible and not focused
+            b.icon.opacity = 1
+            b.icon.blendColor = m.t.primary
+        else
+            b.icon.opacity = 1
+            b.icon.blendColor = "0xFFFFFFFF"
+        end if
+    end for
+    if m.onSeekBar
+        m.knob.width = 30
+        m.knob.height = 30
+        m.track.height = 12
+        m.played.height = 12
+    else
+        m.knob.width = 24
+        m.knob.height = 24
+        m.track.height = 8
+        m.played.height = 8
+    end if
+    updateProgress()
+    m.hint.text = labelOf(m.buttonSpecs[m.focusIndex].id)
+    if m.onSeekBar then m.hint.text = "Left: back 10 s    Right: on 30 s"
+end sub
+
+function labelOf(id as string) as string
+    names = { prev: "Previous episode", back10: "Back 10 seconds", play: "Play / pause", fwd30: "Forward 30 seconds", next: "Next episode", stop: "Stop", audio: "Audio", subtitles: "Subtitles", settings: "Playback settings", info: "Playback info" }
+    return names[id]
+end function
+
+function durationSeconds() as float
+    d = m.video.duration
+    if d = invalid or d <= 0
+        if m.item <> invalid then d = numOr(m.item.duration, 0) / 1000 else d = 0
+    end if
+    return d
+end function
+
+sub updateProgress()
+    if m.played = invalid then return
+    d = durationSeconds()
+    at = m.position
+    if at = invalid then at = 0
+    frac = 0
+    if d > 0 then frac = at / d
+    if frac > 1 then frac = 1
+    if frac < 0 then frac = 0
+    w = Int(1740 * frac)
+    m.played.width = w
+    m.knob.translation = [90 + w - m.knob.width / 2, 880 - m.knob.height / 2]
+    m.elapsed.text = clockOf(at)
+    if d > 0 then m.remaining.text = "-" + clockOf(d - at) else m.remaining.text = ""
+end sub
+
+sub showOsd()
+    if not m.osd.visible
+        m.osd.visible = true
+        m.focusIndex = 2
+        m.onSeekBar = false
+        updateButtons()
+    end if
+    m.hideTimer.control = "stop"
+    m.hideTimer.control = "start"
+end sub
+
+sub hideOsd()
+    m.osd.visible = false
+end sub
+
+sub onHideTimer()
+    if m.video.state = "playing" and not m.panel.visible then hideOsd()
+end sub
+
+sub togglePause()
+    if m.video.state = "playing" or m.video.state = "buffering"
+        m.video.control = "pause"
+    else if m.video.state = "paused"
+        m.video.control = "resume"
+    else if m.item <> invalid
+        play(Int(m.position))
+    end if
+end sub
+
+sub seekBy(seconds as integer)
+    d = durationSeconds()
+    target = m.position + seconds
+    if target < 0 then target = 0
+    if d > 0 and target > d - 1 then target = d - 1
+    m.position = target
+    m.video.seek = target
+    updateProgress()
+end sub
+
+sub activate(id as string)
+    if not buttonEnabled(m.focusIndex) then return
+    if id = "prev"
+        loadItem(strOr(m.around.previous.ratingKey, ""), false)
+    else if id = "next"
+        loadItem(strOr(m.around.next.ratingKey, ""), false)
+    else if id = "back10"
+        seekBy(-10)
+    else if id = "fwd30"
+        seekBy(30)
+    else if id = "play"
+        togglePause()
+    else if id = "stop"
+        navigate({ to: "back" })
+    else if id = "audio"
+        openPanel("audio")
+    else if id = "subtitles"
+        openPanel("subtitles")
+    else if id = "settings"
+        openPanel("settings")
+    else if id = "info"
         m.stats.visible = not m.stats.visible
         updateStats()
+    end if
+    updateButtons()
+end sub
+
+' ---- Side menu -----------------------------------------------------------------------------
+
+sub openPanel(kind as string)
+    if m.item = invalid then return
+    m.panelKind = kind
+    m.panelIds = []
+    titles = { audio: "Audio", subtitles: "Subtitles", settings: "Playback settings", quality: "Quality" }
+    m.panelTitle.text = titles[kind]
+    root = CreateObject("roSGNode", "ContentNode")
+    focus = 0
+    if kind = "audio"
+        cur = chosenAudioOf(m.item)
+        for each s in audioStreamsOf(m.item)
+            text = trackLabelOf(s)
+            if cur <> invalid and anyToStr(s.id) = anyToStr(cur.id)
+                text = text + "  (current)"
+                focus = m.panelIds.Count()
+            end if
+            addPanelRow(root, anyToStr(s.id), text)
+        end for
+    else if kind = "subtitles"
+        cur = chosenSubtitleOf(m.item)
+        text = "Off"
+        if cur = invalid then text = "Off  (current)"
+        addPanelRow(root, "0", text)
+        for each s in subtitleStreamsOf(m.item)
+            text = subtitleLabelOf(s)
+            if cur <> invalid and anyToStr(s.id) = anyToStr(cur.id)
+                text = text + "  (current)"
+                focus = m.panelIds.Count()
+            end if
+            addPanelRow(root, anyToStr(s.id), text)
+        end for
+    else if kind = "settings"
+        addPanelRow(root, "quality", "Quality: " + qualityName(m.quality))
+        a = chosenAudioOf(m.item)
+        an = "—"
+        if a <> invalid then an = languageOf(a)
+        addPanelRow(root, "audio", "Audio: " + an)
+        sname = "Off"
+        sb = chosenSubtitleOf(m.item)
+        if sb <> invalid then sname = languageOf(sb)
+        addPanelRow(root, "subtitles", "Subtitles: " + sname)
+        onOff = "Off"
+        if m.autoPlay then onOff = "On"
+        addPanelRow(root, "autoplay", "Auto play next episode: " + onOff)
+    else if kind = "quality"
+        for each q in qualityChoices()
+            text = q[1]
+            if q[0] = m.quality
+                text = text + "  (current)"
+                focus = m.panelIds.Count()
+            end if
+            addPanelRow(root, q[0].ToStr(), text)
+        end for
+    end if
+    m.panelList.content = root
+    m.panelList.jumpToItem = focus
+    m.panel.visible = true
+    m.panelList.setFocus(true)
+    showOsd()
+end sub
+
+sub addPanelRow(root as object, id as string, text as string)
+    n = root.createChild("ContentNode")
+    n.title = text
+    m.panelIds.Push(id)
+end sub
+
+sub closePanel()
+    m.panel.visible = false
+    m.top.setFocus(true)
+    showOsd()
+end sub
+
+function qualityChoices() as object
+    return [[0, "Original"], [20000, "20 Mbps"], [12000, "12 Mbps"], [8000, "8 Mbps"], [4000, "4 Mbps"], [2000, "2 Mbps"]]
+end function
+
+function qualityName(kbps as integer) as string
+    for each q in qualityChoices()
+        if q[0] = kbps then return q[1]
+    end for
+    return Int(kbps / 1000).ToStr() + " Mbps"
+end function
+
+sub onPanelPick()
+    id = m.panelIds[m.panelList.itemSelected]
+    kind = m.panelKind
+    if kind = "settings"
+        if id = "autoplay"
+            m.autoPlay = not m.autoPlay
+            if m.autoPlay then regWrite("autoPlay", "1") else regWrite("autoPlay", "0")
+            openPanel("settings")
+            m.panelList.jumpToItem = 3
+        else
+            openPanel(id)
+        end if
+        return
+    end if
+    closePanel()
+    if kind = "audio" then pickAudio(id)
+    if kind = "subtitles" then pickSubtitle(id)
+    if kind = "quality" then pickQuality(Val(id, 10))
+end sub
+
+' Saves the pick on the server (other Plex apps and server conversion use it too) and, for an
+' episode, remembers the language for the whole show. The original file switches track here;
+' a converted stream starts again with the new one.
+sub pickAudio(id as string)
+    cur = chosenAudioOf(m.item)
+    if cur <> invalid and anyToStr(cur.id) = id then return
+    selectAudioIn(m.item, id)
+    a = chosenAudioOf(m.item)
+    key = showKeyOf(m.item)
+    if key <> "" and a <> invalid then regWrite("audioLang-" + key, languageKeyOf(a))
+    if m.mode = "direct"
+        putPart([["audioStreamID", id], ["allParts", "1"]], "ignore")
+        m.audioDone = false
+        onAudioTracks()
+    else
+        putPart([["audioStreamID", id], ["allParts", "1"]], "restartHere")
+    end if
+end sub
+
+sub pickSubtitle(id as string)
+    cur = chosenSubtitleOf(m.item)
+    curId = "0"
+    if cur <> invalid then curId = anyToStr(cur.id)
+    if curId = id then return
+    selectSubtitleIn(m.item, id)
+    now = chosenSubtitleOf(m.item)
+    ' A converted stream has them drawn in, and a kept-alongside file is added when playback
+    ' starts: both start again. The file's own tracks switch here.
+    again = m.mode <> "direct" or (now <> invalid and isRokuSubtitleFile(now)) or (cur <> invalid and isRokuSubtitleFile(cur))
+    if again
+        putPart([["subtitleStreamID", id], ["allParts", "1"]], "restartHere")
+    else
+        putPart([["subtitleStreamID", id], ["allParts", "1"]], "ignore")
+        m.subtitleDone = false
+        applySubtitles()
+    end if
+end sub
+
+sub pickQuality(kbps as integer)
+    if kbps = m.quality then return
+    m.quality = kbps
+    m.mode = chooseMode()
+    play(Int(m.position))
+end sub
+
+sub restartHere()
+    m.mode = chooseMode()
+    play(Int(m.position))
+end sub
+
+' ---- Remote --------------------------------------------------------------------------------
+
+' Controls hidden: OK, Up or Down bring them up; Left/Right skip back 10 s and on 30 s.
+' Controls up: Left/Right move between buttons (or skip, on the progress line), Up/Down move
+' between the buttons and the progress line. * opens playback settings. Back closes the menu,
+' then the controls, then the player.
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press then return false
+    if m.panel.visible
+        if key = "back" or key = "left"
+            if m.panelKind = "quality" or ((m.panelKind = "audio" or m.panelKind = "subtitles") and m.fromSettings = true)
+                m.fromSettings = false
+                openPanel("settings")
+            else
+                closePanel()
+            end if
+            return true
+        end if
+        showOsd()
         return true
     end if
-    return false
+    if key = "play"
+        togglePause()
+        showOsd()
+        return true
+    else if key = "rewind" or key = "instantreplay"
+        seekBy(-10)
+        showOsd()
+        return true
+    else if key = "fastforward"
+        seekBy(30)
+        showOsd()
+        return true
+    else if key = "options"
+        m.fromSettings = true
+        openPanel("settings")
+        return true
+    end if
+    if not m.osd.visible
+        if key = "OK" or key = "up" or key = "down"
+            showOsd()
+            return true
+        else if key = "left"
+            seekBy(-10)
+            showOsd()
+            return true
+        else if key = "right"
+            seekBy(30)
+            showOsd()
+            return true
+        end if
+        return false
+    end if
+    showOsd()
+    if key = "back"
+        if m.video.state = "playing"
+            hideOsd()
+            return true
+        end if
+        return false
+    end if
+    if m.onSeekBar
+        if key = "left"
+            seekBy(-10)
+        else if key = "right"
+            seekBy(30)
+        else if key = "down"
+            m.onSeekBar = false
+        else if key = "OK"
+            togglePause()
+        end if
+        updateButtons()
+        return true
+    end if
+    if key = "left" or key = "right"
+        stepFocus(key = "right")
+    else if key = "up"
+        m.onSeekBar = true
+    else if key = "OK"
+        id = m.buttonSpecs[m.focusIndex].id
+        m.fromSettings = false
+        if id = "settings" then m.fromSettings = true
+        activate(id)
+        if id = "settings" then m.fromSettings = true
+    end if
+    updateButtons()
+    return true
 end function
+
+' The next button along that can be pressed.
+sub stepFocus(forward as boolean)
+    i = m.focusIndex
+    n = m.buttonSpecs.Count()
+    for k = 1 to n
+        if forward then i = i + 1 else i = i - 1
+        if i < 0 or i >= n then return
+        if buttonEnabled(i)
+            m.focusIndex = i
+            return
+        end if
+    end for
+end sub
 
 sub closeScreen()
     if m.timer <> invalid then m.timer.control = "stop"
+    if m.hideTimer <> invalid then m.hideTimer.control = "stop"
     if m.video <> invalid
         report("stopped")
         m.video.control = "stop"

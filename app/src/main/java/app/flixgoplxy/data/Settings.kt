@@ -144,6 +144,12 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit { it[stringPreferencesKey("audio_lang_$showKey")] = language }
 
     suspend fun setLastSeenVersion(v: String) = context.dataStore.edit { it[Keys.lastSeenVersion] = v }
+    /** Whether the next episode starts by itself when one finishes (on unless switched off). */
+    suspend fun autoPlayNext(): Boolean =
+        context.dataStore.data.first()[androidx.datastore.preferences.core.booleanPreferencesKey("auto_play_next")] ?: true
+    suspend fun setAutoPlayNext(on: Boolean) =
+        context.dataStore.edit { it[androidx.datastore.preferences.core.booleanPreferencesKey("auto_play_next")] = on }
+
     suspend fun setUseMpv(on: Boolean) = context.dataStore.edit { it[Keys.useMpv] = on }
     suspend fun setTheme(id: String) = context.dataStore.edit { it[Keys.theme] = id }
     suspend fun setMaxBitrate(kbps: Int) = context.dataStore.edit { it[Keys.maxBitrate] = kbps.coerceAtLeast(0) }

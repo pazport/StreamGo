@@ -16,6 +16,7 @@ sub Main()
     testFileDetails()
     testCaseClashes()
     testHomeRows()
+    testPlayerHelpers()
     print "TESTS " + m.count.ToStr() + " FAILURES " + m.failures.ToStr()
 end sub
 
@@ -261,4 +262,26 @@ sub testHomeRows()
     check("hub items direct", hubItemsOf({ MediaContainer: { Metadata: [{ title: "x" }] } }).Count() = 1)
     check("hub items in hub", hubItemsOf({ MediaContainer: { Hub: [{ title: "h", Metadata: [{ title: "x" }, { title: "y" }] }] } }).Count() = 2)
     check("section ids", sectionIds([{ key: "1" }, { key: "4" }]) = "1,4")
+end sub
+
+sub testPlayerHelpers()
+    eps = [
+        { ratingKey: "s1e2", type: "episode", parentIndex: 1, index: 2 },
+        { ratingKey: "sp1", type: "episode", parentIndex: 0, index: 1 },
+        { ratingKey: "s2e1", type: "episode", parentIndex: 2, index: 1 },
+        { ratingKey: "s1e1", type: "episode", parentIndex: 1, index: 1 }
+    ]
+    a = episodesAround(eps, "s1e2")
+    check("previous episode", a.previous.ratingKey = "s1e1")
+    check("next episode across seasons", a.next.ratingKey = "s2e1")
+    check("no next at the end", episodesAround(eps, "s2e1").next = invalid)
+    check("clock", clockOf(65) = "1:05" and clockOf(3725) = "1:02:05" and clockOf(-3) = "0:00")
+    item = { Media: [{ Part: [{ Stream: [{ id: 31, streamType: 3, codec: "srt", language: "English", key: "/library/streams/31" }, { id: 32, streamType: 3, codec: "pgs", languageCode: "fre", forced: true }] }] }] }
+    check("no subtitles chosen", chosenSubtitleOf(item) = invalid)
+    selectSubtitleIn(item, "32")
+    check("subtitle chosen", chosenSubtitleOf(item).id = 32)
+    check("subtitle label", subtitleLabelOf(chosenSubtitleOf(item)) = "French · PGS · Forced")
+    check("roku shows srt files", isRokuSubtitleFile(subtitleStreamsOf(item)[0]) and not isRokuSubtitleFile(subtitleStreamsOf(item)[1]))
+    selectSubtitleIn(item, "0")
+    check("subtitles off", chosenSubtitleOf(item) = invalid)
 end sub

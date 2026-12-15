@@ -14,6 +14,32 @@ object MediaInfo {
         return all.firstOrNull { it.selected == true } ?: all.firstOrNull { it.default == true } ?: all.firstOrNull()
     }
 
+    fun subtitleStreams(item: Metadata): List<Stream> = part(item)?.streams.orEmpty().filter { it.streamType == 3 }
+
+    /** The subtitles this user has switched on for the file, if any. */
+    fun chosenSubtitle(item: Metadata): Stream? = subtitleStreams(item).firstOrNull { it.selected == true }
+
+    /** Subtitles inside the file, in file order (how players number them); kept-alongside files aren't. */
+    fun embeddedSubtitleOrdinal(item: Metadata, s: Stream): Int =
+        if (s.key != null) -1 else subtitleStreams(item).filter { it.key == null }.indexOfFirst { it.id == s.id }
+
+    /** [item] with [streamId] as its subtitles (0: none). */
+    fun withSelectedSubtitle(item: Metadata, streamId: Long): Metadata = item.copy(media = item.media.mapIndexed { mi, m ->
+        if (mi != 0) m else m.copy(parts = m.parts.mapIndexed { pi, p ->
+            if (pi != 0) p else p.copy(streams = p.streams.map { s ->
+                if (s.streamType == 3) s.copy(selected = s.id == streamId) else s
+            })
+        })
+    })
+
+    /** "English · SRT · Forced". */
+    fun subtitleLabel(s: Stream): String = listOfNotNull(
+        language(s) ?: "Unknown",
+        s.title?.takeIf { it.isNotBlank() && !it.equals(language(s), true) },
+        s.codec?.uppercase(),
+        if (s.forced == true) "Forced" else null,
+    ).joinToString(" · ")
+
     /** "4K Dolby Vision", "1080p HDR", "720p". */
     fun quality(item: Metadata): String? {
         val media = item.media.firstOrNull() ?: return null

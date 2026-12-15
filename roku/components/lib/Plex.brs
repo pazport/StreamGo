@@ -171,7 +171,7 @@ function directPlayUrl(server as object, part as object) as string
     return withQuery(server.uri + part.key, [["X-Plex-Token", server.token]])
 end function
 
-' HLS from the server's transcoder. opts: maxKbps, copyVideo, copyAudio, maxResolution.
+' HLS from the server's transcoder. opts: maxKbps, copyVideo, copyAudio, maxResolution, burnSubtitles.
 ' Plex picks what Roku can play from its Roku profile (X-Plex-Platform=Roku).
 function transcodeUrl(server as object, clientId as string, ratingKey as string, opts as object) as string
     copyVideo = not (opts.copyVideo <> invalid and not isTrue(opts.copyVideo))
@@ -195,6 +195,8 @@ function transcodeUrl(server as object, clientId as string, ratingKey as string,
         ["X-Plex-Token", server.token]
     ]
     if opts.maxResolution <> invalid then params.Push(["videoResolution", opts.maxResolution])
+    ' The subtitles picked for this user, drawn into the picture (opts.burnSubtitles).
+    if isTrue(opts.burnSubtitles) then params.Push(["subtitles", "burn"]) else params.Push(["subtitles", "none"])
     return withQuery(server.uri + "/video/:/transcode/universal/start.m3u8", params)
 end function
 
@@ -1277,4 +1279,88 @@ function sectionIds(sections as object) as string
         ids.Push(strOr(s.key, ""))
     end for
     return ids.Join(",")
+end function
+
+' ---- Player menus (match the Android app's PlayerMenus) -------------------------------------
+
+function subtitleStreamsOf(item as object) as object
+    return streamsOfType(item, 3)
+end function
+
+' The subtitles this user has switched on, or invalid.
+function chosenSubtitleOf(item as object) as dynamic
+    for each s in subtitleStreamsOf(item)
+        if isTrue(s.selected) then return s
+    end for
+    return invalid
+end function
+
+' Marks [id] as the chosen subtitles ("0" or 0: none).
+sub selectSubtitleIn(item as object, id as dynamic)
+    for each s in subtitleStreamsOf(item)
+        s.selected = (anyToStr(s.id) = anyToStr(id))
+    end for
+end sub
+
+' "English · SRT · Forced".
+function subtitleLabelOf(s as object) as string
+    lang = languageOf(s)
+    if lang = "" then lang = "Unknown"
+    parts = [lang]
+    t = strOr(s.title, "")
+    if t <> "" and LCase(t) <> LCase(lang) then parts.Push(t)
+    c = strOr(s.codec, "")
+    if c <> "" then parts.Push(UCase(c))
+    if isTrue(s.forced) then parts.Push("Forced")
+    return parts.Join(" · ")
+end function
+
+' Roku can show these kept-alongside subtitle files itself.
+function isRokuSubtitleFile(s as object) as boolean
+    c = LCase(strOr(s.codec, ""))
+    return strOr(s.key, "") <> "" and (c = "srt" or c = "subrip" or c = "vtt" or c = "webvtt")
+end function
+
+' The episodes before and after [ratingKey] in [all], in season and episode order. Specials
+' (season 0) only count when the current episode is one. { previous, next }, either invalid.
+function episodesAround(all as object, ratingKey as string) as object
+    out = { previous: invalid, next: invalid }
+    current = invalid
+    for each e in all
+        if strOr(e.type, "") = "episode" and strOr(e.ratingKey, "") = ratingKey then current = e
+    end for
+    if current = invalid then return out
+    special = numOr(current.parentIndex, 1) = 0
+    list = []
+    for each e in all
+        if strOr(e.type, "") = "episode" and (special or numOr(e.parentIndex, 1) <> 0)
+            e.sortKey = numOr(e.parentIndex, 0) * 100000 + numOr(e.index, 0)
+            list.Push(e)
+        end if
+    end for
+    list.SortBy("sortKey")
+    for i = 0 to list.Count() - 1
+        if strOr(list[i].ratingKey, "") = ratingKey
+            if i > 0 then out.previous = list[i - 1]
+            if i < list.Count() - 1 then out.next = list[i + 1]
+            exit for
+        end if
+    end for
+    return out
+end function
+
+' "1:02:03" or "4:05" for [seconds].
+function clockOf(seconds as dynamic) as string
+    t = Int(numOr(seconds, 0))
+    if t < 0 then t = 0
+    h = Int(t / 3600)
+    mm = Int((t mod 3600) / 60)
+    ss = t mod 60
+    if h > 0 then return h.ToStr() + ":" + twoDigits(mm) + ":" + twoDigits(ss)
+    return mm.ToStr() + ":" + twoDigits(ss)
+end function
+
+function twoDigits(n as integer) as string
+    if n < 10 then return "0" + n.ToStr()
+    return n.ToStr()
 end function

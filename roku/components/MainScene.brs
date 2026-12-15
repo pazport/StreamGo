@@ -197,11 +197,25 @@ sub applyTheme()
     m.top.backgroundUri = ""
 end sub
 
-' Screens read the theme when they're built, so rebuild: Home, then Settings again.
+' Screens read the theme when they're built, so rebuild: Home, then Settings again. Not
+' straight away: the theme is set from the Settings screen's own handler, and a Roku can close
+' the channel when a screen is taken down while its code is still running. A moment later it
+' has finished.
 sub onThemeChanged()
     applyTheme()
+    if m.themeTimer = invalid
+        m.themeTimer = CreateObject("roSGNode", "Timer")
+        m.themeTimer.duration = 0.1
+        m.themeTimer.repeat = false
+        m.themeTimer.observeField("fire", "rebuildForTheme")
+        m.top.appendChild(m.themeTimer)
+    end if
+    m.themeTimer.control = "start"
+end sub
+
+sub rebuildForTheme()
     resetTo("HomeScreen", {})
-    push("SettingsScreen", {})
+    push("SettingsScreen", { themes: true })
 end sub
 
 function push(name as string, params as object) as object

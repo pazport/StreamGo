@@ -11,9 +11,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.ImageButton
-import android.widget.LinearLayout
-import android.widget.SeekBar
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.core.view.WindowCompat
@@ -24,7 +21,10 @@ import app.flixgoplxy.FlixApp
 import app.flixgoplxy.R
 import app.flixgoplxy.data.AppSettings
 import app.flixgoplxy.data.Diagnostics
+import app.flixgoplxy.data.MediaInfo
 import app.flixgoplxy.data.Metadata
+import app.flixgoplxy.ui.theme.Flix
+import app.flixgoplxy.ui.theme.Themes
 import app.flixgoplxy.data.PlexClient
 import dev.jdtech.mpv.MPVLib
 import kotlinx.coroutines.Job
@@ -38,7 +38,7 @@ import java.io.File
  * main player can't decode. If mpv can't play the file either, it hands over to the main
  * player in server-conversion mode at the same position.
  */
-class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.EventObserver {
+class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.EventObserver, ControlsHost {
 
     companion object {
         private const val EXTRA_RATING_KEY = "ratingKey"
@@ -62,12 +62,11 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
     private var mpv: MPVLib? = null
     private lateinit var surface: SurfaceView
     private lateinit var stats: TextView
-    private lateinit var titleView: TextView
-    private lateinit var topBar: LinearLayout
-    private lateinit var bottomBar: LinearLayout
-    private lateinit var playPause: ImageButton
-    private lateinit var seek: SeekBar
-    private lateinit var timeLabel: TextView
+    private val controls = ControlsState()
+    private var around = app.flixgoplxy.data.Episodes.Around(null, null)
+    private var uiJob: Job? = null
+    /** Moved on to another player (or episode): that one reports from here on. */
+    private var handedOn = false
 
     private var settings: AppSettings? = null
     private var server: PlexClient.Server? = null
@@ -112,76 +111,24 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
     private fun buildViews() {
         surface = SurfaceView(this).apply {
             holder.addCallback(this@MpvPlayerActivity)
-            setOnClickListener { toggleControls() }
         }
         stats = TextView(this).apply {
             setTextColor(0xCCFFFFFF.toInt()); textSize = 12f
             setShadowLayer(4f, 0f, 0f, 0xFF000000.toInt())
             setPadding(24, 24, 24, 24)
         }
-        val back = ImageButton(this).apply {
-            setImageResource(R.drawable.ic_arrow_back)
-            setBackgroundResource(R.drawable.bg_round_button)
-            contentDescription = "Back"
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            setOnClickListener { finish() }
-        }
-        titleView = TextView(this).apply {
-            setTextColor(0xFFFFFFFF.toInt()); textSize = 18f; maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            setShadowLayer(4f, 0f, 0f, 0xFF000000.toInt())
-            setPadding(dp(14), 0, 0, 0)
-        }
-        topBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            addView(back, LinearLayout.LayoutParams(dp(48), dp(48)))
-            addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        }
-        playPause = ImageButton(this).apply {
-            setImageResource(android.R.drawable.ic_media_pause)
-            setBackgroundResource(R.drawable.bg_round_button)
-            contentDescription = "Play or pause"
-            setOnClickListener { togglePause() }
-        }
-        seek = SeekBar(this).apply {
-            max = 1000
-            isFocusable = true
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
-                    if (fromUser) timeLabel.text = "${MpvConfig.clock(duration * progress / 1000)} / ${MpvConfig.clock(duration)}"
-                }
-                override fun onStartTrackingTouch(bar: SeekBar) { seekingByUser = true }
-                override fun onStopTrackingTouch(bar: SeekBar) {
-                    seekingByUser = false
-                    if (duration > 0) mpv?.command(arrayOf("seek", "%.3f".format(java.util.Locale.US, duration * bar.progress / 1000), "absolute"))
-                }
-            })
-        }
-        timeLabel = TextView(this).apply {
-            setTextColor(0xFFFFFFFF.toInt()); textSize = 14f
-            setShadowLayer(4f, 0f, 0f, 0xFF000000.toInt())
-        }
-        bottomBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(8), dp(24), dp(20))
-            setBackgroundColor(0x66000000)
-            addView(playPause, LinearLayout.LayoutParams(dp(48), dp(48)))
-            addView(seek, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(timeLabel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        stats.visibility = View.GONE
+        val overlay = androidx.compose.ui.platform.ComposeView(this).apply {
+            setContent { PlayerControls(controls, this@MpvPlayerActivity) }
         }
         val root = FrameLayout(this).apply {
             setBackgroundColor(0xFF000000.toInt())
             addView(surface, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
-            addView(stats, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
-            addView(topBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START)
-                .apply { rightMargin = dp(260) })
-            addView(bottomBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+            addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(stats, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END)
+                .apply { topMargin = dp(72) })
         }
         setContentView(root)
-        showControls()
     }
 
     private suspend fun start() {
@@ -195,10 +142,16 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
         val meta = (if (srv != null) runCatching { app.plex.metadata(srv, ratingKey) }.getOrNull() else null)
             ?.let { AudioChoice.apply(app, srv, it) }
         item = meta
-        titleView.text = when {
-            meta == null -> ""
-            meta.type == "episode" -> "${meta.grandparentTitle ?: ""} · S${meta.parentIndex ?: 0} E${meta.index ?: 0} · ${meta.title}"
-            else -> meta.title
+        Flix.palette = Themes.byId(s.theme)
+        PlayerMenus.titles(meta).let { (t, sub) -> controls.title = t; controls.subtitle = sub }
+        controls.autoPlay = app.settings.autoPlayNext()
+        controls.qualityKbps = 0
+        controls.qualityLabel = PlayerChoices.qualityLabel(0)
+        refreshLabels()
+        lifecycleScope.launch {
+            around = PlayerMenus.around(app, srv, meta)
+            controls.hasPrevious = around.previous != null
+            controls.hasNext = around.next != null
         }
         val part = meta?.media?.firstOrNull()?.parts?.firstOrNull()
         url = when {
@@ -228,6 +181,11 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
         val startMs = intent.getLongExtra(EXTRA_POSITION, 0L)
         // The audio track picked on the details page (mpv counts audio tracks from 1).
         AudioChoice.ordinal(meta).takeIf { it >= 0 }?.let { m.setOptionString("aid", (it + 1).toString()) }
+        // Subtitles chosen for this user that are inside the file; none chosen: off. (A file
+        // kept next to the video is added once this one has loaded.)
+        val sub = meta?.let { MediaInfo.chosenSubtitle(it) }
+        val subOrd = if (sub != null && meta != null) MediaInfo.embeddedSubtitleOrdinal(meta, sub) else -1
+        m.setOptionString("sid", if (subOrd >= 0) (subOrd + 1).toString() else "no")
         if (startMs > 0) m.setOptionString("start", "%.3f".format(java.util.Locale.US, startMs / 1000.0))
         m.init()
         m.addObserver(this)
@@ -248,6 +206,15 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
         // The surface may already be there; otherwise surfaceCreated loads the file.
         if (surface.holder.surface?.isValid == true) attach(surface.holder)
 
+        uiJob = lifecycleScope.launch {
+            while (isActive) {
+                controls.positionMs = (timePos * 1000).toLong()
+                controls.durationMs = (duration * 1000).toLong().takeIf { it > 0 } ?: meta?.duration ?: 0
+                controls.bufferedMs = ((timePos + cacheSecs) * 1000).toLong()
+                controls.playing = loaded && !paused
+                delay(250)
+            }
+        }
         tickerJob = lifecycleScope.launch {
             var n = 0
             while (isActive) {
@@ -321,7 +288,7 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
 
     override fun event(eventId: Int) {
         when (eventId) {
-            MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED -> fileLoaded = true
+            MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED -> { fileLoaded = true; runOnUiThread { addExternalSubtitle() } }
             MPVLib.MpvEvent.MPV_EVENT_END_FILE -> runOnUiThread { onEndFile() }
         }
     }
@@ -334,7 +301,11 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
         if (isFinishing || finishing) return
         val nearEnd = duration > 0 && timePos >= duration - 15
         when {
-            fileLoaded && nearEnd -> { report("stopped"); finish() }
+            fileLoaded && nearEnd -> {
+                report("stopped")
+                val next = around.next
+                if (controls.autoPlay && next != null) openEpisode(next, fromStart = true) else finish()
+            }
             !fileLoaded -> handOver("mpv couldn't open it")
             else -> handOver("mpv stopped at ${MpvConfig.clock(timePos)}")
         }
@@ -343,16 +314,12 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
     // ---- UI ----
 
     private fun onPauseChanged() {
-        playPause.setImageResource(if (paused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause)
+        controls.playing = loaded && !paused
         report(if (paused) "paused" else "playing")
-        if (paused) showControls()
+        if (paused) controls.show()
     }
 
     private fun updateUi() {
-        if (!seekingByUser && duration > 0) {
-            seek.progress = (timePos / duration * 1000).toInt().coerceIn(0, 1000)
-            timeLabel.text = "${MpvConfig.clock(timePos)} / ${MpvConfig.clock(duration)}"
-        }
         val res = if (videoW > 0) "${videoW}×$videoH" else "—"
         val decode = when {
             videoCodec.isEmpty() -> ""
@@ -364,55 +331,131 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
         stats.text = "mpv player ($reason)\nBuffered ahead: ${cacheSecs.toInt()}s / ${settings?.bufferAheadSeconds ?: 0}s\n$res$decode$audio$state"
     }
 
-    private fun showControls() {
-        topBar.visibility = View.VISIBLE
-        bottomBar.visibility = View.VISIBLE
-        stats.visibility = View.VISIBLE
-        hideJob?.cancel()
-        hideJob = lifecycleScope.launch {
-            delay(4000)
-            if (!paused) {
-                topBar.visibility = View.GONE
-                bottomBar.visibility = View.GONE
-                stats.visibility = View.GONE
-            }
-        }
+    private fun refreshLabels() {
+        controls.audioLabel = PlayerMenus.audioLabel(item)
+        controls.subtitleLabel = PlayerMenus.subtitleLabel(item)
     }
 
-    private fun toggleControls() {
-        if (bottomBar.visibility == View.VISIBLE) {
-            hideJob?.cancel()
-            topBar.visibility = View.GONE; bottomBar.visibility = View.GONE; stats.visibility = View.GONE
-        } else showControls()
+    /** A chosen subtitle file kept next to the video: mpv downloads and shows it. */
+    private fun addExternalSubtitle() {
+        val meta = item ?: return
+        val srv = server ?: return
+        val sub = MediaInfo.chosenSubtitle(meta)?.takeIf { it.key != null } ?: return
+        mpv?.command(arrayOf("sub-add", (application as FlixApp).plex.subtitleUrl(srv, sub.key!!), "select"))
     }
 
-    private fun togglePause() {
+    private fun openEpisode(ep: Metadata, fromStart: Boolean) {
+        report("stopped")
+        handedOn = true
+        startActivity(PlayerActivity.intent(this, ep.ratingKey, fromStart = fromStart))
+        finish()
+    }
+
+    // ---- ControlsHost: the on-screen buttons ----
+
+    override fun togglePause() {
         mpv?.command(arrayOf("cycle", "pause"))
-        showControls()
     }
 
-    private fun seekBy(seconds: Int) {
-        mpv?.command(arrayOf("seek", seconds.toString(), "relative"))
-        showControls()
+    override fun seekBy(ms: Long) {
+        mpv?.command(arrayOf("seek", "%.3f".format(java.util.Locale.US, ms / 1000.0), "relative"))
+        controls.positionMs = ((timePos * 1000).toLong() + ms).coerceAtLeast(0)
+    }
+
+    override fun seekTo(ms: Long) {
+        mpv?.command(arrayOf("seek", "%.3f".format(java.util.Locale.US, ms / 1000.0), "absolute"))
+    }
+
+    override fun stop() { report("stopped"); handedOn = true; finish() }
+
+    override fun back() = finish()
+
+    override fun previous() { around.previous?.let { openEpisode(it, fromStart = false) } }
+
+    override fun next() { around.next?.let { openEpisode(it, fromStart = false) } }
+
+    override fun audioChoices() = PlayerMenus.audioChoices(item)
+
+    override fun pickAudio(id: String) {
+        val meta = item ?: return
+        val streamId = id.toLongOrNull() ?: return
+        val updated = MediaInfo.withSelectedAudio(meta, streamId)
+        item = updated
+        refreshLabels()
+        AudioChoice.ordinal(updated).takeIf { it >= 0 }?.let { mpv?.setPropertyString("aid", (it + 1).toString()) }
+        val app = application as FlixApp
+        lifecycleScope.launch { PlayerMenus.saveAudio(app, server, meta, streamId) }
+    }
+
+    override fun subtitleChoices() = PlayerMenus.subtitleChoices(item)
+
+    override fun pickSubtitle(id: String) {
+        val meta = item ?: return
+        val streamId = id.toLongOrNull() ?: return
+        val updated = MediaInfo.withSelectedSubtitle(meta, streamId)
+        item = updated
+        refreshLabels()
+        val sub = MediaInfo.chosenSubtitle(updated)
+        when {
+            sub == null -> mpv?.setPropertyString("sid", "no")
+            sub.key != null -> addExternalSubtitle()
+            else -> MediaInfo.embeddedSubtitleOrdinal(updated, sub).takeIf { it >= 0 }
+                ?.let { mpv?.setPropertyString("sid", (it + 1).toString()) }
+        }
+        val app = application as FlixApp
+        lifecycleScope.launch { PlayerMenus.saveSubtitle(app, server, meta, streamId) }
+    }
+
+    /** mpv always plays the original file; a lower quality means the server converting, in the main player. */
+    override fun pickQuality(kbps: Int) {
+        if (kbps <= 0) return
+        val ratingKey = intent.getStringExtra(EXTRA_RATING_KEY) ?: return
+        if (intent.getStringExtra(EXTRA_LOCAL_FILE) != null) return
+        handedOn = true
+        startActivity(PlayerActivity.withQuality(PlayerActivity.intent(this, ratingKey), kbps, (timePos * 1000).toLong()))
+        finish()
+    }
+
+    override fun pickSpeed(speed: Float) {
+        mpv?.setPropertyDouble("speed", speed.toDouble())
+        controls.speed = speed
+    }
+
+    override fun setAutoPlay(on: Boolean) {
+        controls.autoPlay = on
+        val app = application as FlixApp
+        lifecycleScope.launch { app.settings.setAutoPlayNext(on) }
+    }
+
+    override fun toggleInfo() {
+        controls.infoShown = !controls.infoShown
+        stats.visibility = if (controls.infoShown) View.VISIBLE else View.GONE
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
-        val controlsShown = bottomBar.visibility == View.VISIBLE
         when (event.keyCode) {
-            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE -> { togglePause(); return true }
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE -> { togglePause(); controls.show(); return true }
             KeyEvent.KEYCODE_MEDIA_PLAY -> { mpv?.setPropertyBoolean("pause", false); return true }
             KeyEvent.KEYCODE_MEDIA_PAUSE -> { mpv?.setPropertyBoolean("pause", true); return true }
-            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(30); return true }
-            KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-10); return true }
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                // With the controls up, let a focused button (such as Back) take the press.
-                if (!controlsShown || currentFocus == null || currentFocus === seek) { togglePause(); return true }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(30_000); controls.show(); return true }
+            KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-10_000); controls.show(); return true }
+            KeyEvent.KEYCODE_MEDIA_NEXT -> { next(); return true }
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { previous(); return true }
+            KeyEvent.KEYCODE_MEDIA_STOP -> { stop(); return true }
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
+                if (controls.panel != null) { controls.panel = null; controls.poke++; return true }
+                if (controls.visible && !paused) { controls.hide(); return true }
             }
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (!controlsShown || currentFocus == null || currentFocus === seek) { seekBy(-10); return true }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (!controlsShown || currentFocus == null || currentFocus === seek) { seekBy(30); return true }
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (!controlsShown) { showControls(); return true } else showControls()
         }
+        if (!controls.visible) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> { seekBy(-10_000); return true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { seekBy(30_000); return true }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO -> { controls.show(); return true }
+            }
+        } else controls.poke++
         return super.dispatchKeyEvent(event)
     }
 
@@ -429,6 +472,7 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
             })
         } else {
             stats.visibility = View.VISIBLE
+            controls.infoShown = true
             stats.text = "This file can't be played on this device ($why)."
             finishing = false
             return
@@ -457,8 +501,9 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
     }
 
     override fun onDestroy() {
-        if (loaded) report("stopped")
+        if (loaded && !handedOn) report("stopped")
         tickerJob?.cancel()
+        uiJob?.cancel()
         mpv?.let {
             it.removeObserver(this)
             runCatching { it.destroy() }

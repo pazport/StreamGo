@@ -1,9 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The player: the video, our own controls over it (osd), playback stats and a side menu. -->
 <component name="PlayerScreen" extends="BaseScreen">
     <script type="text/brightscript" uri="PlayerScreen.brs" />
     <children>
         <Rectangle width="1920" height="1080" color="0x000000FF" />
-        <Video id="video" width="1920" height="1080" enableUI="true" />
-        <Label id="stats" translation="[60, 50]" width="900" wrap="true" visible="false" />
+        <Video id="video" width="1920" height="1080" enableUI="false" />
+        <Group id="osd">
+            <Poster uri="pkg:/images/player/shade_top.png" width="1920" height="260" />
+            <Poster uri="pkg:/images/player/shade_bottom.png" translation="[0, 660]" width="1920" height="420" />
+            <Label id="title" translation="[90, 56]" width="1500" />
+            <Label id="subtitle" translation="[90, 116]" width="1500" />
+            <Rectangle id="track" translation="[90, 876]" width="1740" height="8" color="0xFFFFFF40" />
+            <Rectangle id="played" translation="[90, 876]" width="0" height="8" />
+            <Poster id="knob" uri="pkg:/images/player/circle.png" width="24" height="24" translation="[78, 868]" />
+            <Label id="elapsed" translation="[90, 900]" width="400" />
+            <Label id="remaining" translation="[1430, 900]" width="400" horizAlign="right" />
+            <Group id="buttons" translation="[0, 952]" />
+            <Label id="hint" translation="[90, 1030]" width="1740" horizAlign="right" />
+        </Group>
+        <Label id="stats" translation="[1180, 170]" width="680" wrap="true" visible="false" />
+        <Group id="panel" visible="false" translation="[1380, 0]">
+            <Rectangle width="540" height="1080" color="0x101318F2" />
+            <Label id="panelTitle" translation="[44, 70]" width="460" />
+            <LabelList id="panelList" translation="[24, 150]" itemSize="[492, 64]" itemSpacing="[0, 6]" numRows="12" />
+        </Group>
+        <Timer id="hideTimer" duration="5" repeat="false" />
     </children>
 </component>

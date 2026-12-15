@@ -200,6 +200,8 @@ data class Stream(
     val language: String? = null,
     val default: Boolean? = null,
     val forced: Boolean? = null,
+    /** A subtitle kept next to the file (not inside it): where to download it. */
+    val key: String? = null,
 )
 
 /**
