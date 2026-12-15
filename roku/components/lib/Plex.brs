@@ -62,6 +62,25 @@ function isTrue(v as dynamic) as boolean
     return false
 end function
 
+function isNumber(v as dynamic) as boolean
+    t = type(v)
+    return t = "Integer" or t = "roInt" or t = "roInteger" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble"
+end function
+
+' Plex answers can hold the same name twice with different capitals: "rating" (a number) and
+' "Rating" (a list of ratings), "guid" (plex://…) and "Guid" (a list of IMDb/TMDB IDs).
+' BrightScript ignores capitals in names, so the list would replace the value: rename the lists
+' before reading the answer.
+function fixCaseClashes(text as string) as string
+    q = Chr(34)
+    for each name in ["Rating", "Guid"]
+        for each gap in ["", " "]
+            text = text.Replace(q + name + q + ":" + gap + "[", q + name + "List" + q + ":" + gap + "[")
+        end for
+    end for
+    return text
+end function
+
 function numOr(v as dynamic, fallback as dynamic) as dynamic
     if v = invalid then return fallback
     return v
@@ -394,7 +413,8 @@ function oneDecimal(v as dynamic) as string
 end function
 
 function describeRating(v as dynamic, image as dynamic, audience as boolean) as string
-    if v = invalid then return ""
+    ' Only a number: see fixCaseClashes (details saved before that fix can hold a list here).
+    if not isNumber(v) then return ""
     if v <= 0 then return ""
     src = LCase(strOr(image, ""))
     if src = ""

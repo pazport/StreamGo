@@ -40,7 +40,7 @@ sub go()
 
     parse = strOr(req.parse, "")
     if resp.ok and parse = "json" and resp.text <> ""
-        resp.json = ParseJson(resp.text)
+        resp.json = ParseJson(fixCaseClashes(resp.text))
     else if resp.ok and parse = "xml"
         x = CreateObject("roXMLElement")
         if x.Parse(resp.text)

@@ -14,6 +14,7 @@ sub Main()
     testChildren()
     testIdentity()
     testFileDetails()
+    testCaseClashes()
     print "TESTS " + m.count.ToStr() + " FAILURES " + m.failures.ToStr()
 end sub
 
@@ -225,4 +226,16 @@ sub testFileDetails()
     selectAudioIn(item, 3)
     check("picked track", chosenAudioOf(item).id = 3 and audioOrdinalOf(item, chosenAudioOf(item)) = 1)
     check("show key", showKeyOf({ type: "episode", grandparentRatingKey: "300" }) = "300" and showKeyOf({ type: "show", ratingKey: "300" }) = "300")
+end sub
+
+sub testCaseClashes()
+    text = "{""MediaContainer"":{""Metadata"":[{""ratingKey"":""1"",""guid"":""plex://movie/5d77"",""rating"":7.5,""ratingImage"":""imdb://image.rating"",""Guid"":[{""id"":""imdb://tt1""}],""Rating"":[{""image"":""imdb://image.rating"",""value"":7.5,""type"":""audience""}]}]}}"
+    item = ParseJson(fixCaseClashes(text)).MediaContainer.Metadata[0]
+    check("rating kept", item.rating = 7.5 and item.RatingList.Count() = 1)
+    check("guid kept", item.guid = "plex://movie/5d77" and item.GuidList.Count() = 1)
+    check("ratings shown", ratingsOf(item)[0] = "IMDb 7.5")
+    clashed = ParseJson(text).MediaContainer.Metadata[0]
+    check("saved list in rating is skipped", ratingsOf(clashed).Count() = 0)
+    spaced = ParseJson(fixCaseClashes("{""rating"": 6.1, ""Rating"": [{""value"": 6.1}], ""guid"": ""plex://x"", ""Guid"": [{""id"": ""imdb://t""}]}"))
+    check("spaced answer", spaced.rating = 6.1 and spaced.guid = "plex://x")
 end sub
