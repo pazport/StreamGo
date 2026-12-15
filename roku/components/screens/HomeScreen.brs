@@ -242,7 +242,7 @@ sub build()
     if m.sections.Count() = 0 and m.hubs.Count() = 0 then m.status.text = "Couldn't load your server. Check it's running, or pick another in Settings."
     if m.restore <> invalid
         r = m.restore
-        if r[0] < root.getChildCount() then m.rows.jumpToRowItem = r
+        if isRowItem(r, root.getChildCount()) then m.rows.jumpToRowItem = r
         m.restore = invalid
     end if
 end sub

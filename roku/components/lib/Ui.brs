@@ -122,3 +122,11 @@ function personNode(p as object) as object
     n.title = p.name
     return n
 end function
+
+' True when [sel] (a RowList's rowItemFocused) names an item in [rowCount] rows. It's an empty
+' list while the list has never had focus, e.g. on a screen behind another one.
+function isRowItem(sel as dynamic, rowCount as integer) as boolean
+    if type(sel) <> "roArray" or sel.Count() < 2 then return false
+    if sel[0] = invalid or sel[1] = invalid then return false
+    return sel[0] >= 0 and sel[0] < rowCount and sel[1] >= 0
+end function

@@ -492,7 +492,7 @@ sub showRows()
     keepCol = 0
     if m.rows.content <> invalid and m.rows.isInFocusChain()
         sel = m.rows.rowItemFocused
-        if sel <> invalid and sel[0] < m.rows.content.getChildCount()
+        if m.rows.content <> invalid and isRowItem(sel, m.rows.content.getChildCount())
             keepTitle = m.rows.content.getChild(sel[0]).title
             keepCol = sel[1]
         end if
