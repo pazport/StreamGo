@@ -106,10 +106,19 @@ fun SettingsScreen(onChangeServer: () -> Unit, onSignOut: () -> Unit) {
         Text("Quality", style = MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(0 to "Original", 20000 to "20 Mbps", 12000 to "12 Mbps", 8000 to "8 Mbps", 4000 to "4 Mbps", 2000 to "2 Mbps").forEach { (kbps, label) ->
-                FilterChip(selected = settings.maxBitrateKbps == kbps, onClick = { scope.launch { app.settings.setMaxBitrate(kbps) } }, label = { Text(label) })
+                FilterChip(selected = if (settings.forceOriginal) kbps == 0 else settings.maxBitrateKbps == kbps,
+                    enabled = !settings.forceOriginal,
+                    onClick = { scope.launch { app.settings.setMaxBitrate(kbps) } }, label = { Text(label) })
             }
         }
-        Text("Original plays the file directly. Lower settings ask the server to transcode.", style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+        Text("Original plays the file directly. Lower settings ask the server to convert it to that bitrate. You can still change it for one video from the player's settings.",
+            style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+        SwitchRow("Always play the original file", settings.forceOriginal) { scope.launch { app.settings.setForceOriginal(it) } }
+        Text("Never ask the server to convert, even if this device has trouble with the file. If it can't be played here (and mpv can't either), you get a message instead.",
+            style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+        SwitchRow("Keep original audio", settings.keepAudio) { scope.launch { app.settings.setKeepAudio(it) } }
+        Text("When the server converts the video (a lower quality, or a file this device can't play), the audio is copied exactly as it is, so Dolby, DTS and Atmos stay intact. Audio this device can't play goes to mpv instead of being converted.",
+            style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
 
         Spacer(Modifier.height(16.dp))
         Text("Server", style = MaterialTheme.typography.titleLarge)

@@ -195,6 +195,13 @@ function transcodeUrl(server as object, clientId as string, ratingKey as string,
         ["X-Plex-Token", server.token]
     ]
     if opts.maxResolution <> invalid then params.Push(["videoResolution", opts.maxResolution])
+    ' "Keep original audio": let the stream carry the file's own audio codec, so the server copies it.
+    kept = LCase(strOr(opts.keepAudioCodec, ""))
+    if kept <> ""
+        profile = "add-transcode-target-audio-codec(type=videoProfile&context=streaming&protocol=hls&audioCodec=" + kept + ")"
+        profile = profile + "+add-limitation(scope=videoAudioCodec&scopeName=" + kept + "&type=upperBound&name=audio.channels&value=8)"
+        params.Push(["X-Plex-Client-Profile-Extra", profile])
+    end if
     ' The subtitles picked for this user, drawn into the picture (opts.burnSubtitles).
     if isTrue(opts.burnSubtitles) then params.Push(["subtitles", "burn"]) else params.Push(["subtitles", "none"])
     return withQuery(server.uri + "/video/:/transcode/universal/start.m3u8", params)

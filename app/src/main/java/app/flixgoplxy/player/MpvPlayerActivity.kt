@@ -466,6 +466,15 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
         Diagnostics.record("mpv fallback", why)
         val ratingKey = intent.getStringExtra(EXTRA_RATING_KEY) ?: return finish()
         val pos = (timePos * 1000).toLong().takeIf { it > 0 } ?: intent.getLongExtra(EXTRA_POSITION, 0L)
+        val s = settings
+        if (s != null && (s.forceOriginal || !s.autoFallback) && intent.getStringExtra(EXTRA_LOCAL_FILE) == null) {
+            stats.visibility = View.VISIBLE
+            controls.infoShown = true
+            stats.text = if (s.forceOriginal) "This device can't play the original file ($why).\nTurn off \"Always play the original file\" in Settings to let the server convert it."
+                else "This file can't be played on this device ($why)."
+            finishing = false
+            return
+        }
         if (intent.getStringExtra(EXTRA_LOCAL_FILE) == null) {
             startActivity(PlayerActivity.intent(this, ratingKey).let {
                 PlayerActivity.withMode(it, PlaybackMode.CONVERT_ALL, pos, "$why; ${this.reason}")

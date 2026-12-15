@@ -182,4 +182,15 @@ class FourKPlaybackTest {
         assertEquals("20000", all.queryParameter("maxVideoBitrate"))
         assertEquals("/library/metadata/42", all.queryParameter("path"))
     }
+
+    @Test fun keepOriginalAudio_copiesTheFilesCodec() {
+        val plex = PlexClient(OkHttpClient())
+        val srv = PlexClient.Server("http://10.0.0.2:32400", "tok", "cid")
+        val item = Metadata(ratingKey = "42")
+        val url = plex.transcodeUrl(srv, item, 8_000, 0, copyVideo = false, copyAudio = false,
+            audioCodec = "aac", keepAudioCodec = "TrueHD").toHttpUrl()
+        assertEquals("1", url.queryParameter("directStreamAudio"))
+        val extra = url.queryParameter("X-Plex-Client-Profile-Extra")!!
+        assertTrue(extra, "audioCodec=truehd" in extra && "scopeName=truehd" in extra)
+    }
 }

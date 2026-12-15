@@ -143,7 +143,12 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
         item = meta
         Flix.palette = Themes.byId(settings.theme)
         PlayerMenus.titles(meta).let { (t, sub) -> controls.title = t; controls.subtitle = sub }
-        sessionKbps = if (intent.hasExtra(EXTRA_KBPS)) intent.getIntExtra(EXTRA_KBPS, 0) else settings.maxBitrateKbps
+        // A quality picked in the player wins; otherwise "Always play the original file" beats the quality setting.
+        sessionKbps = when {
+            intent.hasExtra(EXTRA_KBPS) -> intent.getIntExtra(EXTRA_KBPS, 0)
+            settings.forceOriginal -> 0
+            else -> settings.maxBitrateKbps
+        }
         controls.qualityKbps = sessionKbps
         controls.qualityLabel = PlayerChoices.qualityLabel(sessionKbps)
         controls.autoPlay = app.settings.autoPlayNext()
@@ -210,10 +215,7 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
             override fun onPlayerError(error: PlaybackException) {
                 val next = Fallback.fromError(mode, error)
                 if (next != null && mode == PlaybackMode.DIRECT && next.first == PlaybackMode.CONVERT_ALL && tryMpv(next.second)) return
-                if (next != null && settings.autoFallback && localFile == null) {
-                    switchTo(next.first, next.second)
-                    return
-                }
+                if (next != null && fallBack(next)) return
                 stats.visibility = android.view.View.VISIBLE
                 stats.text = "Playback error: ${error.errorCodeName}\n${error.cause?.message ?: ""}"
             }
@@ -257,6 +259,8 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
         val plex = (application as FlixApp).plex
         val s = settings ?: return MediaItem.EMPTY
         val burn = MediaInfo.chosenSubtitle(meta) != null
+        // "Keep original audio": the server copies the file's audio instead of converting it.
+        val keep = if (s.keepAudio) MediaInfo.chosenAudio(meta)?.codec else null
         fun hls(url: String) = MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8).build()
         return when (mode) {
             PlaybackMode.DIRECT -> {
@@ -284,9 +288,10 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
             // This device can't decode the video: ask for 1080p, which every device can.
             PlaybackMode.CONVERT_ALL -> hls(plex.transcodeUrl(srv, meta,
                 maxKbps = if (sessionKbps > 0) sessionKbps else 20_000, offsetMs = 0,
-                copyVideo = false, copyAudio = false, maxResolution = "1920x1080", audioCodec = audioTarget, burnSubtitles = burn))
+                copyVideo = false, copyAudio = keep != null, maxResolution = "1920x1080", audioCodec = audioTarget,
+                burnSubtitles = burn, keepAudioCodec = keep))
             PlaybackMode.USER_QUALITY -> hls(plex.transcodeUrl(srv, meta, if (sessionKbps > 0) sessionKbps else 20_000, 0,
-                audioCodec = audioTarget, burnSubtitles = burn))
+                audioCodec = audioTarget, burnSubtitles = burn, keepAudioCodec = keep))
         }
     }
 
@@ -562,16 +567,39 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
         // The codec has a decoder here (it was picked); it just didn't keep up, so mpv uses the
         // hardware one directly.
         if (tryMpv(reason, direct = true)) return
-        val s = settings ?: return
-        if (s.autoFallback && intent.getStringExtra(EXTRA_LOCAL_FILE) == null && mode.ordinal < PlaybackMode.CONVERT_ALL.ordinal) {
+        if (canConvert(PlaybackMode.CONVERT_ALL) && mode.ordinal < PlaybackMode.CONVERT_ALL.ordinal) {
             stall.reset()
             switchTo(PlaybackMode.CONVERT_ALL, reason)
         }
     }
 
-    private fun fallBack(next: Pair<PlaybackMode, String>) {
-        val s = settings ?: return
-        if (s.autoFallback && intent.getStringExtra(EXTRA_LOCAL_FILE) == null) switchTo(next.first, next.second)
+    /** Moves on from a file this device can't play; false when nothing was done or said. */
+    private fun fallBack(next: Pair<PlaybackMode, String>): Boolean {
+        val s = settings ?: return false
+        when {
+            canConvert(next.first) -> switchTo(next.first, next.second)
+            // The audio has to stay as it is: mpv may decode it here; otherwise say why it can't play.
+            next.first == PlaybackMode.CONVERT_AUDIO && s.keepAudio -> if (!tryMpv(next.second))
+                showError("This device can't play the original audio (${next.second}).\nTurn off \"Keep original audio\" in Settings to let the server convert it.")
+            s.forceOriginal -> showError("This device can't play the original file (${next.second}).\nTurn off \"Always play the original file\" in Settings to let the server convert it.")
+            else -> return false
+        }
+        return true
+    }
+
+    /**
+     * Whether the server may take over as [next]: automatic fallback is on, the original file
+     * isn't forced, this isn't a download, and "Keep original audio" doesn't rule out converting it.
+     */
+    private fun canConvert(next: PlaybackMode): Boolean {
+        val s = settings ?: return false
+        if (!s.autoFallback || s.forceOriginal || intent.getStringExtra(EXTRA_LOCAL_FILE) != null) return false
+        return !(next == PlaybackMode.CONVERT_AUDIO && s.keepAudio)
+    }
+
+    private fun showError(text: String) {
+        stats.visibility = android.view.View.VISIBLE
+        stats.text = text
     }
 
     /**

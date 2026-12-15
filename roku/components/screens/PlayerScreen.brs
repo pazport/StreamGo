@@ -59,7 +59,12 @@ sub start()
     m.panelList.observeField("itemSelected", "onPanelPick")
 
     buildButtons()
+    ' Settings: "Always play the original file" beats the quality setting (a quality picked in
+    ' the player still counts); "Keep original audio" copies the audio when the server converts.
+    m.forceOriginal = regRead("forceOriginal", "0") = "1"
+    m.keepAudio = regRead("keepAudio", "0") = "1"
     m.quality = m.global.quality
+    if m.forceOriginal then m.quality = 0
     m.autoPlay = regRead("autoPlay", "1") = "1"
     loadItem(m.top.params.ratingKey, isTrue(m.top.params.fromStart))
 end sub
@@ -166,6 +171,15 @@ function chooseMode() as string
     audioOk = di.CanDecodeAudio(aq).result = true
     m.why = ""
     if fmt <> "" and videoOk and audioOk then return "direct"
+    if m.forceOriginal
+        m.why = "original file kept by your settings"
+        return "direct"
+    end if
+    ' Audio Roku can't play, but it must stay as it is: try the original file anyway.
+    if m.keepAudio and videoOk and fmt <> "" and not audioOk
+        m.why = UCase(rokuAudioCodec(m.audioCodec)) + " audio kept by your settings"
+        return "direct"
+    end if
     if videoOk
         if not audioOk
             m.why = UCase(rokuAudioCodec(m.audioCodec)) + " audio isn't supported here"
@@ -202,6 +216,10 @@ sub play(startSeconds as integer)
         else if m.mode = "quality"
             opts.maxKbps = m.quality
         end if
+        if m.keepAudio
+            opts.copyAudio = true
+            opts.keepAudioCodec = strOr(m.audioCodec, strOr(m.media.audioCodec, ""))
+        end if
         c.url = transcodeUrl(srv, appClientId(), m.ratingKey, opts)
         c.streamFormat = "hls"
     end if
@@ -232,7 +250,9 @@ sub onState()
         end if
     else if st = "error"
         nextMode = ""
-        if m.mode = "direct"
+        if m.forceOriginal and m.mode = "direct"
+            ' Kept as the original by the settings: say so rather than asking the server.
+        else if m.mode = "direct"
             nextMode = "audio"
         else if m.mode = "audio"
             nextMode = "all"
@@ -243,7 +263,7 @@ sub onState()
             play(Int(m.position))
         else
             m.stats.visible = true
-            m.stats.text = "Couldn't play this: " + strOr(m.video.errorMsg, "unknown error") + Chr(10) + "Press Back."
+            m.stats.text = "Couldn't play this: " + strOr(m.video.errorMsg, "unknown error") + Chr(10) + playHelp()
         end if
     end if
     updateButtons()
@@ -309,10 +329,18 @@ sub applySubtitles()
             return
         end if
     end for
+    if m.forceOriginal then return ' the server would have to convert to draw them in
     m.why = "subtitles drawn by the server"
     m.mode = "all"
     play(Int(m.position))
 end sub
+
+' What to do after a failed play, given the settings.
+function playHelp() as string
+    if m.forceOriginal and m.mode = "direct" then return "Turn off ""Always play the original file"" in Settings to let the server convert it. Press Back."
+    if m.keepAudio then return "Turn off ""Keep original audio"" in Settings to let the server convert the audio. Press Back."
+    return "Press Back."
+end function
 
 sub onPosition()
     m.position = m.video.position

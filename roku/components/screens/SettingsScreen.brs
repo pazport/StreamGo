@@ -34,7 +34,10 @@ sub buildOptions()
     content = CreateObject("roSGNode", "ContentNode")
     news = "What's new"
     if m.global.update.version <> invalid then news = "Update available: v" + m.global.update.version
-    for each text in ["Quality: " + label, news, "Switch user", "Change server", "Sign out"]
+    if regRead("forceOriginal", "0") = "1" then label = "Original (always)"
+    m.optionIds = ["quality", "original", "audio", "news", "users", "servers", "signout"]
+    texts = ["Quality: " + label, "Always play the original file: " + onOff("forceOriginal"), "Keep original audio: " + onOff("keepAudio"), news, "Switch user", "Change server", "Sign out"]
+    for each text in texts
         n = content.createChild("ContentNode")
         n.title = text
     end for
@@ -51,9 +54,19 @@ sub onTheme()
     m.global.theme = th ' MainScene rebuilds the screens in the new theme
 end sub
 
+function onOff(key as string) as string
+    if regRead(key, "0") = "1" then return "On"
+    return "Off"
+end function
+
+sub toggle(key as string)
+    if regRead(key, "0") = "1" then regWrite(key, "0") else regWrite(key, "1")
+end sub
+
 sub onOption()
     i = m.options.itemSelected
-    if i = 0
+    id = m.optionIds[i]
+    if id = "quality"
         ' Next quality.
         idx = 0
         for j = 0 to m.qualities.Count() - 1
@@ -62,16 +75,28 @@ sub onOption()
         idx = (idx + 1) mod m.qualities.Count()
         m.global.quality = m.qualities[idx][0]
         regWrite("quality", m.global.quality.ToStr())
-        buildOptions()
-        m.options.jumpToItem = 0
-    else if i = 1
+        ' Picking a lower quality means the original isn't forced any more.
+        if m.global.quality > 0 then regWrite("forceOriginal", "0")
+    else if id = "original"
+        toggle("forceOriginal")
+        if regRead("forceOriginal", "0") = "1"
+            m.global.quality = 0
+            regWrite("quality", "0")
+        end if
+    else if id = "audio"
+        toggle("keepAudio")
+    else if id = "news"
         navigate({ to: "whatsnew" })
-    else if i = 2
+    else if id = "users"
         navigate({ to: "users" })
-    else if i = 3
+    else if id = "servers"
         navigate({ to: "servers" })
-    else if i = 4
+    else if id = "signout"
         signOutNow()
+    end if
+    if id = "quality" or id = "original" or id = "audio"
+        buildOptions()
+        m.options.jumpToItem = i
     end if
 end sub
 

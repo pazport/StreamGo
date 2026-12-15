@@ -42,6 +42,10 @@ data class AppSettings(
     val autoFallback: Boolean = true,
     /** Open files the main player can't decode in mpv, before asking the server to convert. */
     val useMpv: Boolean = true,
+    /** Always play the original file: the server never converts, whatever the quality setting. */
+    val forceOriginal: Boolean = false,
+    /** When the server converts the video, copy the audio exactly as it is (Dolby, DTS, Atmos). */
+    val keepAudio: Boolean = false,
     /** The app version whose "What's new" was last shown (or that was freshly installed). */
     val lastSeenVersion: String? = null,
     /** Look of the app: one of [app.flixgoplxy.ui.theme.Themes]. */
@@ -69,6 +73,8 @@ class SettingsStore(private val context: Context) {
         val diskBuffer = androidx.datastore.preferences.core.booleanPreferencesKey("disk_buffer")
         val audioPassthrough = androidx.datastore.preferences.core.booleanPreferencesKey("audio_passthrough")
         val autoFallback = androidx.datastore.preferences.core.booleanPreferencesKey("auto_fallback")
+        val forceOriginal = androidx.datastore.preferences.core.booleanPreferencesKey("force_original")
+        val keepAudio = androidx.datastore.preferences.core.booleanPreferencesKey("keep_original_audio")
         val theme = stringPreferencesKey("theme")
         val useMpv = androidx.datastore.preferences.core.booleanPreferencesKey("use_mpv")
         val lastSeenVersion = stringPreferencesKey("last_seen_version")
@@ -101,6 +107,8 @@ class SettingsStore(private val context: Context) {
             autoFallback = p[Keys.autoFallback] ?: true,
             theme = p[Keys.theme] ?: "glass",
             useMpv = p[Keys.useMpv] ?: true,
+            forceOriginal = p[Keys.forceOriginal] ?: false,
+            keepAudio = p[Keys.keepAudio] ?: false,
             lastSeenVersion = p[Keys.lastSeenVersion],
         )
     }
@@ -137,6 +145,8 @@ class SettingsStore(private val context: Context) {
     suspend fun setDiskBuffer(on: Boolean) = context.dataStore.edit { it[Keys.diskBuffer] = on }
     suspend fun setAudioPassthrough(on: Boolean) = context.dataStore.edit { it[Keys.audioPassthrough] = on }
     suspend fun setAutoFallback(on: Boolean) = context.dataStore.edit { it[Keys.autoFallback] = on }
+    suspend fun setForceOriginal(on: Boolean) = context.dataStore.edit { it[Keys.forceOriginal] = on }
+    suspend fun setKeepAudio(on: Boolean) = context.dataStore.edit { it[Keys.keepAudio] = on }
     /** The audio language picked for a show (by its ratingKey), used for all its episodes. */
     suspend fun showAudioLanguage(showKey: String): String? =
         context.dataStore.data.first()[stringPreferencesKey("audio_lang_$showKey")]
