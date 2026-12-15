@@ -11,6 +11,7 @@ sub cacheLoop()
     ' Files sit in cachefs: itself, named img-… and list-….
     keepWithin("list-", 5 * 1024 * 1024, 30)
     m.images = keepWithin("img-", 20 * 1024 * 1024, 0)
+    publishSaved()
     queue = []
     queued = {}
     while true
@@ -23,13 +24,22 @@ sub cacheLoop()
                     if Left(f, 4) = "img-" or Left(f, 5) = "list-" then m.fs.Delete("cachefs:/" + f)
                 end for
                 m.images = { files: [], total: 0 }
+                publishSaved()
                 queue = []
                 queued = {}
             else if req.write <> invalid and req.text <> invalid
                 WriteAsciiFile(req.write, req.text)
-            else if req.url <> invalid and req.file <> invalid and not queued.DoesExist(req.file) and not m.fs.Exists(req.file)
-                queued[req.file] = true
-                queue.Push(req)
+            else if req.url <> invalid and req.file <> invalid and not queued.DoesExist(req.file)
+                ' A saved copy that wouldn't load: replace it.
+                ' (Not one saved in the last minute: that's a fresh copy, maybe of a cover shown twice.)
+                if isTrue(req.replace) and m.fs.Exists(req.file) and fileAge(req.file) > 60
+                    m.fs.Delete(req.file)
+                    forgetImage(req.file)
+                end if
+                if not m.fs.Exists(req.file)
+                    queued[req.file] = true
+                    queue.Push(req)
+                end if
             end if
         end if
         ' One at a time, so saving never competes with what's loading on screen.
@@ -49,6 +59,7 @@ sub save(url as string, file as string)
     if x.GetToFile(part) = 200 and m.fs.Exists(part)
         m.fs.Rename(part, file)
         addImage(file)
+        publishSaved()
     else
         m.fs.Delete(part)
     end if
@@ -103,4 +114,29 @@ sub addImage(path as string)
         m.fs.Delete(f.path)
         m.images.total = m.images.total - f.size
     end while
+end sub
+
+' Seconds since [path] was written.
+function fileAge(path as string) as integer
+    st = m.fs.Stat(path)
+    if st = invalid or st.mtime = invalid then return 0
+    return CreateObject("roDateTime").AsSeconds() - st.mtime.AsSeconds()
+end function
+
+' Tells the screens which pictures are saved (see the "saved" field).
+sub publishSaved()
+    have = {}
+    for each f in m.images.files
+        have[f.path] = true
+    end for
+    m.top.saved = have
+end sub
+
+sub forgetImage(path as string)
+    keep = []
+    for each f in m.images.files
+        if f.path <> path then keep.Push(f) else m.images.total = m.images.total - f.size
+    end for
+    m.images.files = keep
+    publishSaved()
 end sub

@@ -28,7 +28,6 @@ sub init()
     m.progressBg.color = "0x00000099"
     m.progress.color = t.primary
     m.art.observeField("loadStatus", "onLoadStatus")
-    m.fs = CreateObject("roFileSystem")
     m.urls = []
     m.urlIndex = 0
     m.isMenu = false
@@ -163,8 +162,12 @@ sub startImage(path as string)
             first = job.url
             saved = job.file
         end if
-        ' Seen before at this size: load it from the Roku's storage.
-        if m.fs.Exists(saved)
+        ' Seen before at this size: load it from the Roku's storage. Otherwise the server's copy,
+        ' saved for next time. (A real Roku lets only tasks use the file system, so the cache
+        ' task lists what it has saved.)
+        have = invalid
+        if m.global.imgCache <> invalid then have = m.global.imgCache.saved
+        if type(have) = "roAssociativeArray" and have.DoesExist(saved)
             m.urls.Push(saved)
         else
             m.saveAs = { url: first, file: saved }
@@ -209,9 +212,8 @@ sub onLoadStatus()
         m.saveAs = invalid
     end if
     if st = "failed" and Left(m.art.uri, 8) = "cachefs:"
-        ' A saved copy that won't load: drop it and use the server.
-        m.fs.Delete(m.art.uri)
-        if m.urlIndex < m.urls.Count() then m.saveAs = { url: m.urls[m.urlIndex], file: m.art.uri }
+        ' A saved copy that won't load: use the server, and save its copy in place of it.
+        if m.urlIndex < m.urls.Count() then m.saveAs = { url: m.urls[m.urlIndex], file: m.art.uri, replace: true }
         nextUrl()
         return
     end if

@@ -151,9 +151,8 @@ function savedPath(name as string) as string
 end function
 
 function readSaved(name as string) as dynamic
-    path = savedPath(name)
-    if not CreateObject("roFileSystem").Exists(path) then return invalid
-    text = ReadAsciiFile(path)
+    ' A missing file reads as "". (No roFileSystem here: a real Roku allows it only in tasks.)
+    text = ReadAsciiFile(savedPath(name))
     if text = "" then return invalid
     return ParseJson(text)
 end function
