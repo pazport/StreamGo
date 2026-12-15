@@ -47,6 +47,8 @@ data class Hub(
     val title: String = "",
     val hubIdentifier: String = "",
     val type: String = "",
+    /** Where the row's items can be asked for, when the list leaves them out. */
+    val key: String = "",
     @SerialName("Metadata") val metadata: List<Metadata> = emptyList(),
 )
 

@@ -15,6 +15,7 @@ sub Main()
     testIdentity()
     testFileDetails()
     testCaseClashes()
+    testHomeRows()
     print "TESTS " + m.count.ToStr() + " FAILURES " + m.failures.ToStr()
 end sub
 
@@ -238,4 +239,26 @@ sub testCaseClashes()
     check("saved list in rating is skipped", ratingsOf(clashed).Count() = 0)
     spaced = ParseJson(fixCaseClashes("{""rating"": 6.1, ""Rating"": [{""value"": 6.1}], ""guid"": ""plex://x"", ""Guid"": [{""id"": ""imdb://t""}]}"))
     check("spaced answer", spaced.rating = 6.1 and spaced.guid = "plex://x")
+end sub
+
+sub testHomeRows()
+    hubs = [
+        { title: "Recently Released Movies", hubIdentifier: "movie.recentlyreleased" },
+        { title: "Popular in Movies", hubIdentifier: "movie.popular" },
+        { title: "Recently Added Movies", hubIdentifier: "home.movies.recent" },
+        { title: "Top Rated", hubIdentifier: "movie.toprated" },
+        { title: "Recently Added TV", hubIdentifier: "home.television.recent" }
+    ]
+    order = []
+    for each h in orderHomeHubs(hubs)
+        order.Push(h.title)
+    end for
+    check("home row order", order.Join("/") = "Recently Added TV/Recently Added Movies/Popular in Movies/Recently Released Movies/Top Rated")
+    check("tv by identifier", homeHubRank({ title: "New episodes", hubIdentifier: "tv.recentlyadded" }) = 1)
+    check("continue row", isContinueHub({ title: "Continue Watching", hubIdentifier: "home.continue" }) and not isContinueHub({ title: "On Deck", hubIdentifier: "home.ondeck" }))
+    pop = popularOf([{ title: "a", viewCount: 2 }, { title: "b" }, { title: "c", viewCount: 9 }, { title: "d", viewCount: 0 }])
+    check("popular", pop.Count() = 2 and pop[0].title = "c" and pop[1].title = "a")
+    check("hub items direct", hubItemsOf({ MediaContainer: { Metadata: [{ title: "x" }] } }).Count() = 1)
+    check("hub items in hub", hubItemsOf({ MediaContainer: { Hub: [{ title: "h", Metadata: [{ title: "x" }, { title: "y" }] }] } }).Count() = 2)
+    check("section ids", sectionIds([{ key: "1" }, { key: "4" }]) = "1,4")
 end sub

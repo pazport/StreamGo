@@ -406,12 +406,46 @@ class PlexClient(val http: OkHttpClient) {
         }
     }
 
-    suspend fun hubs(server: Server): List<Hub> {
-        val continueWatching = runCatching { get(server, "/hubs/continueWatching").hubs }.getOrDefault(emptyList())
-        val home = get(server, "/hubs?count=20").hubs
-        return (continueWatching + home)
-            .distinctBy { it.title.lowercase() }
-            .filter { it.metadata.isNotEmpty() }
+    /**
+     * The home rows (see [HomeHubs]): Continue watching, the rows chosen on the server for the
+     * home screen, the server's other home rows, and the most played titles when the server
+     * has no Popular row. Rows the server lists without items are asked for on their own.
+     */
+    suspend fun hubs(server: Server): List<Hub> = coroutineScope {
+        val continueWatching = async { runCatching { get(server, "/hubs/continueWatching").hubs }.getOrDefault(emptyList()) }
+        val home = async { get(server, "/hubs?count=20").hubs }
+        val sections = runCatching { sections(server) }.getOrDefault(emptyList())
+        val ids = sections.joinToString(",") { it.key }
+        val promoted = async {
+            if (ids.isEmpty()) emptyList()
+            else runCatching {
+                get(server, "/hubs/promoted?contentDirectoryID=$ids&pinnedContentDirectoryID=$ids&count=20&includeMeta=1&excludeContinueWatching=1").hubs
+            }.getOrDefault(emptyList())
+        }
+        val played = sections.take(8).map { section ->
+            async {
+                runCatching {
+                    get(server, "/library/sections/${section.key}/all?sort=viewCount:desc").metadata.take(20)
+                }.getOrDefault(emptyList())
+            }
+        }
+        val listed = (promoted.await() + home.await()).filterNot { HomeHubs.isContinue(it) }
+        val filled = listed.map { hub ->
+            async {
+                if (hub.metadata.isNotEmpty() || hub.key.isBlank()) hub
+                else runCatching {
+                    val c = get(server, hub.key)
+                    hub.copy(metadata = c.metadata.ifEmpty { c.hubs.firstOrNull { it.metadata.isNotEmpty() }?.metadata.orEmpty() }.take(20))
+                }.getOrDefault(hub)
+            }
+        }.awaitAll()
+        val rows = continueWatching.await() + filled
+        val popular = if (filled.any { HomeHubs.rank(it) == 3 && it.metadata.isNotEmpty() }) emptyList()
+            else HomeHubs.popular(played.awaitAll().flatten())
+        HomeHubs.order(
+            if (popular.isEmpty()) rows
+            else rows + Hub(title = HomeHubs.POPULAR_TITLE, hubIdentifier = "flix.popular", metadata = popular)
+        )
     }
 
     private val sectionsCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<Directory>>>()

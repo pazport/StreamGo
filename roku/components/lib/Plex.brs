@@ -1205,3 +1205,76 @@ function showKeyOf(item as object) as string
     if t = "episode" then return strOr(item.grandparentRatingKey, "")
     return ""
 end function
+
+' ---- Home rows (match the Android app's HomeHubs) -------------------------------------------
+
+' Where a home row goes: Recently added TV, Recently added movies, Popular, then everything else
+' in the server's order. Plex names these rows in several ways ("Recently Added TV",
+' "home.television.recent", "tv.recentlyadded"...), so this reads the title and identifier together.
+function homeHubRank(h as object) as integer
+    s = LCase(strOr(h.title, "") + " " + strOr(h.hubIdentifier, "") + " " + strOr(h.type, ""))
+    added = Instr(1, s, "recently added") > 0 or Instr(1, s, "recentlyadded") > 0 or Instr(1, s, ".recent ") > 0
+    if added
+        if Instr(1, s, "tv") > 0 or Instr(1, s, "television") > 0 or Instr(1, s, "show") > 0 or Instr(1, s, "episode") > 0 or Instr(1, s, "season") > 0 then return 1
+        if Instr(1, s, "movie") > 0 or Instr(1, s, "film") > 0 then return 2
+    end if
+    if Instr(1, s, "popular") > 0 then return 3
+    return 4
+end function
+
+' [hubs] in home order (see homeHubRank), keeping the server's order within each group.
+function orderHomeHubs(hubs as object) as object
+    out = []
+    for rank = 1 to 4
+        for each h in hubs
+            if homeHubRank(h) = rank then out.Push(h)
+        end for
+    end for
+    return out
+end function
+
+' True for a row this app shows on its own (Continue watching) or can't show.
+function isContinueHub(h as object) as boolean
+    s = LCase(strOr(h.hubIdentifier, "") + " " + strOr(h.title, ""))
+    return Instr(1, s, "home.continue") > 0 or Instr(1, s, "continue watching") > 0
+end function
+
+' The rows a hub list answer holds, whether the server sent Hub[] or (for one hub's own
+' address) the items straight in the container.
+function hubItemsOf(json as dynamic) as object
+    if type(json) <> "roAssociativeArray" or json.MediaContainer = invalid then return []
+    mc = json.MediaContainer
+    if type(mc.Metadata) = "roArray" then return mc.Metadata
+    if type(mc.Hub) = "roArray"
+        for each h in mc.Hub
+            if type(h.Metadata) = "roArray" and h.Metadata.Count() > 0 then return h.Metadata
+        end for
+    end if
+    return []
+end function
+
+' "Popular in your libraries": the most played titles across [items], most first, at most [limit].
+function popularOf(items as object, limit = 20 as integer) as object
+    played = []
+    for each it in items
+        if type(it) = "roAssociativeArray" and isNumber(it.viewCount)
+            if it.viewCount > 0 then played.Push(it)
+        end if
+    end for
+    played.SortBy("viewCount", "r")
+    out = []
+    for each it in played
+        if out.Count() >= limit then exit for
+        out.Push(it)
+    end for
+    return out
+end function
+
+' The ids of [sections] joined with commas, for /hubs/promoted.
+function sectionIds(sections as object) as string
+    ids = []
+    for each s in sections
+        ids.Push(strOr(s.key, ""))
+    end for
+    return ids.Join(",")
+end function

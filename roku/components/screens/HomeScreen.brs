@@ -1,4 +1,5 @@
-' Home: a menu row (Search, libraries, Settings, Switch user), Continue Watching, then the server's hubs.
+' Home: a menu row (Search, libraries, Settings, Switch user), Continue watching, then Recently added
+' TV and Movies, Popular, and the other rows chosen on the server.
 sub start()
     t = currentTheme()
     addLogo(m.top, 90, 40)
@@ -34,16 +35,38 @@ sub refreshScreen()
     load()
 end sub
 
+' Asks for the libraries, Continue watching and the server's home rows at once; once the
+' libraries are known, also for the rows chosen in Plex (Manage Recommendations, "Visible on
+' Home") and for the most played titles. Rows that come back without items are asked for on
+' their own. Everything is shown together when the last answer is in.
 sub load()
-    m.pending = 3
-    m.fresh = { sections: [], continue: [], hubs: [], ok: 0 }
-    startRequest(serverRequest("/library/sections"), "onSections")
-    startRequest(serverRequest("/hubs/continueWatching"), "onContinue")
-    startRequest(serverRequest("/hubs", [["count", 30]]), "onHubs")
+    if m.gen = invalid then m.gen = 0
+    m.gen = m.gen + 1
+    m.pending = 0
+    m.fresh = { sections: [], continue: [], promoted: [], hubs: [], played: [], filled: {}, ok: 0 }
+    ask("/library/sections", invalid, "onSections")
+    ask("/hubs/continueWatching", invalid, "onContinue")
+    ask("/hubs", [["count", 20]], "onHubs")
 end sub
+
+sub ask(path as string, extra as dynamic, callback as string, tag = "" as string)
+    req = serverRequest(path, extra)
+    req.id = m.gen.ToStr() + "|" + tag
+    m.pending = m.pending + 1
+    startRequest(req, callback)
+end sub
+
+' Whether [r] answers the current load (an older one's answers are ignored), and its tag.
+function thisLoad(r as object) as dynamic
+    id = strOr(r.id, "")
+    bar = Instr(1, id, "|")
+    if bar = 0 or Left(id, bar - 1) <> m.gen.ToStr() then return invalid
+    return Mid(id, bar + 1)
+end function
 
 sub onSections(event as object)
     r = event.getData()
+    if thisLoad(r) = invalid then return
     if r.code = 401 then
         navigate({ to: "servers" })
         return
@@ -53,11 +76,22 @@ sub onSections(event as object)
         dt = strOr(d.type, "")
         if dt = "movie" or dt = "show" then m.fresh.sections.Push({ key: d.key, title: d.title, type: d.type })
     end for
+    if m.fresh.sections.Count() > 0
+        ids = sectionIds(m.fresh.sections)
+        ask("/hubs/promoted", [["contentDirectoryID", ids], ["pinnedContentDirectoryID", ids], ["count", 20], ["includeMeta", 1], ["excludeContinueWatching", 1]], "onPromoted")
+        n = 0
+        for each s in m.fresh.sections
+            if n < 8 then ask("/library/sections/" + strOr(s.key, "") + "/all", [["sort", "viewCount:desc"], ["X-Plex-Container-Start", 0], ["X-Plex-Container-Size", 20]], "onPlayed")
+            n = n + 1
+        end for
+    end if
     done()
 end sub
 
 sub onContinue(event as object)
-    for each h in hubsOf(event.getData())
+    r = event.getData()
+    if thisLoad(r) = invalid then return
+    for each h in hubsOf(r)
         if h.Metadata <> invalid
             for each it in h.Metadata
                 m.fresh.continue.Push(it)
@@ -69,8 +103,47 @@ end sub
 
 sub onHubs(event as object)
     r = event.getData()
+    if thisLoad(r) = invalid then return
     if r.ok then m.fresh.ok = m.fresh.ok + 1
-    m.fresh.hubs = dedupeHubs(hubsOf(r))
+    m.fresh.hubs = hubsOf(r)
+    fillEmpty(m.fresh.hubs)
+    done()
+end sub
+
+sub onPromoted(event as object)
+    r = event.getData()
+    if thisLoad(r) = invalid then return
+    m.fresh.promoted = hubsOf(r)
+    fillEmpty(m.fresh.promoted)
+    done()
+end sub
+
+' Some servers list a row with only its address; ask for its items.
+sub fillEmpty(hubs as object)
+    for each h in hubs
+        key = strOr(h.key, "")
+        hasItems = type(h.Metadata) = "roArray" and h.Metadata.Count() > 0
+        if not hasItems and key <> "" and not isContinueHub(h) and not m.fresh.filled.DoesExist(key)
+            m.fresh.filled[key] = []
+            ask(key, [["count", 20], ["X-Plex-Container-Start", 0], ["X-Plex-Container-Size", 20]], "onFilled", key)
+        end if
+    end for
+end sub
+
+sub onFilled(event as object)
+    r = event.getData()
+    key = thisLoad(r)
+    if key = invalid then return
+    m.fresh.filled[key] = hubItemsOf(r.json)
+    done()
+end sub
+
+sub onPlayed(event as object)
+    r = event.getData()
+    if thisLoad(r) = invalid then return
+    if r.json <> invalid and r.json.MediaContainer <> invalid and type(r.json.MediaContainer.Metadata) = "roArray"
+        m.fresh.played.Append(r.json.MediaContainer.Metadata)
+    end if
     done()
 end sub
 
@@ -83,18 +156,39 @@ sub done()
         m.status.text = ""
         return
     end if
+    ' The chosen rows first, then any others the server's home list has.
+    all = []
+    for each list in [f.promoted, f.hubs]
+        for each h in list
+            if not isContinueHub(h)
+                if (h.Metadata = invalid or h.Metadata.Count() = 0) and f.filled.DoesExist(strOr(h.key, ""))
+                    h.Metadata = f.filled[strOr(h.key, "")]
+                end if
+                all.Push(h)
+            end if
+        end for
+    end for
+    hubs = dedupeHubs(all)
+    hasPopular = false
+    for each h in hubs
+        if homeHubRank(h) = 3 then hasPopular = true
+    end for
+    if not hasPopular
+        popular = popularOf(f.played)
+        if popular.Count() > 0 then hubs.Push({ title: "Popular in your libraries", hubIdentifier: "flix.popular", Metadata: popular })
+    end if
     m.sections = f.sections
     m.continue = f.continue
-    m.hubs = f.hubs
+    m.hubs = orderHomeHubs(hubs)
     if m.showingSaved = true and m.restore = invalid then m.restore = m.rows.rowItemFocused
     m.showingSaved = false
     build()
     if f.ok > 0
-        hubs = []
+        saved = []
         for each h in m.hubs
-            hubs.Push({ title: h.title, hubIdentifier: h.hubIdentifier, Metadata: trimItems(h.Metadata) })
+            saved.Push({ title: h.title, hubIdentifier: h.hubIdentifier, Metadata: trimItems(h.Metadata) })
         end for
-        writeSaved("home", { sections: m.sections, continue: trimItems(m.continue), hubs: hubs })
+        writeSaved("home", { sections: m.sections, continue: trimItems(m.continue), hubs: saved })
     end if
 end sub
 
@@ -125,7 +219,7 @@ sub build()
     end if
 
     for each h in m.hubs
-        if LCase(strOr(h.hubIdentifier, "")) <> "home.continue" and Instr(1, LCase(strOr(h.title, "")), "continue watching") = 0
+        if not isContinueHub(h)
             row = root.createChild("ContentNode")
             row.title = h.title
             for each it in h.Metadata
