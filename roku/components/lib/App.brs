@@ -209,3 +209,15 @@ function trimItems(list as dynamic) as object
     end for
     return out
 end function
+
+' Forgets the account and server on this Roku and goes to sign-in.
+sub signOutNow()
+    clearSaved()
+    regDelete("userToken")
+    regDelete("server")
+    regDelete("accountName")
+    regDelete("accountThumb")
+    m.global.userToken = ""
+    m.global.server = {}
+    navigate({ to: "signin" })
+end sub

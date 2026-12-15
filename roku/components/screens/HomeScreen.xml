@@ -6,5 +6,21 @@
             itemSize="[1830, 430]" itemSpacing="[0, 36]" rowLabelOffset="[[0, 14]]" showRowLabel="[true]"
             rowItemSpacing="[[30, 0]]" drawFocusFeedback="false" vertFocusAnimationStyle="fixedFocus"
             rowFocusAnimationStyle="floatingFocus" />
+        <!-- Account: the signed-in user's picture; OK opens Settings / Switch user / Sign out. -->
+        <Group id="account" translation="[1752, 26]" scaleRotateCenter="[36, 36]">
+            <Poster id="accountRing" uri="pkg:/images/player/circle.png" width="88" height="88" translation="[-8, -8]" visible="false" />
+            <MaskGroup maskUri="pkg:/images/mask_circle.png" maskSize="[72, 72]">
+                <Rectangle id="accountFill" width="72" height="72" />
+                <Label id="accountInitial" width="72" height="72" horizAlign="center" vertAlign="center" />
+                <Poster id="accountPhoto" width="72" height="72" loadDisplayMode="scaleToZoom" />
+            </MaskGroup>
+        </Group>
+        <Group id="accountMenu" visible="false">
+            <Rectangle width="1920" height="1080" color="0x00000099" />
+            <Rectangle id="accountPanel" translation="[1330, 120]" width="500" height="380" />
+            <Label id="accountName" translation="[1370, 150]" width="420" />
+            <Label id="accountServer" translation="[1370, 200]" width="420" />
+            <LabelList id="accountList" translation="[1350, 260]" itemSize="[460, 64]" itemSpacing="[0, 6]" numRows="3" />
+        </Group>
     </children>
 </component>

@@ -1,12 +1,13 @@
-' Home: a menu row (Search, libraries, Settings, Switch user), Continue watching, then Recently added
+' Home: a menu row (Search, libraries), Continue watching, then Recently added
 ' TV and Movies, Popular, and the other rows chosen on the server.
 sub start()
     t = currentTheme()
     addLogo(m.top, 90, 40)
-    m.serverLabel = addLabel(m.top, currentServer().name, 1230, 56, 26, t.muted, false, 600)
+    m.serverLabel = addLabel(m.top, currentServer().name, 1100, 50, 26, t.muted, false, 600)
     m.serverLabel.horizAlign = "right"
+    setupAccount(t)
     m.status = addLabel(m.top, "Loading…", 90, 200, 30, t.muted)
-    m.updateLabel = addLabel(m.top, "", 1230, 92, 22, t.primary, true, 600)
+    m.updateLabel = addLabel(m.top, "", 1100, 86, 22, t.primary, true, 600)
     m.updateLabel.horizAlign = "right"
     m.global.observeFieldScoped("update", "onUpdate")
     onUpdate()
@@ -27,8 +28,162 @@ sub start()
 end sub
 
 sub focusDefault()
-    m.rows.setFocus(true)
+    if m.accountMenu.visible
+        m.accountList.setFocus(true)
+    else if m.onAccount = true
+        m.top.setFocus(true)
+    else
+        m.rows.setFocus(true)
+    end if
 end sub
+
+' ---- Account (match the Android app's AccountButton) ---------------------------------------
+
+sub setupAccount(t as object)
+    m.account = m.top.findNode("account")
+    m.accountRing = m.top.findNode("accountRing")
+    m.accountRing.blendColor = t.primary
+    m.top.findNode("accountFill").color = t.primary
+    m.accountInitial = m.top.findNode("accountInitial")
+    setFont(m.accountInitial, "font", 34, true)
+    m.accountInitial.color = t.onPrimary
+    m.accountPhoto = m.top.findNode("accountPhoto")
+    allowHttps(m.accountPhoto)
+    m.accountMenu = m.top.findNode("accountMenu")
+    m.top.findNode("accountPanel").color = t.surface
+    m.accountNameLabel = m.top.findNode("accountName")
+    setFont(m.accountNameLabel, "font", 32, true)
+    m.accountNameLabel.color = t.text
+    m.accountServerLabel = m.top.findNode("accountServer")
+    setFont(m.accountServerLabel, "font", 22)
+    m.accountServerLabel.color = t.muted
+    m.accountList = m.top.findNode("accountList")
+    m.accountList.color = t.text
+    m.accountList.focusedColor = t.onPrimary
+    setFont(m.accountList, "font", 30)
+    setFont(m.accountList, "focusedFont", 30, true)
+    m.accountList.focusBitmapUri = themeImage(t, "btn_focus.9.png")
+    m.accountList.observeField("itemSelected", "onAccountPick")
+    m.onAccount = false
+    ' The picture saved last time straight away, then plex.tv's.
+    showAccount(regRead("accountName", ""), regRead("accountThumb", ""))
+    if m.global.userToken <> ""
+        startRequest({ url: "https://plex.tv/api/v2/user", headers: plexHeaders(appClientId(), m.global.userToken), parse: "json" }, "onAccount")
+    end if
+end sub
+
+sub showAccount(name as string, thumb as string)
+    m.accountName = name
+    letter = "?"
+    if name <> "" then letter = UCase(Left(name, 1))
+    m.accountInitial.text = letter
+    if thumb <> "" and m.accountPhoto.uri <> thumb then m.accountPhoto.uri = thumb
+end sub
+
+sub onAccount(event as object)
+    r = event.getData()
+    if not r.ok or r.json = invalid then return
+    u = r.json
+    name = strOr(u.title, "")
+    if name = "" then name = strOr(u.friendlyName, strOr(u.username, ""))
+    thumb = strOr(u.thumb, "")
+    regWrite("accountName", name)
+    regWrite("accountThumb", thumb)
+    showAccount(name, thumb)
+end sub
+
+sub focusAccount(on as boolean)
+    m.onAccount = on
+    m.accountRing.visible = on
+    if on
+        m.account.scale = [1.08, 1.08]
+        m.top.setFocus(true)
+    else
+        m.account.scale = [1, 1]
+        m.rows.setFocus(true)
+    end if
+end sub
+
+sub openAccountMenu(confirmSignOut = false as boolean)
+    m.confirming = confirmSignOut
+    name = m.accountName
+    if name = "" then name = "Account"
+    m.accountNameLabel.text = name
+    m.accountServerLabel.text = "Server: " + currentServer().name
+    items = ["Settings", "Switch user", "Sign out"]
+    if confirmSignOut
+        m.accountNameLabel.text = "Sign out?"
+        m.accountServerLabel.text = "You'll need to sign in to Plex again."
+        items = ["Yes, sign out", "Cancel"]
+    end if
+    content = CreateObject("roSGNode", "ContentNode")
+    for each text in items
+        n = content.createChild("ContentNode")
+        n.title = text
+    end for
+    m.accountList.content = content
+    m.accountList.jumpToItem = 0
+    m.accountMenu.visible = true
+    m.accountList.setFocus(true)
+end sub
+
+sub closeAccountMenu()
+    m.accountMenu.visible = false
+    focusAccount(true)
+end sub
+
+sub onAccountPick()
+    i = m.accountList.itemSelected
+    if m.confirming = true
+        if i = 0
+            m.accountMenu.visible = false
+            signOutNow()
+        else
+            openAccountMenu(false)
+        end if
+        return
+    end if
+    if i = 2
+        openAccountMenu(true)
+        return
+    end if
+    m.accountMenu.visible = false
+    focusAccount(false)
+    if i = 0 then navigate({ to: "settings" })
+    if i = 1 then navigate({ to: "users" })
+end sub
+
+' Up from the top row reaches the picture (and * opens its menu from anywhere on Home); Down
+' goes back to the rows. Back closes the menu.
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press then return false
+    if m.accountMenu.visible
+        if key = "back" or key = "left"
+            if m.confirming = true then openAccountMenu(false) else closeAccountMenu()
+            return true
+        end if
+        return false
+    end if
+    if m.onAccount = true
+        if key = "OK"
+            openAccountMenu(false)
+            return true
+        else if key = "down" or key = "back"
+            focusAccount(false)
+            return true
+        end if
+        return true
+    end if
+    if key = "up"
+        focusAccount(true)
+        return true
+    else if key = "options"
+        focusAccount(true)
+        openAccountMenu(false)
+        return true
+    end if
+    return false
+end function
 
 sub refreshScreen()
     m.restore = m.rows.rowItemFocused
@@ -203,8 +358,6 @@ sub build()
     for each s in m.sections
         menu.appendChild(menuNode(s.title, "library", { key: s.key, title: s.title, type: s.type }))
     end for
-    menu.appendChild(menuNode("Settings", "settings"))
-    menu.appendChild(menuNode("Switch user", "users"))
     sizes.Push([300, 110])
     heights.Push(200)
 
