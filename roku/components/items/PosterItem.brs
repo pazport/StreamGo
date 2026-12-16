@@ -1,6 +1,8 @@
 sub init()
     m.card = m.top.findNode("card")
-    m.mask = m.top.findNode("mask")
+    m.frame = m.top.findNode("frame")
+    m.circle = invalid
+    m.shownDim = -1
     m.placeholder = m.top.findNode("placeholder")
     m.placeholderText = m.top.findNode("placeholderText")
     m.art = m.top.findNode("art")
@@ -8,7 +10,6 @@ sub init()
     m.gloss = m.top.findNode("gloss")
     m.progressBg = m.top.findNode("progressBg")
     m.progress = m.top.findNode("progress")
-    m.ring = m.top.findNode("ring")
     m.dim = m.top.findNode("dim")
     m.menuLabel = m.top.findNode("menuLabel")
     m.title = m.top.findNode("title")
@@ -18,7 +19,6 @@ sub init()
     m.placeholder.color = t.surfaceHigh
     m.placeholderText.color = t.muted
     setFont(m.placeholderText, "font", 22)
-    m.ring.uri = themeImage(t, "focus.9.png")
     m.gloss.uri = themeImage(t, "gloss.png")
     m.title.color = t.text
     setFont(m.title, "font", 24, true)
@@ -48,6 +48,7 @@ sub showContent()
     m.isArt = kind = "art"
     ' "person": round photo with initials underneath, name and role below (cast and crew).
     m.isPerson = kind = "person"
+    useCircle(m.isPerson)
     m.menuLabel.visible = m.isMenu
     m.title.visible = not m.isMenu and not m.isArt
     m.subtitle.visible = m.title.visible
@@ -92,17 +93,7 @@ sub layout()
     m.placeholderText.translation = [10, 0]
     m.menuLabel.width = w
     m.menuLabel.height = artH
-    m.ring.width = w + 12
-    m.ring.height = artH + 12
-    m.ring.translation = [-6, -6]
-    if m.isPerson
-        m.mask.maskUri = "pkg:/images/mask_circle.png"
-    else if w > h
-        m.mask.maskUri = themeImage(t, "mask_wide.png")
-    else
-        m.mask.maskUri = themeImage(t, "mask_poster.png")
-    end if
-    m.mask.maskSize = [w, artH]
+    if m.circle <> invalid then m.circle.maskSize = [w, artH]
     m.progressBg.width = w
     m.progressBg.height = 6
     m.progressBg.translation = [0, artH - 6]
@@ -123,20 +114,37 @@ sub layout()
         m.subtitle.horizAlign = "center"
         setFont(m.title, "font", 22, true)
     end if
-    m.card.scaleRotateCenter = [w / 2, artH / 2]
     ' Images are requested at the size shown, so the server resizes once and caches.
     if m.pendingPath <> invalid then startImage(m.pendingPath)
 end sub
 
 sub onFocusPercent()
-    ' The list draws the focus ring (useFocusRing) just outside the card, so the card keeps its
-    ' size; the other cards in the list that has focus are dimmed.
-    m.ring.opacity = 0
+    ' The list draws the focus ring (useFocusRing) just outside the card; the other cards in the
+    ' list that has focus are dimmed.
     d = 1
     if not m.isArt then d = focusDim()
+    if d = m.shownDim then return
+    m.shownDim = d
     m.dim.opacity = 1 - d
+    m.dim.visible = d < 1
     m.title.opacity = d
     m.subtitle.opacity = d
+end sub
+
+' People's photos are round: only they get a MaskGroup, as masks are slow to draw in lists.
+sub useCircle(on as boolean)
+    if on and m.circle = invalid
+        m.circle = CreateObject("roSGNode", "MaskGroup")
+        m.circle.maskUri = "pkg:/images/mask_circle.png"
+        m.card.removeChild(m.frame)
+        m.circle.appendChild(m.frame)
+        m.card.insertChild(m.circle, 0)
+    else if not on and m.circle <> invalid
+        m.circle.removeChild(m.frame)
+        m.card.removeChild(m.circle)
+        m.card.insertChild(m.frame, 0)
+        m.circle = invalid
+    end if
 end sub
 
 ' ---- Artwork with fallbacks -----------------------------------------------------------------
@@ -166,9 +174,7 @@ sub startImage(path as string)
         ' Seen before at this size: load it from the Roku's storage. Otherwise the server's copy,
         ' saved for next time. (A real Roku lets only tasks use the file system, so the cache
         ' task lists what it has saved.)
-        have = invalid
-        if m.global.imgCache <> invalid then have = m.global.imgCache.saved
-        if type(have) = "roAssociativeArray" and have.DoesExist(saved)
+        if savedImages().DoesExist(saved)
             m.urls.Push(saved)
         else
             m.saveAs = { url: first, file: saved }
@@ -195,6 +201,21 @@ sub startImage(path as string)
     end if
 end sub
 
+' The cache task's list of saved pictures. Reading it copies the whole list, so each card keeps
+' its own copy and refreshes it at most every 20 seconds rather than for every poster it shows.
+function savedImages() as object
+    if m.savedClock = invalid then m.savedClock = CreateObject("roTimespan")
+    if m.savedList = invalid or m.savedClock.TotalMilliseconds() > 20000
+        m.savedList = {}
+        if m.global.imgCache <> invalid
+            have = m.global.imgCache.saved
+            if type(have) = "roAssociativeArray" then m.savedList = have
+        end if
+        m.savedClock.Mark()
+    end if
+    return m.savedList
+end function
+
 sub nextUrl()
     if m.urlIndex < m.urls.Count()
         m.art.uri = m.urls[m.urlIndex]
@@ -207,6 +228,7 @@ end sub
 
 sub onLoadStatus()
     st = m.art.loadStatus
+    m.placeholderText.visible = st <> "ready"
     ' Shown from the server: keep a copy for next time.
     if st = "ready" and m.saveAs <> invalid and m.art.uri = m.saveAs.url and m.global.imgCache <> invalid
         m.global.imgCache.request = m.saveAs

@@ -48,6 +48,7 @@ sub cacheLoop()
             queued.Delete(job.file)
             save(job.url, job.file)
         end if
+        if queue.Count() = 0 and m.unpublished = true then publishSaved()
     end while
 end sub
 
@@ -59,7 +60,7 @@ sub save(url as string, file as string)
     if x.GetToFile(part) = 200 and m.fs.Exists(part)
         m.fs.Rename(part, file)
         addImage(file)
-        publishSaved()
+        publishSoon()
     else
         m.fs.Delete(part)
     end if
@@ -123,8 +124,18 @@ function fileAge(path as string) as integer
     return CreateObject("roDateTime").AsSeconds() - st.mtime.AsSeconds()
 end function
 
+' Tells the screens at most every few seconds: each time costs the screens a moment, and that
+' shows as stutter while scrolling.
+sub publishSoon()
+    if m.lastPublish = invalid then m.lastPublish = CreateObject("roTimespan")
+    if m.lastPublish.TotalMilliseconds() > 5000 then publishSaved() else m.unpublished = true
+end sub
+
 ' Tells the screens which pictures are saved (see the "saved" field).
 sub publishSaved()
+    m.unpublished = false
+    if m.lastPublish = invalid then m.lastPublish = CreateObject("roTimespan")
+    m.lastPublish.Mark()
     have = {}
     for each f in m.images.files
         have[f.path] = true

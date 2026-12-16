@@ -6,10 +6,8 @@ sub init()
     allowHttps(m.art)
     m.tint = m.top.findNode("tint")
     m.name = m.top.findNode("name")
-    m.ring = m.top.findNode("ring")
     m.dim = m.top.findNode("dim")
     t = currentTheme()
-    m.ring.uri = themeImage(t, "focus.9.png")
     m.name.color = "0xFFFFFFFF"
     setFont(m.name, "font", 34, true)
 end sub
@@ -43,16 +41,11 @@ sub layout()
         n.width = w
         n.height = h
     end for
-    m.mask.maskUri = themeImage(currentTheme(), "mask_wide.png")
-    m.mask.maskSize = [w, h]
-    m.ring.width = w + 12
-    m.ring.height = h + 12
-    m.ring.translation = [-6, -6]
-    m.card.scaleRotateCenter = [w / 2, h / 2]
 end sub
 
 sub onFocusPercent()
     ' The list draws the focus ring (useFocusRing) just outside the tile; the others are dimmed.
-    m.ring.opacity = 0
-    m.dim.opacity = 1 - focusDim()
+    d = focusDim()
+    m.dim.opacity = 1 - d
+    m.dim.visible = d < 1
 end sub

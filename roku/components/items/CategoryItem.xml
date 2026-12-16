@@ -16,14 +16,13 @@
     <script type="text/brightscript" uri="pkg:/components/lib/App.brs" />
     <children>
         <Group id="card">
-            <MaskGroup id="mask">
+            <Group id="mask">
                 <Rectangle id="fill" />
                 <Poster id="art" loadDisplayMode="scaleToZoom" />
                 <Rectangle id="tint" />
                 <Label id="name" horizAlign="center" vertAlign="center" />
                 <Rectangle id="dim" color="0x000000FF" opacity="0" />
-            </MaskGroup>
-            <Poster id="ring" opacity="0" />
+            </Group>
         </Group>
     </children>
 </component>

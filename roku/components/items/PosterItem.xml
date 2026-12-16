@@ -17,7 +17,9 @@
     <script type="text/brightscript" uri="pkg:/components/lib/App.brs" />
     <children>
         <Group id="card">
-            <MaskGroup id="mask">
+            <!-- No MaskGroup (they're slow to draw in lists): square corners. People's photos get a
+                 round mask added in code. -->
+            <Group id="frame">
                 <Rectangle id="placeholder" />
                 <Label id="placeholderText" horizAlign="center" vertAlign="center" wrap="true" maxLines="3" />
                 <Poster id="art" loadDisplayMode="scaleToZoom" />
@@ -26,8 +28,7 @@
                 <Rectangle id="progress" visible="false" />
                 <!-- Darkens the cards that aren't picked while their list has focus. -->
                 <Rectangle id="dim" color="0x000000FF" opacity="0" />
-            </MaskGroup>
-            <Poster id="ring" opacity="0" />
+            </Group>
             <Label id="menuLabel" horizAlign="center" vertAlign="center" visible="false" />
         </Group>
         <Label id="title" />

@@ -104,9 +104,9 @@ def plain_button(t, focused):
 def focus_ring(t, r):
     """The list's focus ring. Its 9-patch content area (the guides on the right and bottom) is
     the inside of the ring, so Roku draws the ring just outside the selected item, hugging it:
-    the ring's inner edge has the same rounding as the cards."""
+    the ring's inner edge is nearly square, like the cards."""
     pad = 11
-    R = r + pad
+    R = 4 + pad  # the cards' corners are square (rounding them is slow to draw in lists)
     s = 2 * R + 40
     grad = hgradient((s, s), t[3], t[4])
     ring = Image.new("L", (s, s), 0)
@@ -168,7 +168,7 @@ for tid, t in THEMES.items():
     save(button(t, True), "themes", tid, "btn_focus.9.png")
     save(plain_button(t, False), "themes", tid, "btn2.9.png")
     save(plain_button(t, True), "themes", tid, "btn2_focus.9.png")
-    save(focus_ring(t, t[8]), "themes", tid, "focus.9.png")
+    save(focus_ring(t, 4), "themes", tid, "focus.9.png")
     save(card_gloss((240, 360), t[7]), "themes", tid, "gloss.png")
     m = rounded_mask((240, 360), t[8]); save(Image.merge("RGBA", (m, m, m, m)), "themes", tid, "mask_poster.png")
     m = rounded_mask((426, 240), t[8]); save(Image.merge("RGBA", (m, m, m, m)), "themes", tid, "mask_wide.png")
