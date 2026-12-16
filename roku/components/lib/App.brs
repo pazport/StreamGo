@@ -231,3 +231,17 @@ function shownFocus() as float
     end for
     return t.focusPercent
 end function
+
+' The order of the libraries in the Browse row, for the current server (keys; may be empty).
+function libraryOrderKey() as string
+    s = m.global.server
+    return "libOrder_" + md5Of(strOr(s.id, strOr(s.uri, "")))
+end function
+
+function libraryOrder() as object
+    return splitKeys(regRead(libraryOrderKey(), ""))
+end function
+
+sub saveLibraryOrder(keys as object)
+    regWrite(libraryOrderKey(), joinKeys(keys))
+end sub

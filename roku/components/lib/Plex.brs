@@ -1371,3 +1371,66 @@ function twoDigits(n as integer) as string
     if n < 10 then return "0" + n.ToStr()
     return n.ToStr()
 end function
+
+' ---- Library order ------------------------------------------------------------------------
+
+' [sections] in the user's order: those in [keys] first, in that order, then any others
+' (libraries added since) in the server's order.
+function orderSections(sections as object, keys as object) as object
+    out = []
+    used = {}
+    for each k in keys
+        for each s in sections
+            sk = strOr(s.key, "")
+            if sk = k and not used.DoesExist(sk)
+                out.Push(s)
+                used[sk] = true
+            end if
+        end for
+    end for
+    for each s in sections
+        if not used.DoesExist(strOr(s.key, "")) then out.Push(s)
+    end for
+    return out
+end function
+
+' "1,4,2" -> ["1", "4", "2"]; "" -> [].
+function splitKeys(text as string) as object
+    out = []
+    for each k in text.Split(",")
+        if k <> "" then out.Push(k)
+    end for
+    return out
+end function
+
+function joinKeys(keys as object) as string
+    text = ""
+    for each k in keys
+        if text <> "" then text = text + ","
+        text = text + k
+    end for
+    return text
+end function
+
+' Moves item [from] to [dest] in a copy of [list].
+function moveItem(list as object, from as integer, dest as integer) as object
+    n = list.Count()
+    if from < 0 or from >= n or dest < 0 or dest >= n or from = dest
+        out = []
+        for each x in list
+            out.Push(x)
+        end for
+        return out
+    end if
+    rest = []
+    for i = 0 to n - 1
+        if i <> from then rest.Push(list[i])
+    end for
+    out = []
+    for i = 0 to rest.Count() - 1
+        if i = dest then out.Push(list[from])
+        out.Push(rest[i])
+    end for
+    if dest = rest.Count() then out.Push(list[from])
+    return out
+end function

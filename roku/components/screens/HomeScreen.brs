@@ -358,7 +358,7 @@ sub build()
     menu = root.createChild("ContentNode")
     menu.title = "Browse"
     menu.appendChild(menuNode("Search", "search"))
-    for each s in m.sections
+    for each s in orderSections(m.sections, libraryOrder())
         menu.appendChild(menuNode(s.title, "library", { key: s.key, title: s.title, type: s.type }))
     end for
     sizes.Push([300, 110])

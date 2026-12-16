@@ -1,5 +1,8 @@
 package app.flixgoplxy.ui.screens
 
+import app.flixgoplxy.data.LibraryOrder
+import kotlinx.coroutines.flow.map
+
 import app.flixgoplxy.data.Directory
 import app.flixgoplxy.data.SavedLists
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +31,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,7 +55,12 @@ fun LibraryScreen(onOpen: (Metadata) -> Unit) {
     val sections = rememberSavedLoad("sections", kotlinx.serialization.builtins.ListSerializer(Directory.serializer()), Unit) { app, server -> app.plex.sections(server) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var sort by rememberSaveable { mutableStateOf("titleSort") }
-    LoadView(sections) { list ->
+    val app = app()
+    val serverId by app.settings.flow.map { it.serverId }.collectAsState(initial = null)
+    val order by remember(serverId) { app.settings.libraryOrder(serverId) }.collectAsState(initial = emptyList())
+    LoadView(sections) { unordered ->
+        // In the order picked in Settings > Library order.
+        val list = LibraryOrder.apply(unordered, order) { it.key }
         val key = selected ?: list.firstOrNull()?.key
         Column(Modifier.fillMaxSize()) {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

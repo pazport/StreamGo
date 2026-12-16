@@ -145,6 +145,17 @@ class SettingsStore(private val context: Context) {
     suspend fun setDiskBuffer(on: Boolean) = context.dataStore.edit { it[Keys.diskBuffer] = on }
     suspend fun setAudioPassthrough(on: Boolean) = context.dataStore.edit { it[Keys.audioPassthrough] = on }
     suspend fun setAutoFallback(on: Boolean) = context.dataStore.edit { it[Keys.autoFallback] = on }
+    private fun libraryOrderKey(serverId: String?) = stringPreferencesKey("library_order_${serverId ?: ""}")
+
+    /** The library order picked for [serverId] (section keys; empty for the server's own order). */
+    fun libraryOrder(serverId: String?): Flow<List<String>> =
+        context.dataStore.data.map { LibraryOrder.parse(it[libraryOrderKey(serverId)]) }
+
+    suspend fun setLibraryOrder(serverId: String?, keys: List<String>) =
+        context.dataStore.edit { it[libraryOrderKey(serverId)] = keys.joinToString(",") }
+
+    suspend fun resetLibraryOrder(serverId: String?) = context.dataStore.edit { it.remove(libraryOrderKey(serverId)) }
+
     suspend fun setForceOriginal(on: Boolean) = context.dataStore.edit { it[Keys.forceOriginal] = on }
     suspend fun setKeepAudio(on: Boolean) = context.dataStore.edit { it[Keys.keepAudio] = on }
     /** The audio language picked for a show (by its ratingKey), used for all its episodes. */

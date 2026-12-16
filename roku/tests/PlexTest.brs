@@ -17,6 +17,7 @@ sub Main()
     testCaseClashes()
     testHomeRows()
     testPlayerHelpers()
+    testLibraryOrder()
     print "TESTS " + m.count.ToStr() + " FAILURES " + m.failures.ToStr()
 end sub
 
@@ -288,4 +289,18 @@ sub testPlayerHelpers()
     check("roku shows srt files", isRokuSubtitleFile(subtitleStreamsOf(item)[0]) and not isRokuSubtitleFile(subtitleStreamsOf(item)[1]))
     selectSubtitleIn(item, "0")
     check("subtitles off", chosenSubtitleOf(item) = invalid)
+end sub
+
+sub testLibraryOrder()
+    secs = [{ key: "1", title: "Movies" }, { key: "2", title: "TV" }, { key: "3", title: "Kids" }, { key: "4", title: "4K" }]
+    o = orderSections(secs, ["3", "1"])
+    check("saved order first, then the rest", o[0].key = "3" and o[1].key = "1" and o[2].key = "2" and o[3].key = "4" and o.Count() = 4)
+    o = orderSections(secs, ["9", "4"])
+    check("removed library ignored", o[0].key = "4" and o.Count() = 4)
+    check("no order keeps server order", orderSections(secs, [])[0].key = "1")
+    check("split/join", joinKeys(splitKeys("3,1,,2")) = "3,1,2" and splitKeys("").Count() = 0)
+    mv = moveItem(["a", "b", "c", "d"], 3, 0)
+    check("move to front", joinKeys(mv) = "d,a,b,c")
+    check("move down", joinKeys(moveItem(["a", "b", "c"], 0, 1)) = "b,a,c")
+    check("move out of range unchanged", joinKeys(moveItem(["a", "b"], 1, 2)) = "a,b")
 end sub

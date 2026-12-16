@@ -32,6 +32,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.flixgoplxy.BuildConfig
 import app.flixgoplxy.data.AppSettings
+import app.flixgoplxy.data.Directory
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import app.flixgoplxy.data.LibraryOrder
+import app.flixgoplxy.ui.components.Load
+import app.flixgoplxy.ui.components.rememberSavedLoad
 import app.flixgoplxy.data.Diagnostics
 import app.flixgoplxy.update.UpdateManager
 import app.flixgoplxy.update.UpdateState
@@ -119,6 +125,9 @@ fun SettingsScreen(onChangeServer: () -> Unit, onSignOut: () -> Unit) {
         SwitchRow("Keep original audio", settings.keepAudio) { scope.launch { app.settings.setKeepAudio(it) } }
         Text("When the server converts the video (a lower quality, or a file this device can't play), the audio is copied exactly as it is, so Dolby, DTS and Atmos stay intact. Audio this device can't play goes to mpv instead of being converted.",
             style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+
+        Spacer(Modifier.height(16.dp))
+        LibraryOrderSection(settings.serverId)
 
         Spacer(Modifier.height(16.dp))
         Text("Server", style = MaterialTheme.typography.titleLarge)
@@ -346,3 +355,41 @@ fun ThemePicker(selected: String, onPick: (String) -> Unit) {
 
 private fun Modifier.androidx_selectable(selected: Boolean, interaction: androidx.compose.foundation.interaction.MutableInteractionSource, onClick: () -> Unit) =
     this.selectable(selected = selected, interactionSource = interaction, indication = androidx.compose.material3.ripple(), role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onClick)
+
+/** Settings > Library order: move libraries up and down; the Library tab follows it. */
+@Composable
+private fun LibraryOrderSection(serverId: String?) {
+    val app = app()
+    val scope = rememberCoroutineScope()
+    val sections = rememberSavedLoad(
+        "sections", kotlinx.serialization.builtins.ListSerializer(Directory.serializer()), Unit,
+    ) { a, server -> a.plex.sections(server) }
+    val order by remember(serverId) { app.settings.libraryOrder(serverId) }.collectAsState(initial = emptyList())
+    Text("Library order", style = MaterialTheme.typography.titleLarge)
+    val list = (sections as? Load.Ready<List<Directory>>)?.value
+    if (list == null) {
+        Text(if (sections is Load.Failed) "Couldn't load your libraries." else "Loading…",
+            style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+        return
+    }
+    val ordered = LibraryOrder.apply(list, order) { it.key }
+    Text("The order of your libraries in the Library tab. Use the arrows to move one up or down.",
+        style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+    fun move(from: Int, to: Int) = scope.launch {
+        app.settings.setLibraryOrder(serverId, LibraryOrder.move(ordered, from, to).map { it.key })
+    }
+    ordered.forEachIndexed { i, d ->
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("${i + 1}.  ${d.title}", modifier = Modifier.weight(1f))
+            androidx.compose.material3.IconButton(onClick = { move(i, i - 1) }, enabled = i > 0) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.KeyboardArrowUp, "Move ${d.title} up")
+            }
+            androidx.compose.material3.IconButton(onClick = { move(i, i + 1) }, enabled = i < ordered.lastIndex) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.KeyboardArrowDown, "Move ${d.title} down")
+            }
+        }
+    }
+    if (order.isNotEmpty()) {
+        OutlinedButton(onClick = { scope.launch { app.settings.resetLibraryOrder(serverId) } }) { Text("Reset to the server's order") }
+    }
+}

@@ -35,8 +35,8 @@ sub buildOptions()
     news = "What's new"
     if m.global.update.version <> invalid then news = "Update available: v" + m.global.update.version
     if regRead("forceOriginal", "0") = "1" then label = "Original (always)"
-    m.optionIds = ["quality", "original", "audio", "news", "users", "servers", "signout"]
-    texts = ["Quality: " + label, "Always play the original file: " + onOff("forceOriginal"), "Keep original audio: " + onOff("keepAudio"), news, "Switch user", "Change server", "Sign out"]
+    m.optionIds = ["quality", "original", "audio", "libraries", "news", "users", "servers", "signout"]
+    texts = ["Quality: " + label, "Always play the original file: " + onOff("forceOriginal"), "Keep original audio: " + onOff("keepAudio"), "Library order", news, "Switch user", "Change server", "Sign out"]
     for each text in texts
         n = content.createChild("ContentNode")
         n.title = text
@@ -85,6 +85,8 @@ sub onOption()
         end if
     else if id = "audio"
         toggle("keepAudio")
+    else if id = "libraries"
+        navigate({ to: "libraryorder" })
     else if id = "news"
         navigate({ to: "whatsnew" })
     else if id = "users"

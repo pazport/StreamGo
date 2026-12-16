@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings > Library order: the order of the libraries in the Browse row. -->
+<component name="LibraryOrderScreen" extends="BaseScreen">
+    <script type="text/brightscript" uri="LibraryOrderScreen.brs" />
+    <children>
+        <LabelList id="list" translation="[140, 300]" itemSize="[1000, 64]" itemSpacing="[0, 10]" numRows="9" vertFocusAnimationStyle="floatingFocus" />
+    </children>
+</component>

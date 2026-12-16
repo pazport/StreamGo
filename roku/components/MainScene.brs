@@ -286,6 +286,8 @@ sub onNavigate(event as object)
         push("SettingsScreen", nav)
     else if target = "users"
         push("UsersScreen", nav)
+    else if target = "libraryorder"
+        push("LibraryOrderScreen", nav)
     end if
 end sub
 
