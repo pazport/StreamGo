@@ -22,5 +22,5 @@ sub onFocusPercent()
     c = m.top.itemContent
     f = shownFocus()
     if c <> invalid and isTrue(c.current) and f < 0.6 then f = 0.6
-    m.ring.opacity = f
+    m.ring.opacity = 0 ' the list draws the focus ring (useFocusRing)
 end sub

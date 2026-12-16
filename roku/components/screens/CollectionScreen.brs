@@ -5,6 +5,7 @@ sub start()
     addLabel(m.top, strOr(p.title, ""), 90, 60, 52, t.text, true, 1700)
     m.status = addLabel(m.top, "Loading…", 90, 140, 28, t.muted, false, 1700)
     m.grid = m.top.findNode("grid")
+    useFocusRing(m.grid)
     m.grid.observeField("itemSelected", "onSelected")
     m.playlist = isTrue(p.playlist)
     if m.playlist

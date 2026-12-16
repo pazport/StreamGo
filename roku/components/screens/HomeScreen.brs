@@ -12,6 +12,7 @@ sub start()
     m.global.observeFieldScoped("update", "onUpdate")
     onUpdate()
     m.rows = m.top.findNode("rows")
+    useFocusRing(m.rows)
     m.rows.rowLabelColor = t.text
     setFont(m.rows, "rowLabelFont", 32, true)
     m.rows.observeField("rowItemSelected", "onSelected")

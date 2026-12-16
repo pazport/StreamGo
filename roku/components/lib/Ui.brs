@@ -130,3 +130,14 @@ function isRowItem(sel as dynamic, rowCount as integer) as boolean
     if sel[0] = invalid or sel[1] = invalid then return false
     return sel[0] >= 0 and sel[0] < rowCount and sel[1] >= 0
 end function
+
+' The list draws the focus ring itself, on top of the item that has focus. This works on every
+' Roku, rather than relying on what each item component is told about focus. Nothing is drawn
+' where the focus was once the list loses it.
+sub useFocusRing(list as object)
+    t = currentTheme()
+    list.drawFocusFeedback = true
+    list.drawFocusFeedbackOnTop = true
+    list.focusBitmapUri = themeImage(t, "focus.9.png")
+    list.focusFootprintBitmapUri = "pkg:/images/clear.png"
+end sub

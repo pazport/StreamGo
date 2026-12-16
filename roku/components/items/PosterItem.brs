@@ -130,7 +130,7 @@ end sub
 
 sub onFocusPercent()
     f = shownFocus()
-    m.ring.opacity = f
+    m.ring.opacity = 0 ' the list draws the focus ring (useFocusRing)
     s = 1 + 0.05 * f
     if m.isPerson
         ' The ring is a rounded rectangle; a circle just grows.

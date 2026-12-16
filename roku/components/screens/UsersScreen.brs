@@ -4,6 +4,7 @@ sub start()
     addLabel(m.top, "Who's watching?", 140, 150, 56, t.text, true)
     m.status = addLabel(m.top, "Loading…", 140, 230, 28, t.muted)
     m.grid = m.top.findNode("users")
+    useFocusRing(m.grid)
     m.grid.observeField("itemSelected", "onUser")
     m.pin = m.top.findNode("pin")
     m.top.findNode("pinCard").color = t.surface
@@ -17,6 +18,7 @@ sub start()
     setFont(m.pinError, "font", 24)
     m.pinError.color = "0xF87171FF"
     m.pad = m.top.findNode("pad")
+    useFocusRing(m.pad)
     keys = CreateObject("roSGNode", "ContentNode")
     for each k in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "Cancel", "0", "Delete"]
         keys.appendChild(menuNode(k, k))

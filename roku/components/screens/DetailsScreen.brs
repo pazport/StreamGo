@@ -13,6 +13,7 @@ sub start()
     m.buttons.observeField("selected", "onButton")
     m.page = m.top.findNode("page")
     m.rows = m.top.findNode("rows")
+    useFocusRing(m.rows)
     m.rows.rowLabelColor = t.text
     setFont(m.rows, "rowLabelFont", 30, true)
     m.rows.observeField("rowItemSelected", "onRowItem")

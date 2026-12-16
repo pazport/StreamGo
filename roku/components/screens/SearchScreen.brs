@@ -8,6 +8,7 @@ sub start()
     m.keyboard = m.top.findNode("keyboard")
     m.keyboard.observeField("text", "onText")
     m.grid = m.top.findNode("grid")
+    useFocusRing(m.grid)
     m.grid.observeField("itemSelected", "onSelected")
     m.debounce = CreateObject("roSGNode", "Timer")
     m.debounce.duration = 0.6

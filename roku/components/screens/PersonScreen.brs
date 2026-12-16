@@ -24,6 +24,7 @@ sub start()
     m.status = addLabel(m.top, "Looking through your libraries…", 280, 150, 28, t.muted, false, 1500)
     m.role = role
     m.grid = m.top.findNode("grid")
+    useFocusRing(m.grid)
     m.grid.observeField("itemSelected", "onSelected")
     if strOr(p.id, "") = ""
         onPersonResults([])

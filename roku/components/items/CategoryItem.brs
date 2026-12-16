@@ -53,7 +53,7 @@ end sub
 
 sub onFocusPercent()
     f = shownFocus()
-    m.ring.opacity = f
+    m.ring.opacity = 0 ' the list draws the focus ring (useFocusRing)
     s = 1 + 0.04 * f
     m.card.scale = [s, s]
     m.dim.opacity = 1 - focusDim()
