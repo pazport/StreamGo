@@ -52,9 +52,7 @@ sub layout()
 end sub
 
 sub onFocusPercent()
-    f = shownFocus()
-    m.ring.opacity = 0 ' the list draws the focus ring (useFocusRing)
-    s = 1 + 0.04 * f
-    m.card.scale = [s, s]
+    ' The list draws the focus ring (useFocusRing) just outside the tile; the others are dimmed.
+    m.ring.opacity = 0
     m.dim.opacity = 1 - focusDim()
 end sub

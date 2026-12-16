@@ -129,15 +129,9 @@ sub layout()
 end sub
 
 sub onFocusPercent()
-    f = shownFocus()
-    m.ring.opacity = 0 ' the list draws the focus ring (useFocusRing)
-    s = 1 + 0.05 * f
-    if m.isPerson
-        ' The ring is a rounded rectangle; a circle just grows.
-        m.ring.opacity = 0
-        s = 1 + 0.12 * f
-    end if
-    m.card.scale = [s, s]
+    ' The list draws the focus ring (useFocusRing) just outside the card, so the card keeps its
+    ' size; the other cards in the list that has focus are dimmed.
+    m.ring.opacity = 0
     d = 1
     if not m.isArt then d = focusDim()
     m.dim.opacity = 1 - d

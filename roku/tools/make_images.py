@@ -102,14 +102,19 @@ def plain_button(t, focused):
     return nine_patch(img, (r, w - r - 1), (r, h - r - 1))
 
 def focus_ring(t, r):
-    s = 2 * r + 40
+    """The list's focus ring. Its 9-patch content area (the guides on the right and bottom) is
+    the inside of the ring, so Roku draws the ring just outside the selected item, hugging it:
+    the ring's inner edge has the same rounding as the cards."""
+    pad = 11
+    R = r + pad
+    s = 2 * R + 40
     grad = hgradient((s, s), t[3], t[4])
     ring = Image.new("L", (s, s), 0)
-    ImageDraw.Draw(ring).rounded_rectangle([0, 0, s - 1, s - 1], radius=r, outline=255, width=9)
+    ImageDraw.Draw(ring).rounded_rectangle([0, 0, s - 1, s - 1], radius=R, outline=255, width=9)
     grad.putalpha(ring)
     # A white line inside the colour, so the ring shows on any picture and on a TV across the room.
-    ImageDraw.Draw(grad).rounded_rectangle([8, 8, s - 9, s - 9], radius=max(r - 8, 2), outline=(255, 255, 255, 255), width=3)
-    return nine_patch(grad, (r, s - r - 1), (r, s - r - 1))
+    ImageDraw.Draw(grad).rounded_rectangle([8, 8, s - 9, s - 9], radius=max(R - 8, 2), outline=(255, 255, 255, 255), width=3)
+    return nine_patch(grad, (R, s - R - 1), (R, s - R - 1), ((pad, s - pad - 1), (pad, s - pad - 1)))
 
 def card_gloss(size, glossy):
     w, h = size
