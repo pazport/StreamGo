@@ -57,6 +57,16 @@ data class Directory(
     val key: String = "",
     val title: String = "",
     val type: String = "",
+    /** A library filter (/filters): its name, e.g. "genre" or "unwatched", and kind ("boolean", "string", …). */
+    val filter: String = "",
+    val filterType: String = "",
+    /** A filter's value (/genre etc.): the library listing with it applied. */
+    val fastKey: String = "",
+    /** A library sort (/sorts): the key for the other direction, and which comes first. */
+    val descKey: String = "",
+    val defaultDirection: String = "",
+    val thumb: String? = null,
+    val art: String? = null,
 )
 
 @Serializable
@@ -138,6 +148,12 @@ data class Metadata(
                 1 -> "Collection · 1 title"
                 else -> "Collection · $n titles"
             }
+            "playlist" -> when (val n = leafCount ?: 0) {
+                0 -> "Playlist"
+                1 -> "Playlist · 1 item"
+                else -> "Playlist · $n items"
+            }
+            "folder" -> "Folder"
             else -> year?.toString()
         }
 

@@ -2,8 +2,30 @@
 <component name="LibraryScreen" extends="BaseScreen">
     <script type="text/brightscript" uri="LibraryScreen.brs" />
     <children>
-        <MarkupGrid id="grid" translation="[90, 190]" itemComponentName="PosterItem" numColumns="7"
+        <!-- Recommended: the rows Plex suggests for this library. -->
+        <RowList id="rows" translation="[90, 150]" itemComponentName="PosterItem" numRows="2"
+            itemSize="[1830, 430]" itemSpacing="[0, 36]" rowLabelOffset="[[0, 14]]" showRowLabel="[true]"
+            rowItemSpacing="[[30, 0]]" drawFocusFeedback="false" vertFocusAnimationStyle="fixedFocus"
+            rowFocusAnimationStyle="floatingFocus" visible="false" />
+        <!-- Library: everything, with the filter / kind / sort bar above. -->
+        <MarkupGrid id="grid" translation="[90, 225]" itemComponentName="PosterItem" numColumns="7"
+            numRows="2" itemSize="[228, 410]" itemSpacing="[28, 30]" drawFocusFeedback="false"
+            vertFocusAnimationStyle="floatingFocus" visible="false" />
+        <!-- Collections. -->
+        <MarkupGrid id="colGrid" translation="[90, 160]" itemComponentName="PosterItem" numColumns="7"
             numRows="2" itemSize="[228, 410]" itemSpacing="[28, 40]" drawFocusFeedback="false"
-            vertFocusAnimationStyle="floatingFocus" />
+            vertFocusAnimationStyle="floatingFocus" visible="false" />
+        <!-- Categories: genre tiles. -->
+        <MarkupGrid id="catGrid" translation="[90, 170]" itemComponentName="CategoryItem" numColumns="5"
+            numRows="4" itemSize="[324, 182]" itemSpacing="[30, 30]" drawFocusFeedback="false"
+            vertFocusAnimationStyle="floatingFocus" visible="false" />
+        <Group id="tabs" focusable="true" />
+        <Group id="bar" focusable="true" visible="false" />
+        <Group id="menu" visible="false">
+            <Rectangle width="1920" height="1080" color="0x00000099" />
+            <Rectangle id="menuPanel" width="600" height="760" />
+            <Label id="menuTitle" width="540" />
+            <LabelList id="menuList" itemSize="[560, 58]" itemSpacing="[0, 4]" numRows="10" vertFocusAnimationStyle="floatingFocus" />
+        </Group>
     </children>
 </component>

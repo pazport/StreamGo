@@ -23,18 +23,18 @@ import app.flixgoplxy.data.MetadataCache
 import app.flixgoplxy.ui.components.LoadView
 import app.flixgoplxy.ui.components.rememberServerLoad
 
-/** A collection opened from search: everything in it, in release order. */
+/** A collection (everything in it, in release order) or a playlist (in its own order). */
 @Composable
-fun CollectionScreen(title: String, ratingKey: String, onOpen: (Metadata) -> Unit, onBack: () -> Unit) {
+fun CollectionScreen(title: String, ratingKey: String, playlist: Boolean = false, onOpen: (Metadata) -> Unit, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.4f))) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
             }
-            Text(title.ifBlank { "Collection" }, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 12.dp))
+            Text(title.ifBlank { if (playlist) "Playlist" else "Collection" }, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 12.dp))
         }
         val items = rememberServerLoad("collection-$ratingKey", ratingKey) { app, server ->
-            app.plex.collectionItems(server, ratingKey).also { MetadataCache.seed(it) }
+            (if (playlist) app.plex.playlistItems(server, ratingKey) else app.plex.collectionItems(server, ratingKey)).also { MetadataCache.seed(it) }
         }
         LoadView(items) { PosterGrid(it, onOpen) }
     }

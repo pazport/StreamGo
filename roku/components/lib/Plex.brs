@@ -260,6 +260,8 @@ function subtitleOf(item as object) as string
     if t = "episode" then return episodeCode(item) + " — " + strOr(item.title, "")
     if t = "season" then return strOr(item.parentTitle, "")
     if t = "collection" then return collectionCount(item)
+    if t = "playlist" then return "Playlist · " + itemCountText(item.leafCount)
+    if t = "folder" then return "Folder"
     return strOr(item.year, "")
 end function
 
@@ -1480,4 +1482,119 @@ function speedText(bps as dynamic) as string
         return Int(tenths / 10).ToStr() + "." + (tenths mod 10).ToStr() + " Mbps"
     end if
     return Int(b / 1000).ToStr() + " kbps"
+end function
+
+' ---- Library tabs (the same as the Android app's LibraryBrowse) ------------------------------
+
+' What a library's grid can list: a Plex item type, or folders (type 0).
+function libraryKinds(sectionType as dynamic) as object
+    if strOr(sectionType, "") = "show"
+        return [{ type: 2, title: "Shows" }, { type: 3, title: "Seasons" }, { type: 4, title: "Episodes" }, { type: 0, title: "Folders" }]
+    end if
+    return [{ type: 1, title: "Movies" }, { type: 0, title: "Folders" }]
+end function
+
+function fallbackSorts() as object
+    list = []
+    for each s in [["titleSort", "Title", false], ["year", "Year", true], ["originallyAvailableAt", "Release Date", true], ["rating", "Critic Rating", true], ["audienceRating", "Audience Rating", true], ["contentRating", "Content Rating", false], ["duration", "Duration", true], ["viewCount", "Plays", true], ["addedAt", "Date Added", true], ["lastViewedAt", "Date Viewed", true]]
+        list.Push({ key: s[0], descKey: s[0] + ":desc", title: s[1], desc: s[2] })
+    end for
+    list.Push({ key: "random", descKey: "random", title: "Randomly", desc: false })
+    return list
+end function
+
+' The server's sorts (/library/sections/N/sorts), or fallbackSorts().
+function librarySorts(dirs as dynamic) as object
+    list = []
+    if type(dirs) = "roArray"
+        for each d in dirs
+            k = strOr(d.key, "")
+            t = strOr(d.title, "")
+            if k <> "" and t <> ""
+                dk = strOr(d.descKey, "")
+                if dk = "" then dk = k + ":desc"
+                list.Push({ key: k, descKey: dk, title: t, desc: strOr(d.defaultDirection, "") = "desc" })
+            end if
+        end for
+    end if
+    if list.Count() = 0 then return fallbackSorts()
+    return list
+end function
+
+function sortParamOf(s as object, desc as boolean) as string
+    if desc then return s.descKey
+    return s.key
+end function
+
+' The server's filters (/library/sections/N/filters): on/off ones (boolean) and ones with values.
+function libraryFilters(dirs as dynamic) as object
+    list = []
+    if type(dirs) <> "roArray" then return list
+    for each d in dirs
+        n = strOr(d.filter, "")
+        t = strOr(d.title, "")
+        if n <> "" and t <> "" then list.Push({ name: n, title: t, boolean: strOr(d.filterType, "") = "boolean", key: strOr(d.key, "") })
+    end for
+    return list
+end function
+
+' A filter's value (e.g. one genre) as a listing query: its own listing link's, when given.
+function filterValueQuery(f as object, value as object) as string
+    fk = strOr(value.fastKey, "")
+    q = Instr(1, fk, "?")
+    if q > 0 and q < Len(fk) then return Mid(fk, q + 1)
+    return f.name + "=" + urlEscape(strOr(value.key, ""))
+end function
+
+' One page's listing for a library: kind from libraryKinds, sort from sortParamOf, query a
+' filter's ("" for all), folder a folder's key when inside one.
+function libraryListPath(sectionKey as string, kind as object, sort as string, query as string, folder = "" as string) as string
+    if kind.type = 0
+        if folder <> "" then return folder
+        return "/library/sections/" + sectionKey + "/folder"
+    end if
+    p = "/library/sections/" + sectionKey + "/all?type=" + kind.type.ToStr() + "&sort=" + sort
+    if query <> "" then p = p + "&" + query
+    return p
+end function
+
+' 13587 -> "13,587".
+function countText(n as dynamic) as string
+    s = Int(numOr(n, 0)).ToStr()
+    out = ""
+    while Len(s) > 3
+        out = "," + Right(s, 3) + out
+        s = Left(s, Len(s) - 3)
+    end while
+    return s + out
+end function
+
+' Category tile colours, by position, so neighbours differ.
+function categoryColor(index as integer) as string
+    c = ["0x2E8B94FF", "0xB0465EFF", "0x3F8F45FF", "0x8E4A9EFF", "0x6A3A78FF", "0x3A5A8CFF", "0xB0602EFF", "0x9C8A6AFF", "0xB08A2EFF", "0xB05A50FF", "0x8C2A22FF", "0x2E6B50FF", "0x4F9A6AFF", "0x7A7A20FF", "0x6A4FA0FF", "0x2A6F8CFF"]
+    return c[index mod c.Count()]
+end function
+
+' A library listing's items: folders (as type "folder") then titles.
+function libraryItemsOf(json as dynamic) as object
+    out = []
+    if json = invalid or json.MediaContainer = invalid then return out
+    mc = json.MediaContainer
+    if type(mc.Directory) = "roArray"
+        for each d in mc.Directory
+            out.Push({ type: "folder", ratingKey: "", key: strOr(d.key, ""), title: strOr(d.title, ""), thumb: d.thumb })
+        end for
+    end if
+    if type(mc.Metadata) = "roArray"
+        for each it in mc.Metadata
+            out.Push(it)
+        end for
+    end if
+    return out
+end function
+
+function itemCountText(n as dynamic) as string
+    c = Int(numOr(n, 0))
+    if c = 1 then return "1 item"
+    return c.ToStr() + " items"
 end function

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A Categories tile: a genre's name over a picture from one of its titles, tinted in its colour. -->
+<component name="CategoryItem" extends="Group">
+    <interface>
+        <field id="itemContent" type="node" onChange="showContent" />
+        <field id="width" type="float" onChange="layout" />
+        <field id="height" type="float" onChange="layout" />
+        <field id="focusPercent" type="float" onChange="onFocusPercent" />
+        <field id="rowListHasFocus" type="boolean" value="true" onChange="onFocusPercent" />
+        <field id="gridHasFocus" type="boolean" value="true" onChange="onFocusPercent" />
+        <field id="listHasFocus" type="boolean" value="true" onChange="onFocusPercent" />
+    </interface>
+    <script type="text/brightscript" uri="CategoryItem.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/Plex.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/Theme.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/App.brs" />
+    <children>
+        <Group id="card">
+            <MaskGroup id="mask">
+                <Rectangle id="fill" />
+                <Poster id="art" loadDisplayMode="scaleToZoom" />
+                <Rectangle id="tint" />
+                <Label id="name" horizAlign="center" vertAlign="center" />
+            </MaskGroup>
+            <Poster id="ring" opacity="0" />
+        </Group>
+    </children>
+</component>

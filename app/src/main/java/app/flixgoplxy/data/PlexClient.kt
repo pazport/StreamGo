@@ -456,6 +456,57 @@ class PlexClient(val http: OkHttpClient) {
     suspend fun sectionItems(server: Server, key: String, sort: String = "titleSort"): List<Metadata> =
         get(server, "/library/sections/$key/all?sort=$sort").metadata
 
+    /** One page of a library listing ([LibraryBrowse.listPath]): the total, and the items. Folders come back as items of type "folder". */
+    suspend fun libraryPage(server: Server, path: String, start: Int, size: Int): Pair<Int, List<Metadata>> {
+        val sep = if ('?' in path) '&' else '?'
+        val body = call(
+            request("${server.uri}$path${sep}X-Plex-Container-Start=$start&X-Plex-Container-Size=$size",
+                plexHeaders(server.clientId, server.token)).build()
+        )
+        val c = json.decodeFromString<ContainerResponse>(body).container
+        val folders = c.directories.map { Metadata(ratingKey = "", key = it.key, type = "folder", title = it.title, thumb = it.thumb) }
+        val items = folders + c.metadata
+        return (c.totalSize ?: (start + c.size)) to items
+    }
+
+    /** A library's sorts and filters as the server lists them (empty when it doesn't). */
+    suspend fun librarySorts(server: Server, key: String, type: Int?): List<Directory> =
+        runCatching { get(server, "/library/sections/$key/sorts" + (type?.let { "?type=$it" } ?: "")).directories }.getOrDefault(emptyList())
+
+    suspend fun libraryFilters(server: Server, key: String, type: Int?): List<Directory> =
+        runCatching { get(server, "/library/sections/$key/filters" + (type?.let { "?type=$it" } ?: "")).directories }.getOrDefault(emptyList())
+
+    /** A filter's values, e.g. every genre ([path] is the filter's key). */
+    suspend fun filterValues(server: Server, path: String): List<Directory> {
+        val sep = if ('?' in path) '&' else '?'
+        val body = call(request("${server.uri}$path${sep}X-Plex-Container-Start=0&X-Plex-Container-Size=2000", plexHeaders(server.clientId, server.token)).build())
+        return json.decodeFromString<ContainerResponse>(body).container.directories
+    }
+
+    /** The rows Plex recommends for one library, with any it lists without items filled in. */
+    suspend fun sectionHubs(server: Server, key: String): List<Hub> = coroutineScope {
+        val listed = get(server, "/hubs/sections/$key?count=20&includeLibraryPlaylists=1").hubs
+        listed.map { hub ->
+            async {
+                if (hub.metadata.isNotEmpty() || hub.key.isBlank()) hub
+                else runCatching { hub.copy(metadata = get(server, hub.key).metadata.take(20)) }.getOrDefault(hub)
+            }
+        }.awaitAll().filter { it.metadata.isNotEmpty() }
+    }
+
+    suspend fun sectionCollections(server: Server, key: String): List<Metadata> =
+        items(server, "/library/sections/$key/collections")
+
+    /** A genre's picture for its Categories tile: the backdrop of its most played title. */
+    suspend fun genreArt(server: Server, sectionKey: String, value: Directory, filter: String): String? {
+        val q = value.fastKey.substringAfter('?', "").ifBlank { "$filter=${value.key}" }
+        val (_, items) = libraryPage(server, "/library/sections/$sectionKey/all?$q&sort=viewCount:desc", 0, 1)
+        return items.firstOrNull()?.let { it.art ?: it.thumb }
+    }
+
+    suspend fun playlistItems(server: Server, ratingKey: String): List<Metadata> =
+        items(server, "/playlists/$ratingKey/items")
+
     suspend fun metadata(server: Server, ratingKey: String): Metadata? =
         get(server, "/library/metadata/$ratingKey").metadata.firstOrNull()
 

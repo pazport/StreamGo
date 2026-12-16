@@ -144,8 +144,8 @@ private fun Root() {
     val showBar = Tab.entries.any { it.route == route }
 
     fun open(m: Metadata) {
-        if (m.type == "collection") {
-            nav.navigate("collection/${m.ratingKey}?title=${android.net.Uri.encode(m.title)}")
+        if (m.type == "collection" || m.type == "playlist") {
+            nav.navigate("collection/${m.ratingKey}?title=${android.net.Uri.encode(m.title)}&playlist=${m.type == "playlist"}")
             return
         }
         MetadataCache.seed(m)
@@ -203,8 +203,9 @@ private fun Root() {
                     onBack = { nav.popBackStack() },
                 )
             }
-            composable("collection/{key}?title={title}") { entry ->
+            composable("collection/{key}?title={title}&playlist={playlist}") { entry ->
                 CollectionScreen(
+                    playlist = entry.arguments?.getString("playlist") == "true",
                     title = entry.arguments?.getString("title") ?: "",
                     ratingKey = entry.arguments?.getString("key") ?: "",
                     onOpen = ::open,

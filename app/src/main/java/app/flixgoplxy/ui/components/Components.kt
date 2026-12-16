@@ -313,7 +313,7 @@ fun PrefetchPosters(items: List<Metadata>) {
 }
 
 @Composable
-fun PosterCard(item: Metadata, onClick: () -> Unit, width: Dp? = 116.dp, modifier: Modifier = Modifier) {
+fun PosterCard(item: Metadata, onClick: () -> Unit, width: Dp? = 116.dp, modifier: Modifier = Modifier, subtitle: String? = item.subtitle) {
     Column(if (width != null) modifier.width(width) else modifier.fillMaxWidth()) {
         FocusCard(onClick) {
             Box {
@@ -327,7 +327,7 @@ fun PosterCard(item: Metadata, onClick: () -> Unit, width: Dp? = 116.dp, modifie
         }
         Spacer(Modifier.height(6.dp))
         Text(item.displayTitle, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        item.subtitle?.let {
+        subtitle?.let {
             Text(it, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
