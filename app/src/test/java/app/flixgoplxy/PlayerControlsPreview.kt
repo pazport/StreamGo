@@ -107,6 +107,8 @@ class PlayerControlsPreview {
             positionMs = 1_520_000; durationMs = 3_300_000; bufferedMs = 1_900_000
             playing = false; hasPrevious = true; hasNext = true; audioLabel = "English · TrueHD Atmos 7.1"
             loadingPercent = null
+            netSpeed = "48.6 Mbps"; connections = 6
+            videoHow = "Direct play · HEVC · 4K"; audioHow = "Transcode (TRUEHD → EAC3)"
         }
         rule.setContent {
             FlixTheme("glass") {

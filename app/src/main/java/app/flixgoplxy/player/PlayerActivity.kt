@@ -90,6 +90,8 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
     private var handedToMpv = false
     /** The first picture has been shown; until then the loading circle counts up to the start. */
     private var started = false
+    /** How far ahead the disk read-ahead has the file (direct play). */
+    private var diskAheadMs = 0L
     @Volatile private var videoDecoder: String? = null
     private val stall = StallDetector()
 
@@ -244,7 +246,7 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
             while (isActive) {
                 controls.positionMs = p.currentPosition
                 controls.durationMs = p.duration.takeIf { it > 0 } ?: meta?.duration ?: 0
-                controls.bufferedMs = p.bufferedPosition
+                controls.bufferedMs = maxOf(p.bufferedPosition, p.currentPosition + diskAheadMs)
                 controls.loadingPercent = loadingPercent(p)
                 delay(250)
             }
@@ -255,6 +257,7 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
                 readAhead?.onPlayhead(p.currentPosition)
                 checkStall(p)
                 updateStats(settings.bufferAheadSeconds, settings.connections)
+                updateNetAndDecision()
                 if (++n % 10 == 0 && p.isPlaying) report("playing")
                 delay(1000)
             }
@@ -666,6 +669,24 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
         p.setMediaItem(mediaItemFor(next, srv, meta), pos)
         p.prepare()
         p.playWhenReady = true
+    }
+
+    /** The top right of the controls: download speed, connections, and how video and audio arrive. */
+    private fun updateNetAndDecision() {
+        val p = player ?: return
+        val local = intent.getStringExtra(EXTRA_LOCAL_FILE) != null
+        val bps = NetStats.bitsPerSecond()
+        controls.netSpeed = if (local) "Playing from download" else NetStats.speedLabel(bps)
+        controls.connections = if (local) 0 else NetStats.connections.get()
+        val meta = item
+        val media = meta?.media?.firstOrNull()
+        controls.videoHow = StreamDecision.video(mode, media?.videoCodec, p.videoFormat?.sampleMimeType, media?.bitrate, sessionKbps)
+            .let { how -> listOfNotNull(how, media?.videoCodec?.uppercase(), media?.videoResolution?.let { r -> if (r.all(Char::isDigit)) "${r}p" else r.uppercase() }).joinToString(" · ") }
+        val srcAudio = meta?.let { MediaInfo.chosenAudio(it)?.codec } ?: media?.audioCodec
+        controls.audioHow = StreamDecision.audio(mode, srcAudio, p.audioFormat?.sampleMimeType)
+            .let { how -> if (how.startsWith(StreamDecision.TRANSCODE) || srcAudio == null) how else "$how · ${srcAudio.uppercase()}" }
+        // The disk read-ahead counts as loaded too.
+        diskAheadMs = (readAhead?.secondsOnDisk() ?: 0L) * 1000L
     }
 
     private fun updateStats(targetS: Int, connections: Int) {

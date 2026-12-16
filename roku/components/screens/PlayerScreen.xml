@@ -8,13 +8,19 @@
         <Group id="osd">
             <Poster uri="pkg:/images/player/shade_top.png" width="1920" height="260" />
             <Poster uri="pkg:/images/player/shade_bottom.png" translation="[0, 660]" width="1920" height="420" />
-            <Label id="title" translation="[90, 56]" width="1500" />
-            <Label id="subtitle" translation="[90, 116]" width="1500" />
+            <Label id="title" translation="[90, 56]" width="920" />
+            <Label id="subtitle" translation="[90, 116]" width="920" />
+            <!-- Top right: download speed and connections, then how the video and audio arrive. -->
+            <Label id="netInfo" translation="[1030, 56]" width="800" horizAlign="right" />
+            <Label id="videoInfo" translation="[1030, 104]" width="800" horizAlign="right" />
+            <Label id="audioInfo" translation="[1030, 142]" width="800" horizAlign="right" />
             <Rectangle id="track" translation="[90, 876]" width="1740" height="8" color="0xFFFFFF40" />
+            <Rectangle id="loaded" translation="[90, 876]" width="0" height="8" color="0xFFFFFF99" />
             <Rectangle id="played" translation="[90, 876]" width="0" height="8" />
             <Poster id="knob" uri="pkg:/images/player/circle.png" width="24" height="24" translation="[78, 868]" />
             <Label id="elapsed" translation="[90, 900]" width="400" />
             <Label id="remaining" translation="[1430, 900]" width="400" horizAlign="right" />
+            <Label id="midInfo" translation="[560, 900]" width="800" horizAlign="center" />
             <Group id="buttons" translation="[0, 952]" />
             <Label id="hint" translation="[90, 1030]" width="1740" horizAlign="right" />
         </Group>

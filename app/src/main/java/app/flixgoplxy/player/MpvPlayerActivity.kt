@@ -88,6 +88,8 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
     @Volatile private var coreIdle = true
     /** mpv's own count, 0–100, of how full the cache is before it carries on. */
     @Volatile private var cacheState = 0L
+    /** mpv's download speed, bytes per second. */
+    @Volatile private var cacheSpeed = 0L
     /** Playback got going at least once. */
     @Volatile private var started = false
     /** Playback has given up with a message; no loading circle any more. */
@@ -205,6 +207,7 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
             "paused-for-cache" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
             "core-idle" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
             "cache-buffering-state" to MPVLib.MpvFormat.MPV_FORMAT_INT64,
+            "cache-speed" to MPVLib.MpvFormat.MPV_FORMAT_INT64,
             "video-params/w" to MPVLib.MpvFormat.MPV_FORMAT_INT64,
             "video-params/h" to MPVLib.MpvFormat.MPV_FORMAT_INT64,
             "video-codec" to MPVLib.MpvFormat.MPV_FORMAT_STRING,
@@ -223,6 +226,12 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
                 controls.bufferedMs = ((timePos + cacheSecs) * 1000).toLong()
                 controls.playing = loaded && !paused
                 controls.loadingPercent = loadingPercent()
+                // mpv reads the original file itself, over one connection.
+                val local = intent.getStringExtra(EXTRA_LOCAL_FILE) != null
+                controls.netSpeed = if (local) "Playing from download" else NetStats.speedLabel(cacheSpeed * 8)
+                controls.connections = if (local) 0 else 1
+                controls.videoHow = listOfNotNull("${StreamDecision.DIRECT_PLAY} (mpv)", videoCodec.takeIf { it.isNotEmpty() }?.uppercase()).joinToString(" · ")
+                controls.audioHow = listOfNotNull(StreamDecision.DIRECT_PLAY, audioCodec.takeIf { it.isNotEmpty() }?.uppercase()).joinToString(" · ")
                 delay(250)
             }
         }
@@ -283,6 +292,7 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
             "video-params/h" -> videoH = value
             "audio-params/channel-count" -> audioChannels = value
             "cache-buffering-state" -> cacheState = value
+            "cache-speed" -> cacheSpeed = value
         }
     }
 

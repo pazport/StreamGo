@@ -51,6 +51,19 @@ sub start()
         setFont(l, "font", 26)
         l.color = "0xFFFFFFFF"
     end for
+    m.loaded = m.top.findNode("loaded")
+    m.netInfo = m.top.findNode("netInfo")
+    setFont(m.netInfo, "font", 28, true)
+    m.netInfo.color = "0xFFFFFFFF"
+    m.videoInfo = m.top.findNode("videoInfo")
+    m.audioInfo = m.top.findNode("audioInfo")
+    m.midInfo = m.top.findNode("midInfo")
+    for each l in [m.videoInfo, m.audioInfo, m.midInfo]
+        setFont(l, "font", 24)
+        l.color = "0xFFFFFFB3"
+    end for
+    m.segStart = 0
+    m.video.observeField("streamingSegment", "onSegment")
     m.hint = m.top.findNode("hint")
     setFont(m.hint, "font", 22)
     m.hint.color = "0xFFFFFF99"
@@ -236,6 +249,7 @@ sub play(startSeconds as integer)
         c.streamFormat = "hls"
     end if
     c.PlayStart = startSeconds
+    m.segStart = 0
     showLoading(0)
     m.position = startSeconds
     m.audioDone = false
@@ -520,6 +534,34 @@ function durationSeconds() as float
     return d
 end function
 
+'' A converted (HLS) stream says which part it's downloading: that's how far it has loaded.
+sub onSegment()
+    seg = m.video.streamingSegment
+    if seg <> invalid and type(seg) = "roAssociativeArray" then m.segStart = numOr(seg.segStartTime, 0)
+end sub
+
+' The top right and the line under the progress bar, while the controls are up.
+sub updateOsdInfo()
+    if m.item = invalid or m.media = invalid then return
+    bps = invalid
+    si = m.video.streamInfo
+    if si <> invalid and type(si) = "roAssociativeArray" then bps = si.measuredBitrate
+    ' Roku's own player streams over a single connection.
+    if bps <> invalid then m.netInfo.text = "↓ " + speedText(bps) + "  ·  1 connection" else m.netInfo.text = "1 connection"
+    v = videoHowOf(m.mode, m.media.videoCodec, m.video.videoFormat, m.media.bitrate, m.quality)
+    if m.media.videoCodec <> invalid then v = v + " · " + UCase(strOr(m.media.videoCodec, ""))
+    res = strOr(m.media.videoResolution, "")
+    if res <> ""
+        if Val(res, 10) > 0 and Right(LCase(res), 1) <> "k" then res = res + "p" else res = UCase(res)
+        v = v + " · " + res
+    end if
+    m.videoInfo.text = "Video: " + v
+    src = strOr(m.audioCodec, strOr(m.media.audioCodec, ""))
+    a = audioHowOf(m.mode, src, m.video.audioFormat)
+    if Left(a, 9) <> "Transcode" and src <> "" then a = a + " · " + UCase(sameCodecName(src))
+    m.audioInfo.text = "Audio: " + a
+end sub
+
 sub updateProgress()
     if m.played = invalid then return
     d = durationSeconds()
@@ -532,6 +574,17 @@ sub updateProgress()
     w = Int(1740 * frac)
     m.played.width = w
     m.knob.translation = [90 + w - m.knob.width / 2, 880 - m.knob.height / 2]
+    ' Loaded ahead: known for converted streams (see onSegment).
+    ahead = 0
+    if m.mode <> "direct" and m.segStart > at then ahead = m.segStart - at
+    lw = 0
+    if d > 0 then lw = Int(1740 * (at + ahead) / d)
+    if lw > 1740 then lw = 1740
+    m.loaded.width = lw
+    mid = "Speed 1×"
+    if ahead > 0 then mid = mid + "  ·  " + clockOf(ahead) + " loaded ahead"
+    m.midInfo.text = mid
+    if m.osd.visible then updateOsdInfo()
     m.elapsed.text = clockOf(at)
     if d > 0 then m.remaining.text = "-" + clockOf(d - at) else m.remaining.text = ""
 end sub
@@ -539,6 +592,7 @@ end sub
 sub showOsd()
     if not m.osd.visible
         m.osd.visible = true
+        updateOsdInfo()
         m.focusIndex = 2
         m.onSeekBar = false
         updateButtons()

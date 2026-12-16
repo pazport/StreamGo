@@ -18,6 +18,7 @@ sub Main()
     testHomeRows()
     testPlayerHelpers()
     testLibraryOrder()
+    testStreamHow()
     print "TESTS " + m.count.ToStr() + " FAILURES " + m.failures.ToStr()
 end sub
 
@@ -303,4 +304,15 @@ sub testLibraryOrder()
     check("move to front", joinKeys(mv) = "d,a,b,c")
     check("move down", joinKeys(moveItem(["a", "b", "c"], 0, 1)) = "b,a,c")
     check("move out of range unchanged", joinKeys(moveItem(["a", "b"], 1, 2)) = "a,b")
+end sub
+
+sub testStreamHow()
+    check("direct play", videoHowOf("direct", "hevc", "", 60000, 0) = "Direct play" and audioHowOf("direct", "truehd", "") = "Direct play")
+    check("audio converted, video copied", videoHowOf("audio", "hevc", "hevc", 60000, 0) = "Direct stream")
+    check("audio transcode label", audioHowOf("audio", "truehd", "eac3") = "Transcode (TRUEHD → EAC3)")
+    check("dca is dts", audioHowOf("all", "dca", "dts") = "Direct stream")
+    check("all is transcode", videoHowOf("all", "vc1", "h264", 20000, 0) = "Transcode")
+    check("quality over limit", videoHowOf("quality", "h264", "avc", 20000, 8000) = "Transcode")
+    check("quality under limit copies", videoHowOf("quality", "h264", "avc", 6000, 8000) = "Direct stream")
+    check("speed text", speedText(48630000) = "48.6 Mbps" and speedText(850000) = "850 kbps" and speedText(invalid) = "0 kbps")
 end sub

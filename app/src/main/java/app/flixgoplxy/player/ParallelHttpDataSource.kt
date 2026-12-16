@@ -91,7 +91,11 @@ class ParallelHttpDataSource(
 
         // Probe with the first chunk: tells us whether ranges work and the total size.
         val firstEnd = if (requestedEnd > 0) minOf(requestedEnd, start + FIRST_CHUNK_SIZE) - 1 else start + FIRST_CHUNK_SIZE - 1
-        val probe = execute(dataSpec, start, firstEnd)
+        NetStats.connections.incrementAndGet()
+        val probe = try { execute(dataSpec, start, firstEnd) } catch (e: Exception) { NetStats.connections.decrementAndGet(); throw e }
+        var probeOpen = true
+        fun probeDone() { if (probeOpen) { probeOpen = false; NetStats.connections.decrementAndGet() } }
+        try {
         when (probe.code) {
             206 -> {
                 val total = parseTotal(probe.header("Content-Range"))
@@ -130,6 +134,7 @@ class ParallelHttpDataSource(
                 )
             }
         }
+        } finally { probeDone() }
 
         opened = true
         transferStarted(dataSpec)
@@ -149,6 +154,7 @@ class ParallelHttpDataSource(
         if (resp.code == 200 && start > 0) skipFully(stream, start)
         singleResponse = resp
         singleStream = stream
+        NetStats.connections.incrementAndGet()
         val len = body.contentLength()
         bytesRemaining = when {
             requestedEnd > 0 -> requestedEnd - start
@@ -175,9 +181,14 @@ class ParallelHttpDataSource(
         repeat(MAX_RETRIES) { attempt ->
             if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
             try {
-                execute(spec, s, e).use { resp ->
-                    if (resp.code != 206) throw IOException("Expected 206 for chunk, got ${resp.code}")
-                    return readFully(resp, (e - s + 1).toInt())
+                NetStats.connections.incrementAndGet()
+                try {
+                    execute(spec, s, e).use { resp ->
+                        if (resp.code != 206) throw IOException("Expected 206 for chunk, got ${resp.code}")
+                        return readFully(resp, (e - s + 1).toInt())
+                    }
+                } finally {
+                    NetStats.connections.decrementAndGet()
                 }
             } catch (ex: InterruptedIOException) {
                 throw ex
@@ -197,6 +208,7 @@ class ParallelHttpDataSource(
             val toRead = if (bytesRemaining == C.LENGTH_UNSET.toLong()) length else minOf(length.toLong(), bytesRemaining).toInt()
             val n = stream.read(buffer, offset, toRead)
             if (n == -1) return C.RESULT_END_OF_INPUT
+            NetStats.bytes.addAndGet(n.toLong())
             if (bytesRemaining != C.LENGTH_UNSET.toLong()) bytesRemaining -= n
             bytesTransferred(n)
             return n
@@ -238,7 +250,7 @@ class ParallelHttpDataSource(
         executor?.shutdownNow()
         executor = null
         current = null
-        singleResponse?.close()
+        singleResponse?.let { it.close(); NetStats.connections.decrementAndGet() }
         singleResponse = null
         singleStream = null
         uri = null
@@ -282,6 +294,7 @@ class ParallelHttpDataSource(
             val n = stream.read(out, pos, expected - pos)
             if (n == -1) break
             pos += n
+            NetStats.bytes.addAndGet(n.toLong())
         }
         if (pos < expected) throw IOException("Short read: $pos of $expected bytes")
         return out

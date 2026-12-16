@@ -1434,3 +1434,50 @@ function moveItem(list as object, from as integer, dest as integer) as object
     if dest = rest.Count() then out.Push(list[from])
     return out
 end function
+
+' ---- How the video and audio arrive ---------------------------------------------------------
+
+' One name per codec, whatever the source calls it ("dca" -> "dts", "avc" -> "h264").
+function sameCodecName(c as dynamic) as string
+    n = LCase(strOr(c, ""))
+    if n = "dca" or n = "dts-hd" or n = "dtshd" then return "dts"
+    if n = "avc" or n = "h.264" or n = "mpeg4 avc" or n = "mpeg-4 avc" then return "h264"
+    if n = "h.265" or n = "hevc main 10" or n = "h265" then return "hevc"
+    if n = "mpeg2" then return "mpeg2video"
+    if n = "eac3-joc" or n = "ec3" or n = "ec-3" then return "eac3"
+    return n
+end function
+
+' "Direct play" (the original file), "Direct stream" (copied by the server) or "Transcode".
+' mode: "direct", "audio" (server converts audio), "all" (converts video too) or "quality".
+function videoHowOf(mode as string, src as dynamic, got as dynamic, srcKbps as dynamic, limitKbps as integer) as string
+    if mode = "direct" then return "Direct play"
+    if mode = "audio" then return "Direct stream"
+    if mode = "all" then return "Transcode"
+    g = sameCodecName(got)
+    overLimit = limitKbps > 0 and (srcKbps = invalid or srcKbps > limitKbps)
+    if g <> "" and g = sameCodecName(src) and not overLimit then return "Direct stream"
+    return "Transcode"
+end function
+
+function audioHowOf(mode as string, src as dynamic, got as dynamic) as string
+    if mode = "direct" then return "Direct play"
+    g = sameCodecName(got)
+    if g = ""
+        if mode = "audio" then return "Transcode"
+        return "…"
+    end if
+    s = sameCodecName(src)
+    if s = "" or s = g then return "Direct stream"
+    return "Transcode (" + UCase(s) + " → " + UCase(g) + ")"
+end function
+
+' "48.6 Mbps", "850 kbps".
+function speedText(bps as dynamic) as string
+    b = numOr(bps, 0)
+    if b >= 1000000
+        tenths = Int(b / 100000 + 0.5)
+        return Int(tenths / 10).ToStr() + "." + (tenths mod 10).ToStr() + " Mbps"
+    end if
+    return Int(b / 1000).ToStr() + " kbps"
+end function

@@ -109,6 +109,13 @@ class ControlsState {
     var focusPlay by mutableIntStateOf(0)
     /** 0–100 while the video is loading (before it starts, or when it stops to buffer); null otherwise. */
     var loadingPercent by mutableStateOf<Int?>(0)
+    /** Download speed ("24.3 Mbps"); empty when not known (e.g. playing a download). */
+    var netSpeed by mutableStateOf("")
+    /** Connections open to the server right now. */
+    var connections by mutableIntStateOf(0)
+    /** How the video and audio arrive: Direct play, Direct stream or Transcode (see StreamDecision). */
+    var videoHow by mutableStateOf("")
+    var audioHow by mutableStateOf("")
 
     fun show() {
         if (!visible) { visible = true; focusPlay++ }
@@ -141,6 +148,8 @@ object PlayerChoices {
     val qualities = listOf(0 to "Original", 20_000 to "20 Mbps", 12_000 to "12 Mbps", 8_000 to "8 Mbps", 4_000 to "4 Mbps", 2_000 to "2 Mbps")
     val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
     fun speedLabel(s: Float) = if (s == 1f) "Normal" else "${s.toString().removeSuffix(".0")}×"
+    /** "1×", "1.25×". */
+    fun speedName(s: Float) = "${s.toString().removeSuffix(".0")}×"
     fun qualityLabel(kbps: Int) = qualities.firstOrNull { it.first == kbps }?.second ?: "${kbps / 1000} Mbps"
 
     /** "1:02:03" or "4:05". */
@@ -184,6 +193,19 @@ fun PlayerControls(state: ControlsState, host: ControlsHost, speedSupported: Boo
                         Text(state.title, color = White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (state.subtitle.isNotEmpty()) Text(state.subtitle, color = Dim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                }
+                // Top right: what the network and the server are doing.
+                Column(
+                    Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 24.dp),
+                    horizontalAlignment = Alignment.End,
+                ) {
+                    val net = listOfNotNull(
+                        state.netSpeed.takeIf { it.isNotEmpty() }?.let { "↓ $it" },
+                        if (state.connections > 0) "${state.connections} connection${if (state.connections == 1) "" else "s"}" else null,
+                    ).joinToString("  ·  ")
+                    if (net.isNotEmpty()) Text(net, color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    if (state.videoHow.isNotEmpty()) Text("Video: ${state.videoHow}", color = Dim, fontSize = 13.sp)
+                    if (state.audioHow.isNotEmpty()) Text("Audio: ${state.audioHow}", color = Dim, fontSize = 13.sp)
                 }
                 // Bottom: progress, then the buttons.
                 Column(
@@ -381,8 +403,9 @@ private fun SeekBar(state: ControlsState, host: ControlsHost) {
         ) {
             val w = maxWidth
             val h = if (focused) 8.dp else 5.dp
-            Box(Modifier.fillMaxWidth().height(h).clip(RoundedCornerShape(4.dp)).background(White.copy(alpha = 0.22f)))
-            Box(Modifier.width(w * buf).height(h).clip(RoundedCornerShape(4.dp)).background(White.copy(alpha = 0.35f)))
+            Box(Modifier.fillMaxWidth().height(h).clip(RoundedCornerShape(4.dp)).background(White.copy(alpha = 0.18f)))
+            // Loaded ahead of the playhead.
+            Box(Modifier.width(w * buf).height(h).clip(RoundedCornerShape(4.dp)).background(White.copy(alpha = 0.6f)))
             Box(Modifier.width(w * frac).height(h).clip(RoundedCornerShape(4.dp)).background(Flix.Accent))
             Box(
                 Modifier.padding(start = (w * frac - 8.dp).coerceAtLeast(0.dp)).size(if (focused) 18.dp else 14.dp)
@@ -391,6 +414,10 @@ private fun SeekBar(state: ControlsState, host: ControlsHost) {
         }
         Row(Modifier.fillMaxWidth()) {
             Text(PlayerChoices.clock(state.positionMs), color = White, fontSize = 13.sp)
+            Spacer(Modifier.weight(1f))
+            // Playback speed and how much is loaded ahead.
+            val ahead = (state.bufferedMs - state.positionMs).coerceAtLeast(0)
+            Text("Speed ${PlayerChoices.speedName(state.speed)}  ·  ${PlayerChoices.clock(ahead)} loaded ahead", color = Dim, fontSize = 13.sp)
             Spacer(Modifier.weight(1f))
             Text(if (dur > 0) "-" + PlayerChoices.clock(dur - state.positionMs) else "", color = Dim, fontSize = 13.sp)
         }
