@@ -88,6 +88,8 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
     private var audioTarget = "aac"
     @Volatile private var audioDecoder: String? = null
     private var handedToMpv = false
+    /** The first picture has been shown; until then the loading circle counts up to the start. */
+    private var started = false
     @Volatile private var videoDecoder: String? = null
     private val stall = StallDetector()
 
@@ -177,13 +179,14 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
             localFile != null -> MediaItem.fromUri(android.net.Uri.fromFile(localFile))
             srv == null || meta == null -> {
                 stats.text = "Can't reach the server."
+                controls.loadingPercent = null
                 return
             }
             else -> {
                 mode = forcedMode ?: if (sessionKbps > 0) PlaybackMode.USER_QUALITY else PlaybackMode.DIRECT
                 if (forcedMode != null) fallbackNote = "${forcedMode.label} (${intent.getStringExtra(EXTRA_REASON) ?: ""})"
                 if (mode == PlaybackMode.DIRECT && meta.media.firstOrNull()?.parts?.firstOrNull() == null) {
-                    stats.text = "No playable file."; return
+                    stats.text = "No playable file."; controls.loadingPercent = null; return
                 }
                 mediaItemFor(mode, srv, meta)
             }
@@ -197,7 +200,9 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
                     onEnded()
                 }
             }
+            override fun onRenderedFirstFrame() { started = true }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) started = true
                 controls.playing = isPlaying
                 if (!isPlaying) controls.show()
                 report(if (isPlaying) "playing" else "paused")
@@ -240,6 +245,7 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
                 controls.positionMs = p.currentPosition
                 controls.durationMs = p.duration.takeIf { it > 0 } ?: meta?.duration ?: 0
                 controls.bufferedMs = p.bufferedPosition
+                controls.loadingPercent = loadingPercent(p)
                 delay(250)
             }
         }
@@ -293,6 +299,24 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
             PlaybackMode.USER_QUALITY -> hls(plex.transcodeUrl(srv, meta, if (sessionKbps > 0) sessionKbps else 20_000, 0,
                 audioCodec = audioTarget, burnSubtitles = burn, keepAudioCodec = keep))
         }
+    }
+
+    /**
+     * How far loading has got, while the player waits for enough video to start (or to carry
+     * on after running dry); null while playing, paused or stopped.
+     */
+    private fun loadingPercent(p: Player): Int? {
+        if (p.playerError != null || !p.playWhenReady) return null
+        val waiting = when (p.playbackState) {
+            Player.STATE_BUFFERING -> true
+            Player.STATE_IDLE -> !started
+            else -> false
+        }
+        if (!waiting) return null
+        // What the player needs before it plays (see PlaybackEngine): 2.5 s to start, 5 s after running dry.
+        val needMs = if (started) 5_000L else 2_500L
+        val haveMs = (p.bufferedPosition - p.currentPosition).coerceAtLeast(0)
+        return (haveMs * 100 / needMs).toInt().coerceIn(0, 99)
     }
 
     private var audioPicked = false
@@ -376,6 +400,7 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
         audioPicked = false
         subtitlePicked = false
         videoDecoder = null
+        started = false
         p.setMediaItem(mediaItemFor(newMode, srv, meta), pos)
         p.prepare()
         p.playWhenReady = true
@@ -631,6 +656,7 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
         val meta = item ?: return
         if (next == mode || next.ordinal < mode.ordinal) return
         mode = next
+        started = false
         fallbackNote = "${next.label} ($reason)"
         Diagnostics.record("Playback fallback", fallbackNote!!)
         readAhead?.stop()

@@ -17,6 +17,17 @@ sub start()
     m.video.observeField("position", "onPosition")
     m.video.observeField("availableAudioTracks", "onAudioTracks")
     m.video.observeField("availableSubtitleTracks", "onSubtitleTracks")
+    m.video.observeField("bufferingStatus", "onBuffering")
+    m.loading = m.top.findNode("loading")
+    m.top.findNode("loadingArc").blendColor = t.primary
+    m.loadingPercent = m.top.findNode("loadingPercent")
+    setFont(m.loadingPercent, "font", 40, true)
+    m.loadingPercent.color = "0xFFFFFFFF"
+    m.loadingText = m.top.findNode("loadingText")
+    setFont(m.loadingText, "font", 20)
+    m.loadingText.color = "0xFFFFFFB3"
+    m.loadingText.text = "Loading"
+    m.spin = m.top.findNode("spin")
     m.timer = CreateObject("roSGNode", "Timer")
     m.timer.repeat = true
     m.timer.duration = 10
@@ -81,6 +92,7 @@ sub loadItem(ratingKey as string, fromStart as boolean)
     end if
     m.ratingKey = ratingKey
     m.fromStart = fromStart
+    showLoading(0)
     m.item = invalid
     m.position = 0
     m.lastReport = -100
@@ -224,6 +236,7 @@ sub play(startSeconds as integer)
         c.streamFormat = "hls"
     end if
     c.PlayStart = startSeconds
+    showLoading(0)
     m.position = startSeconds
     m.audioDone = false
     m.subtitleDone = false
@@ -234,8 +247,40 @@ sub play(startSeconds as integer)
     updateProgress()
 end sub
 
+' ---- Loading circle --------------------------------------------------------------------------
+
+sub showLoading(pct as integer)
+    if pct < 0 then pct = 0
+    if pct > 99 then pct = 99
+    m.loadingPercent.text = pct.ToStr() + "%"
+    if not m.loading.visible
+        m.loading.visible = true
+        m.spin.control = "start"
+    end if
+end sub
+
+sub hideLoading()
+    if not m.loading.visible then return
+    m.loading.visible = false
+    m.spin.control = "stop"
+end sub
+
+' Roku counts the buffer up to the start (and after running dry) in bufferingStatus.
+sub onBuffering()
+    b = m.video.bufferingStatus
+    if b = invalid or type(b) <> "roAssociativeArray" then return
+    if not m.loading.visible then return
+    showLoading(Int(numOr(b.percentage, 0)))
+end sub
+
 sub onState()
     st = m.video.state
+    if st = "buffering"
+        showLoading(0)
+        onBuffering()
+    else if st = "playing" or st = "paused" or st = "error" or st = "finished"
+        hideLoading()
+    end if
     if st = "playing"
         report("playing")
     else if st = "paused"

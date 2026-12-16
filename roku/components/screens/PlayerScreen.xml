@@ -18,6 +18,17 @@
             <Group id="buttons" translation="[0, 952]" />
             <Label id="hint" translation="[90, 1030]" width="1740" horizAlign="right" />
         </Group>
+        <!-- Loading: a spinning ring with how much has loaded, in the middle of the screen. -->
+        <Group id="loading" translation="[870, 450]" visible="false">
+            <Poster uri="pkg:/images/player/spinner_bg.png" width="180" height="180" />
+            <Poster uri="pkg:/images/player/spinner_track.png" translation="[6, 6]" width="168" height="168" />
+            <Poster id="loadingArc" uri="pkg:/images/player/spinner_arc.png" translation="[6, 6]" width="168" height="168" scaleRotateCenter="[84, 84]" />
+            <Label id="loadingPercent" translation="[0, 52]" width="180" horizAlign="center" />
+            <Label id="loadingText" translation="[0, 106]" width="180" horizAlign="center" />
+        </Group>
+        <Animation id="spin" duration="1" repeat="true" easeFunction="linear">
+            <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[0.0, -6.2832]" fieldToInterp="loadingArc.rotation" />
+        </Animation>
         <Label id="stats" translation="[1180, 170]" width="680" wrap="true" visible="false" />
         <Group id="panel" visible="false" translation="[1380, 0]">
             <Rectangle width="540" height="1080" color="0x101318F2" />

@@ -121,16 +121,18 @@ def card_gloss(size, glossy):
     return g
 
 def shade(t, size):
-    """Fades artwork into the background: from the left and from the bottom."""
+    """Fades artwork into the background: dimmed everywhere so text reads on any picture,
+    and more from the left (where the text is), the top and the bottom."""
     w, h = size
     c = rgb(t[0])
     img = Image.new("RGBA", size, (0, 0, 0, 0))
     px = img.load()
     for y in range(h):
         fy = max(0.0, (y / h - 0.5) / 0.5)
+        ft = max(0.0, (0.3 - y / h) / 0.3)
         for x in range(w):
-            fx = max(0.0, 1 - x / (w * 0.7))
-            a = min(1.0, 0.94 * fx ** 0.8 + 0.9 * fy ** 1.5)
+            fx = max(0.0, 1 - x / w)
+            a = min(1.0, 0.6 + 0.37 * fx ** 1.2 + 0.9 * fy ** 1.5 + 0.2 * ft)
             px[x, y] = c + (int(255 * a),)
     return img
 

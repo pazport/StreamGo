@@ -106,6 +106,7 @@ class PlayerControlsPreview {
             title = "Northern Lights"; subtitle = "S3 E7 · The Signal"
             positionMs = 1_520_000; durationMs = 3_300_000; bufferedMs = 1_900_000
             playing = false; hasPrevious = true; hasNext = true; audioLabel = "English · TrueHD Atmos 7.1"
+            loadingPercent = null
         }
         rule.setContent {
             FlixTheme("glass") {
@@ -127,5 +128,9 @@ class PlayerControlsPreview {
         shot("player-settings.png")
         rule.runOnIdle { state.panel = Panel.AUDIO }
         shot("player-audio.png")
+        // The spinner never settles, so the clock is stepped by hand from here.
+        rule.mainClock.autoAdvance = false
+        rule.runOnIdle { state.panel = null; state.hide(); state.loadingPercent = 42 }
+        shot("player-loading.png")
     }
 }

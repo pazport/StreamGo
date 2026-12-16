@@ -3,7 +3,8 @@ and that every onChange/observeField callback is defined somewhere in that compo
 import glob, os, re, sys
 root = os.path.join(os.path.dirname(__file__), "..")
 builtin = {"Group", "Poster", "Label", "Rectangle", "MaskGroup", "RowList", "MarkupGrid", "MarkupList", "LabelList",
-           "Video", "Timer", "ScrollableText", "ContentNode", "MiniKeyboard", "Font", "Task", "Scene", "Node"}
+           "Video", "Timer", "ScrollableText", "ContentNode", "MiniKeyboard", "Font", "Task", "Scene", "Node",
+           "Animation", "FloatFieldInterpolator", "Vector2DFieldInterpolator", "ColorFieldInterpolator"}
 defined, extends, scripts, xmls = {}, {}, {}, {}
 for x in glob.glob(os.path.join(root, "components", "**", "*.xml"), recursive=True):
     s = open(x).read()

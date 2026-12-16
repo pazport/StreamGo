@@ -35,7 +35,7 @@ sub start()
     m.kidsNote.wrap = true
     m.kidsTries = 0
     ' Quality, audio format and language, beside the buttons; and the audio picker.
-    m.fileInfo = addLabel(m.page, "", 0, 560, 26, t.muted, false, 900)
+    m.fileInfo = addLabel(m.page, "", 0, 560, 26, t.text, false, 900)
     m.fileInfo.height = 72
     m.fileInfo.vertAlign = "center"
     m.fileInfo.wrap = true

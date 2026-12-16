@@ -84,6 +84,14 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
     @Volatile private var duration = 0.0
     @Volatile private var paused = false
     @Volatile private var buffering = false
+    /** mpv is waiting for data (not paused by the user). */
+    @Volatile private var coreIdle = true
+    /** mpv's own count, 0–100, of how full the cache is before it carries on. */
+    @Volatile private var cacheState = 0L
+    /** Playback got going at least once. */
+    @Volatile private var started = false
+    /** Playback has given up with a message; no loading circle any more. */
+    private var gaveUp = false
     @Volatile private var cacheSecs = 0.0
     @Volatile private var videoW = 0L
     @Volatile private var videoH = 0L
@@ -195,6 +203,8 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
             "demuxer-cache-duration" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE,
             "pause" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
             "paused-for-cache" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
+            "core-idle" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
+            "cache-buffering-state" to MPVLib.MpvFormat.MPV_FORMAT_INT64,
             "video-params/w" to MPVLib.MpvFormat.MPV_FORMAT_INT64,
             "video-params/h" to MPVLib.MpvFormat.MPV_FORMAT_INT64,
             "video-codec" to MPVLib.MpvFormat.MPV_FORMAT_STRING,
@@ -212,6 +222,7 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
                 controls.durationMs = (duration * 1000).toLong().takeIf { it > 0 } ?: meta?.duration ?: 0
                 controls.bufferedMs = ((timePos + cacheSecs) * 1000).toLong()
                 controls.playing = loaded && !paused
+                controls.loadingPercent = loadingPercent()
                 delay(250)
             }
         }
@@ -223,6 +234,17 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
                 delay(1000)
             }
         }
+    }
+
+    /** How far loading has got while mpv waits to start (or to carry on); null otherwise. */
+    private fun loadingPercent(): Int? {
+        if (gaveUp || finishing) return null
+        if (started && !buffering) return null
+        if (started && paused) return null
+        if (!started && !coreIdle) return null
+        // Before the first start mpv may not count yet: about 2 s of video in hand is enough.
+        val pct = if (cacheState > 0) cacheState.toInt() else (cacheSecs * 50).toInt()
+        return pct.coerceIn(0, 99)
     }
 
     private fun attach(holder: SurfaceHolder) {
@@ -260,6 +282,7 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
             "video-params/w" -> videoW = value
             "video-params/h" -> videoH = value
             "audio-params/channel-count" -> audioChannels = value
+            "cache-buffering-state" -> cacheState = value
         }
     }
 
@@ -275,6 +298,7 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
         when (property) {
             "pause" -> { paused = value; runOnUiThread { onPauseChanged() } }
             "paused-for-cache" -> buffering = value
+            "core-idle" -> { coreIdle = value; if (!value) started = true }
         }
     }
 
@@ -470,6 +494,7 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
         if (s != null && (s.forceOriginal || !s.autoFallback) && intent.getStringExtra(EXTRA_LOCAL_FILE) == null) {
             stats.visibility = View.VISIBLE
             controls.infoShown = true
+            gaveUp = true
             stats.text = if (s.forceOriginal) "This device can't play the original file ($why).\nTurn off \"Always play the original file\" in Settings to let the server convert it."
                 else "This file can't be played on this device ($why)."
             finishing = false
@@ -482,6 +507,7 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
         } else {
             stats.visibility = View.VISIBLE
             controls.infoShown = true
+            gaveUp = true
             stats.text = "This file can't be played on this device ($why)."
             finishing = false
             return

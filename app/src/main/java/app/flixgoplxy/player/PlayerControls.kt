@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -106,6 +107,8 @@ class ControlsState {
     var poke by mutableIntStateOf(0)
     /** Bumped to move focus to Play/Pause (when the controls come up). */
     var focusPlay by mutableIntStateOf(0)
+    /** 0–100 while the video is loading (before it starts, or when it stops to buffer); null otherwise. */
+    var loadingPercent by mutableStateOf<Int?>(0)
 
     fun show() {
         if (!visible) { visible = true; focusPlay++ }
@@ -208,6 +211,9 @@ fun PlayerControls(state: ControlsState, host: ControlsHost, speedSupported: Boo
                 }
             }
         }
+        AnimatedVisibility(state.loadingPercent != null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.Center)) {
+            LoadingCircle(state.loadingPercent ?: 0)
+        }
         AnimatedVisibility(
             state.panel != null, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut(),
             modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
@@ -247,6 +253,23 @@ private fun pick(panel: Panel, c: Choice, state: ControlsState, host: ControlsHo
         }
     }
     state.poke++
+}
+
+/** A spinning ring with how much of the video has loaded, in the middle of the screen. */
+@Composable
+fun LoadingCircle(percent: Int) {
+    Box(Modifier.size(120.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(104.dp),
+            color = Flix.Primary,
+            strokeWidth = 6.dp,
+            trackColor = Color.White.copy(alpha = 0.15f),
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("${percent.coerceIn(0, 100)}%", color = White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+            Text("Loading", color = Dim, fontSize = 12.sp)
+        }
+    }
 }
 
 @Composable

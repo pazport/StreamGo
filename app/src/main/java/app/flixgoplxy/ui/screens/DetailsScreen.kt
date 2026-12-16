@@ -240,10 +240,12 @@ private fun Header(item: Metadata) {
             val h = heroH
             Box(Modifier.fillMaxWidth().height(h)) {
                 PlexImage(item.backdropPath ?: item.posterPath, ImageSize.BACKDROP_W, ImageSize.BACKDROP_H, Modifier.fillMaxSize(), guid = item.backdropGuid, backdrop = true)
+                // Dimmed all over, and more where the text sits, so it reads on any picture.
+                Box(Modifier.fillMaxSize().background(Flix.Background.copy(alpha = 0.45f)))
                 Box(Modifier.fillMaxSize().background(
-                    Brush.horizontalGradient(0f to Flix.Background, 0.55f to Flix.Background.copy(alpha = 0.6f), 1f to Color.Transparent)))
+                    Brush.horizontalGradient(0f to Flix.Background.copy(alpha = 0.95f), 0.6f to Flix.Background.copy(alpha = 0.6f), 1f to Color.Transparent)))
                 Box(Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(0.6f to Color.Transparent, 1f to Flix.Background)))
+                    Brush.verticalGradient(0.4f to Color.Transparent, 1f to Flix.Background)))
                 Row(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, end = 32.dp, bottom = 24.dp)) {
                     PlexImage(item.posterPath, ImageSize.POSTER_W, ImageSize.POSTER_H, Modifier.width(170.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)), guid = item.posterGuid)
                     Column(Modifier.padding(start = 24.dp).widthIn(max = 640.dp)) {
