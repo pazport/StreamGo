@@ -81,7 +81,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -115,7 +115,11 @@ fun LibraryScreen(onOpen: (Metadata) -> Unit) {
 
 private val libraryTabs = listOf("Recommended", "Library", "Collections", "Categories")
 
-/** One library: Recommended rows, the full Library with filter and sort, its Collections, and Categories (genres). */
+/**
+ * One library: Recommended rows, the full Library with filter and sort, its Collections, and
+ * Categories (genres). All four start loading as soon as it opens, each showing what was saved
+ * last time straight away, so switching tabs finds them ready.
+ */
 @Composable
 private fun LibrarySection(section: Directory, onOpen: (Metadata) -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
@@ -125,24 +129,132 @@ private fun LibrarySection(section: Directory, onOpen: (Metadata) -> Unit) {
     var sortKey by rememberSaveable { mutableStateOf("titleSort") }
     var desc by rememberSaveable { mutableStateOf(false) }
     var applied by remember { mutableStateOf(LibraryBrowse.Applied.All) }
+    val folders = remember(section.key) { mutableStateListOf<Pair<String, String>>() }
+
+    val hubs = rememberSavedLoad(
+        "sechubs-${section.key}", kotlinx.serialization.builtins.ListSerializer(Hub.serializer()), section.key,
+        seed = { list -> list.forEach { MetadataCache.seed(it.metadata) } },
+    ) { app, server -> app.plex.sectionHubs(server, section.key) }
+    val collections = rememberSavedLoad(
+        "seccollections-${section.key}", kotlinx.serialization.builtins.ListSerializer(Metadata.serializer()), section.key,
+    ) { app, server -> app.plex.sectionCollections(server, section.key) }
+    val genres = rememberSavedLoad(
+        "secgenres-${section.key}", kotlinx.serialization.builtins.ListSerializer(Directory.serializer()), section.key,
+    ) { app, server ->
+        val path = app.plex.libraryFilters(server, section.key, kinds.first().type).firstOrNull { it.filter == "genre" }?.key
+            ?: "/library/sections/${section.key}/genre"
+        app.plex.filterValues(server, path).map { it.copy(type = path) }
+    }
+    val genreArt = rememberGenreArt(section, (genres as? Load.Ready)?.value)
+
+    val kind = kinds.getOrElse(kindIndex) { kinds.first() }
+    val sortDirs = rememberServerLoad("sorts", section.key, kind.type) { a, s -> a.plex.librarySorts(s, section.key, kind.type) }
+    val sorts = LibraryBrowse.sorts((sortDirs as? Load.Ready)?.value.orEmpty())
+    val sort = sorts.firstOrNull { it.key == sortKey } ?: sorts.first()
+    val path = LibraryBrowse.listPath(section.key, kind, LibraryBrowse.sortParam(sort, desc), applied, folders.lastOrNull()?.first)
+    val pager = rememberLibraryPager(path)
+
     Column(Modifier.fillMaxSize()) {
         LibraryTabs(tab) { tab = it }
         when (tab) {
-            0 -> RecommendedTab(section, onOpen)
+            0 -> RecommendedTab(hubs, onOpen)
             1 -> LibraryTab(
-                section, kinds, kindIndex, sortKey, desc, applied, onOpen,
-                onKind = { kindIndex = it; applied = LibraryBrowse.Applied.All },
+                section, kinds, kind, sorts, sort, desc, applied, folders, pager, onOpen,
+                onKind = { kindIndex = it; applied = LibraryBrowse.Applied.All; folders.clear() },
                 onSort = { k, d -> sortKey = k; desc = d },
                 onFilter = { applied = it },
             )
-            2 -> CollectionsTab(section, onOpen)
-            else -> CategoriesTab(section) { f, value ->
+            2 -> CollectionsTab(collections, onOpen)
+            else -> CategoriesTab(genres, genreArt) { f, value ->
                 kindIndex = 0
+                folders.clear()
                 applied = LibraryBrowse.applyValue(f, value)
                 tab = 1
             }
         }
     }
+}
+
+/** A library listing, a page at a time: a quick first page (saved for next time), then bigger ones. */
+private class LibraryPager(val path: String) {
+    val items = mutableStateListOf<Metadata>()
+    var total by mutableStateOf(-1)
+    var loading by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    var showingSaved = false
+}
+
+private val pagePlaceholder = kotlinx.serialization.builtins.ListSerializer(Metadata.serializer())
+
+@Composable
+private fun rememberLibraryPager(path: String): LibraryPager {
+    val app = app()
+    val pager = remember(path) { LibraryPager(path) }
+    LaunchedEffect(path) {
+        val key = app.savedKey("libpage-$path")
+        val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SavedLists.read(key, pagePlaceholder) }
+        if (!saved.isNullOrEmpty() && pager.items.isEmpty()) {
+            MetadataCache.seed(saved.filter { it.ratingKey.isNotEmpty() })
+            pager.items.addAll(saved)
+            pager.showingSaved = true
+        }
+        pager.loadMore(app)
+        // The quick first page is in: the next straight away.
+        pager.loadMore(app)
+    }
+    return pager
+}
+
+private suspend fun LibraryPager.loadMore(app: app.flixgoplxy.FlixApp) {
+    val have = if (showingSaved) 0 else items.size
+    if (loading || (total >= 0 && have >= total)) return
+    loading = true
+    try {
+        val server = app.server() ?: throw IllegalStateException("No server selected")
+        val (t, page) = app.plex.libraryPage(server, path, have, if (have == 0) 35 else 120)
+        MetadataCache.seed(page.filter { it.ratingKey.isNotEmpty() })
+        if (have == 0) {
+            items.clear()
+            showingSaved = false
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SavedLists.write(app.savedKey("libpage-$path"), pagePlaceholder, page) }
+        }
+        items.addAll(page)
+        total = if (page.isEmpty()) items.size else t
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (!showingSaved) error = e.message ?: e.javaClass.simpleName
+    } finally { loading = false }
+}
+
+/** A picture per genre for its tile (saved for next time), a few asked for at once. */
+@Composable
+private fun rememberGenreArt(section: Directory, genres: List<Directory>?): Map<String, String> {
+    val app = app()
+    val art = remember(section.key) { mutableStateMapOf<String, String>() }
+    val serializer = kotlinx.serialization.serializer<Map<String, String>>()
+    LaunchedEffect(section.key) {
+        val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SavedLists.read(app.savedKey("genreart-${section.key}"), serializer) }
+        saved?.forEach { (k, v) -> if (k !in art) art[k] = v }
+    }
+    LaunchedEffect(section.key, genres) {
+        val list = genres ?: return@LaunchedEffect
+        val server = app.server() ?: return@LaunchedEffect
+        val gate = kotlinx.coroutines.sync.Semaphore(6)
+        kotlinx.coroutines.coroutineScope {
+            list.take(80).forEach { g ->
+                launch {
+                    gate.acquire()
+                    try {
+                        runCatching { app.plex.genreArt(server, section.key, g, "genre") }.getOrNull()?.let { art[g.key] = it }
+                    } finally { gate.release() }
+                }
+            }
+        }
+        val snapshot = art.toMap()
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SavedLists.write(app.savedKey("genreart-${section.key}"), serializer, snapshot) }
+    }
+    return art
 }
 
 @Composable
@@ -164,11 +276,7 @@ private fun LibraryTabs(selected: Int, onPick: (Int) -> Unit) {
 }
 
 @Composable
-private fun RecommendedTab(section: Directory, onOpen: (Metadata) -> Unit) {
-    val hubs = rememberSavedLoad(
-        "sechubs-${section.key}", kotlinx.serialization.builtins.ListSerializer(Hub.serializer()), section.key,
-        seed = { list -> list.forEach { MetadataCache.seed(it.metadata) } },
-    ) { app, server -> app.plex.sectionHubs(server, section.key) }
+private fun RecommendedTab(hubs: Load<List<Hub>>, onOpen: (Metadata) -> Unit) {
     LoadView(hubs) { list ->
         if (list.isEmpty()) {
             Text("Nothing recommended here yet.", color = Flix.TextSecondary, modifier = Modifier.padding(16.dp))
@@ -185,10 +293,13 @@ private fun RecommendedTab(section: Directory, onOpen: (Metadata) -> Unit) {
 private fun LibraryTab(
     section: Directory,
     kinds: List<LibraryBrowse.Kind>,
-    kindIndex: Int,
-    sortKey: String,
+    kind: LibraryBrowse.Kind,
+    sorts: List<LibraryBrowse.Sort>,
+    sort: LibraryBrowse.Sort,
     desc: Boolean,
     applied: LibraryBrowse.Applied,
+    folders: MutableList<Pair<String, String>>,
+    pager: LibraryPager,
     onOpen: (Metadata) -> Unit,
     onKind: (Int) -> Unit,
     onSort: (String, Boolean) -> Unit,
@@ -196,38 +307,10 @@ private fun LibraryTab(
 ) {
     val app = app()
     val scope = rememberCoroutineScope()
-    val kind = kinds.getOrElse(kindIndex) { kinds.first() }
-    val sortDirs = rememberServerLoad("sorts", section.key, kind.type) { a, s -> a.plex.librarySorts(s, section.key, kind.type) }
     val filterDirs = rememberServerLoad("filters", section.key, kind.type) { a, s -> a.plex.libraryFilters(s, section.key, kind.type) }
-    val sorts = LibraryBrowse.sorts((sortDirs as? Load.Ready)?.value.orEmpty())
     val filters = LibraryBrowse.filters((filterDirs as? Load.Ready)?.value.orEmpty())
-    val sort = sorts.firstOrNull { it.key == sortKey } ?: sorts.first()
-    val folders = remember(section.key) { mutableStateListOf<Pair<String, String>>() }
-    val path = LibraryBrowse.listPath(section.key, kind, LibraryBrowse.sortParam(sort, desc), applied, folders.lastOrNull()?.first)
-
-    // The grid, a page at a time as you scroll.
-    val items = remember(path) { mutableStateListOf<Metadata>() }
-    var total by remember(path) { mutableStateOf(-1) }
-    var loading by remember(path) { mutableStateOf(false) }
-    var error by remember(path) { mutableStateOf<String?>(null) }
-    fun loadMore() {
-        if (loading || (total >= 0 && items.size >= total)) return
-        loading = true
-        scope.launch {
-            try {
-                val server = app.server() ?: throw IllegalStateException("No server selected")
-                val (t, page) = app.plex.libraryPage(server, path, items.size, 120)
-                MetadataCache.seed(page.filter { it.ratingKey.isNotEmpty() })
-                items.addAll(page)
-                total = if (page.isEmpty()) items.size else t
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = e.message ?: e.javaClass.simpleName
-            } finally { loading = false }
-        }
-    }
-    LaunchedEffect(path) { loadMore() }
+    val items = pager.items
+    val total = pager.total
     androidx.activity.compose.BackHandler(enabled = folders.isNotEmpty()) { folders.removeAt(folders.lastIndex) }
 
     Row(
@@ -235,7 +318,7 @@ private fun LibraryTab(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (kind.type != null) FilterMenu(section, applied, filters, onFilter)
-        Choice(kind.title, kinds.map { it.title to (it == kind) }) { onKind(it); folders.clear() }
+        Choice(kind.title, kinds.map { it.title to (it == kind) }) { onKind(it) }
         if (kind.type != null) Choice(
             "By ${sort.title}",
             sorts.map { s -> (s.title + if (s == sort) (if (desc) "  ↓" else "  ↑") else "") to (s == sort) },
@@ -256,10 +339,10 @@ private fun LibraryTab(
         )
     }
     val grid = rememberLazyGridState()
-    val nearEnd by remember(path) { derivedStateOf { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) > items.size - 30 } }
-    LaunchedEffect(nearEnd, items.size) { if (nearEnd && items.isNotEmpty()) loadMore() }
+    val nearEnd by remember(pager) { derivedStateOf { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) > items.size - 30 } }
+    LaunchedEffect(pager, nearEnd, items.size) { if (nearEnd && items.isNotEmpty()) pager.loadMore(app) }
     when {
-        items.isEmpty() && error != null -> Text("Couldn't load this library: $error", color = Flix.TextSecondary, modifier = Modifier.padding(16.dp))
+        items.isEmpty() && pager.error != null -> Text("Couldn't load this library: ${pager.error}", color = Flix.TextSecondary, modifier = Modifier.padding(16.dp))
         items.isEmpty() && total == 0 -> Text(if (applied.query != null) "Nothing matches this filter." else "Nothing here yet.", color = Flix.TextSecondary, modifier = Modifier.padding(16.dp))
         items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Flix.Primary) }
         else -> LazyVerticalGrid(
@@ -360,10 +443,7 @@ private fun FilterMenu(section: Directory, applied: LibraryBrowse.Applied, filte
 }
 
 @Composable
-private fun CollectionsTab(section: Directory, onOpen: (Metadata) -> Unit) {
-    val list = rememberSavedLoad(
-        "seccollections-${section.key}", kotlinx.serialization.builtins.ListSerializer(Metadata.serializer()), section.key,
-    ) { app, server -> app.plex.sectionCollections(server, section.key) }
+private fun CollectionsTab(list: Load<List<Metadata>>, onOpen: (Metadata) -> Unit) {
     LoadView(list) { cols ->
         if (cols.isEmpty()) {
             Text("No collections in this library.", color = Flix.TextSecondary, modifier = Modifier.padding(16.dp))
@@ -387,15 +467,7 @@ private fun CollectionsTab(section: Directory, onOpen: (Metadata) -> Unit) {
 
 /** Genres as coloured tiles, each over a picture from one of its titles. */
 @Composable
-private fun CategoriesTab(section: Directory, onPick: (LibraryBrowse.Filter, Directory) -> Unit) {
-    val type = LibraryBrowse.kinds(section.type).first().type
-    val genres = rememberSavedLoad(
-        "secgenres-${section.key}", kotlinx.serialization.builtins.ListSerializer(Directory.serializer()), section.key,
-    ) { app, server ->
-        val path = app.plex.libraryFilters(server, section.key, type).firstOrNull { it.filter == "genre" }?.key
-            ?: "/library/sections/${section.key}/genre"
-        app.plex.filterValues(server, path).map { it.copy(type = path) }
-    }
+private fun CategoriesTab(genres: Load<List<Directory>>, art: Map<String, String>, onPick: (LibraryBrowse.Filter, Directory) -> Unit) {
     LoadView(genres) { list ->
         if (list.isEmpty()) {
             Text("No categories in this library.", color = Flix.TextSecondary, modifier = Modifier.padding(16.dp))
@@ -409,23 +481,13 @@ private fun CategoriesTab(section: Directory, onPick: (LibraryBrowse.Filter, Dir
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            itemsIndexed(list, key = { _, g -> g.key }) { i, g -> CategoryTile(section, g, i) { onPick(genre, g) } }
+            itemsIndexed(list, key = { _, g -> g.key }) { i, g -> CategoryTile(g, art[g.key], i) { onPick(genre, g) } }
         }
     }
 }
 
-private val genreArtCache = java.util.concurrent.ConcurrentHashMap<String, String>()
-
 @Composable
-private fun CategoryTile(section: Directory, genre: Directory, index: Int, onClick: () -> Unit) {
-    val app = app()
-    val cacheKey = "${section.key}|${genre.key}"
-    val art by produceState(genreArtCache[cacheKey], cacheKey) {
-        if (value == null) runCatching {
-            val server = app.server() ?: return@runCatching
-            app.plex.genreArt(server, section.key, genre, "genre")?.let { genreArtCache[cacheKey] = it; value = it }
-        }
-    }
+private fun CategoryTile(genre: Directory, art: String?, index: Int, onClick: () -> Unit) {
     val color = Color(LibraryBrowse.categoryColor(index))
     FocusCard(onClick) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(color), contentAlignment = Alignment.Center) {

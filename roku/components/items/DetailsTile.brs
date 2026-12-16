@@ -15,6 +15,7 @@ sub showContent()
     end if
     layout()
     m.tile.itemContent = c
+    onFocusPercent()
 end sub
 
 sub layout()
@@ -24,5 +25,7 @@ sub layout()
 end sub
 
 sub onFocusPercent()
-    if m.tile <> invalid then m.tile.focusPercent = shownFocus()
+    if m.tile = invalid then return
+    m.tile.rowListHasFocus = listHasFocusNow()
+    m.tile.focusPercent = shownFocus()
 end sub

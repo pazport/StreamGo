@@ -38,6 +38,11 @@ sub start()
     setupTabs(t)
     setupBar(t)
     setupMenu(t)
+    ' All four tabs start loading now, so switching to one finds it ready.
+    loadRecommended()
+    loadLibrary()
+    loadCollections()
+    loadCategories()
     showTab(0)
 end sub
 
@@ -110,7 +115,8 @@ sub showTab(i as integer)
     m.catGrid.visible = i = 3
     m.status.translation = [90, 240]
     if i = 1 then m.status.translation = [90, 300]
-    m.status.text = ""
+    if m.tabStatus = invalid then m.tabStatus = ["", "", "", ""]
+    m.status.text = m.tabStatus[i]
     if i = 0 then loadRecommended()
     if i = 1 then loadLibrary()
     if i = 2 then loadCollections()
@@ -281,7 +287,7 @@ sub reloadGrid()
     m.total = -1
     m.loading = false
     m.pathSeq = numOr(m.pathSeq, 0) + 1
-    if m.tab = 1 then m.status.text = "Loading…"
+    setStatus(1, "Loading…")
     ' The first page as it was last time, straight away; replaced when the server answers.
     m.savedName = "library-" + md5Of(m.path)
     m.showingSaved = false
@@ -291,7 +297,7 @@ sub reloadGrid()
             m.content.appendChild(itemNode(it, "poster"))
         end for
         m.showingSaved = true
-        m.status.text = ""
+        setStatus(1, "")
     end if
     drawBar()
     loadMore()
@@ -301,7 +307,10 @@ sub loadMore()
     if m.loading or (m.total >= 0 and m.count >= m.total) then return
     m.loading = true
     m.askedFor = m.pathSeq
-    startRequest(serverRequest(m.path, [["X-Plex-Container-Start", m.count], ["X-Plex-Container-Size", 120]]), "onPage")
+    ' The first page a little over a screenful, so it's in quickly; then bigger pages.
+    size = 120
+    if m.count = 0 then size = 35
+    startRequest(serverRequest(m.path, [["X-Plex-Container-Start", m.count], ["X-Plex-Container-Size", size]]), "onPage")
 end sub
 
 sub onPage(event as object)
@@ -310,7 +319,7 @@ sub onPage(event as object)
     m.loading = false
     if not r.ok or r.json = invalid
         if m.showingSaved then return
-        m.status.text = "Couldn't load this library (" + r.code.ToStr() + ")."
+        setStatus(1, "Couldn't load this library (" + r.code.ToStr() + ").")
         return
     end if
     mc = r.json.MediaContainer
@@ -345,11 +354,14 @@ end sub
 
 sub pageDone(got as integer)
     if got = 0 then m.total = m.count
-    if m.tab = 1
-        m.status.text = ""
-        if m.count = 0
-            if m.applied.query <> "" then m.status.text = "Nothing matches this filter." else m.status.text = "Nothing here yet."
-        end if
+    ' The quick first page is in: the next one straight away.
+    if m.count > 0 and m.count <= 35 and m.count < m.total then loadMore()
+    if m.count > 0
+        setStatus(1, "")
+    else if m.applied.query <> ""
+        setStatus(1, "Nothing matches this filter.")
+    else
+        setStatus(1, "Nothing here yet.")
     end if
     drawBar()
 end sub
@@ -563,16 +575,26 @@ sub applyFilter(a as object)
     focusBar()
 end sub
 
+' ---- Status line, per tab ------------------------------------------------------------------------
+
+' Each tab keeps its own line ("Loading…", "Nothing here yet."), shown while it's the current one.
+sub setStatus(which as integer, text as string)
+    if m.tabStatus = invalid then m.tabStatus = ["", "", "", ""]
+    m.tabStatus[which] = text
+    if m.tab = which then m.status.text = text
+end sub
+
 ' ---- Recommended --------------------------------------------------------------------------------
 
 sub loadRecommended()
     if m.loaded.rec = true then return
     m.loaded.rec = true
-    m.status.text = "Loading…"
     saved = readSaved("libhubs-" + m.section.key)
     if type(saved) = "roArray" and saved.Count() > 0
         m.recHubs = saved
         buildRows()
+    else
+        setStatus(0, "Loading…")
     end if
     startRequest(serverRequest("/hubs/sections/" + m.section.key, [["count", 20], ["includeLibraryPlaylists", 1]]), "onRecHubs")
 end sub
@@ -580,11 +602,11 @@ end sub
 sub onRecHubs(event as object)
     r = event.getData()
     if not r.ok
-        if m.recHubs = invalid and m.tab = 0 then m.status.text = "Couldn't load the recommendations (" + r.code.ToStr() + ")."
+        if m.recHubs = invalid then setStatus(0, "Couldn't load the recommendations (" + r.code.ToStr() + ").")
         return
     end if
     m.newHubs = hubsOf(r)
-    ' Rows listed without their items: ask for each.
+    ' Rows listed without their items: shown once they're in, without holding up the others.
     m.pendingHubs = 0
     for i = 0 to m.newHubs.Count() - 1
         h = m.newHubs[i]
@@ -594,7 +616,7 @@ sub onRecHubs(event as object)
             t.addFields({ hubIndex: i })
         end if
     end for
-    if m.pendingHubs = 0 then recDone()
+    recDone(m.pendingHubs = 0)
 end sub
 
 sub onRecFilled(event as object)
@@ -602,17 +624,20 @@ sub onRecFilled(event as object)
     i = event.getRoSGNode().hubIndex
     if r.ok and i <> invalid and i < m.newHubs.Count() then m.newHubs[i].Metadata = metadataOf(r)
     m.pendingHubs = m.pendingHubs - 1
-    if m.pendingHubs <= 0 then recDone()
+    recDone(m.pendingHubs <= 0)
 end sub
 
-sub recDone()
+' Shows the rows in so far; saves them once all are in.
+sub recDone(complete as boolean)
     hubs = []
     for each h in m.newHubs
         if type(h.Metadata) = "roArray" and h.Metadata.Count() > 0
             hubs.Push({ title: strOr(h.title, ""), hubIdentifier: strOr(h.hubIdentifier, ""), Metadata: trimItems(h.Metadata) })
         end if
     end for
-    writeSaved("libhubs-" + m.section.key, hubs)
+    ' Until all are in, keep a saved copy on screen rather than fewer rows.
+    if not complete and m.recHubs <> invalid and m.recHubs.Count() > hubs.Count() then return
+    if complete then writeSaved("libhubs-" + m.section.key, hubs)
     m.recHubs = hubs
     buildRows()
 end sub
@@ -640,11 +665,8 @@ sub buildRows()
     m.rows.rowHeights = heights
     m.rows.content = root
     if isRowItem(keep, root.getChildCount()) then m.rows.jumpToRowItem = keep
-    if m.tab = 0
-        m.status.text = ""
-        if root.getChildCount() = 0 then m.status.text = "Nothing recommended here yet."
-        if m.area = "content" or m.area = "tabs" then focusContent()
-    end if
+    if root.getChildCount() = 0 then setStatus(0, "Nothing recommended here yet.") else setStatus(0, "")
+    if m.tab = 0 and (m.area = "content" or m.area = "tabs") then focusContent()
 end sub
 
 sub onRowSelected()
@@ -654,22 +676,53 @@ end sub
 
 ' ---- Collections --------------------------------------------------------------------------------
 
+' The saved list straight away; then the server's, the first screenful first and the rest after.
 sub loadCollections()
     if m.loaded.cols = true then return
     m.loaded.cols = true
-    m.status.text = "Loading…"
-    startRequest(serverRequest("/library/sections/" + m.section.key + "/collections"), "onCollections")
+    saved = readSaved("libcols-" + m.section.key)
+    if type(saved) = "roArray" and saved.Count() > 0
+        showCollections(saved)
+    else
+        setStatus(2, "Loading…")
+    end if
+    m.colItems = []
+    askCollections(0, 42)
+end sub
+
+sub askCollections(offset as integer, size as integer)
+    startRequest(serverRequest("/library/sections/" + m.section.key + "/collections", [["X-Plex-Container-Start", offset], ["X-Plex-Container-Size", size]]), "onCollections")
 end sub
 
 sub onCollections(event as object)
     r = event.getData()
     if not r.ok
-        if m.tab = 2 then m.status.text = "Couldn't load the collections (" + r.code.ToStr() + ")."
+        if m.colGrid.content = invalid then setStatus(2, "Couldn't load the collections (" + r.code.ToStr() + ").")
         m.loaded.cols = false
         return
     end if
-    items = metadataOf(r)
-    prefetchPosters(items, 228, 342)
+    got = metadataOf(r)
+    first = m.colItems.Count() = 0
+    for each it in got
+        m.colItems.Push(it)
+    end for
+    total = m.colItems.Count()
+    mc = r.json.MediaContainer
+    if mc <> invalid then total = numOr(mc.totalSize, total)
+    more = got.Count() > 0 and m.colItems.Count() < total
+    if more and first then askCollections(m.colItems.Count(), 5000)
+    ' A saved full list stays until the fresh one is complete.
+    have = 0
+    if m.colGrid.content <> invalid then have = m.colGrid.content.getChildCount()
+    if not more or have < m.colItems.Count()
+        prefetchPosters(got, 228, 342)
+        showCollections(m.colItems)
+    end if
+    if not more then writeSaved("libcols-" + m.section.key, trimItems(m.colItems))
+end sub
+
+sub showCollections(items as object)
+    focused = m.colGrid.itemFocused
     root = CreateObject("roSGNode", "ContentNode")
     for each it in items
         n = itemNode(it, "poster")
@@ -677,10 +730,9 @@ sub onCollections(event as object)
         root.appendChild(n)
     end for
     m.colGrid.content = root
-    if m.tab = 2
-        m.status.text = ""
-        if items.Count() = 0 then m.status.text = "No collections in this library."
-    end if
+    if focused > 0 and focused < items.Count() then m.colGrid.jumpToItem = focused
+    if items.Count() = 0 then setStatus(2, "No collections in this library.") else setStatus(2, "")
+    if m.tab = 2 and m.area = "tabs" then drawTabs()
 end sub
 
 sub onColSelected()
@@ -692,34 +744,59 @@ end sub
 sub loadCategories()
     if m.loaded.cats = true then return
     m.loaded.cats = true
-    m.status.text = "Loading…"
+    saved = readSaved("libgenres-" + m.section.key)
+    if type(saved) = "roArray" and saved.Count() > 0
+        showGenres(saved)
+    else
+        setStatus(3, "Loading…")
+    end if
     startRequest(serverRequest("/library/sections/" + m.section.key + "/genre", [["type", m.kinds[0].type]]), "onGenres")
 end sub
 
 sub onGenres(event as object)
     r = event.getData()
     if not r.ok
-        if m.tab = 3 then m.status.text = "Couldn't load the categories (" + r.code.ToStr() + ")."
+        if m.genres = invalid then setStatus(3, "Couldn't load the categories (" + r.code.ToStr() + ").")
         m.loaded.cats = false
         return
     end if
-    m.genres = directoriesOf(r)
-    root = CreateObject("roSGNode", "ContentNode")
-    for i = 0 to m.genres.Count() - 1
-        n = root.createChild("ContentNode")
-        n.title = strOr(m.genres[i].title, "")
-        n.addFields({ color: categoryColor(i), artUrl: "" })
+    fresh = directoriesOf(r)
+    ' Keep the pictures found last time for genres still there.
+    art = {}
+    if m.genres <> invalid
+        for each g in m.genres
+            if strOr(g.artPath, "") <> "" then art[strOr(g.key, "")] = g.artPath
+        end for
+    end if
+    list = []
+    for each g in fresh
+        k = strOr(g.key, "")
+        list.Push({ key: k, title: strOr(g.title, ""), fastKey: strOr(g.fastKey, ""), artPath: strOr(art[k], "") })
     end for
-    m.catGrid.content = root
+    showGenres(list)
     ' A picture for each, from its most played title: a few requests at a time.
     m.artNext = 0
-    for i = 1 to 4
+    m.artLeft = list.Count()
+    if m.artLeft > 80 then m.artLeft = 80
+    for i = 1 to 6
         nextGenreArt()
     end for
-    if m.tab = 3
-        m.status.text = ""
-        if m.genres.Count() = 0 then m.status.text = "No categories in this library."
-    end if
+    if m.artLeft = 0 then writeSaved("libgenres-" + m.section.key, m.genres)
+end sub
+
+sub showGenres(list as object)
+    m.genres = list
+    root = CreateObject("roSGNode", "ContentNode")
+    srv = currentServer()
+    for i = 0 to list.Count() - 1
+        n = root.createChild("ContentNode")
+        n.title = strOr(list[i].title, "")
+        url = ""
+        if strOr(list[i].artPath, "") <> "" then url = plexImageUrl(srv, list[i].artPath, 324, 182)
+        n.addFields({ color: categoryColor(i), artUrl: url })
+    end for
+    m.catGrid.content = root
+    if list.Count() = 0 then setStatus(3, "No categories in this library.") else setStatus(3, "")
 end sub
 
 sub nextGenreArt()
@@ -736,12 +813,18 @@ sub onGenreArt(event as object)
     r = event.getData()
     i = event.getRoSGNode().genreIndex
     items = metadataOf(r)
-    if r.ok and items.Count() > 0 and i <> invalid
+    if r.ok and items.Count() > 0 and i <> invalid and i < m.genres.Count()
         it = items[0]
         path = strOr(it.art, strOr(it.thumb, ""))
         n = m.catGrid.content.getChild(i)
-        if path <> "" and n <> invalid then n.artUrl = plexImageUrl(currentServer(), path, 324, 182)
+        if path <> ""
+            m.genres[i].artPath = path
+            url = plexImageUrl(currentServer(), path, 324, 182)
+            if n <> invalid and n.artUrl <> url then n.artUrl = url
+        end if
     end if
+    m.artLeft = m.artLeft - 1
+    if m.artLeft = 0 then writeSaved("libgenres-" + m.section.key, m.genres)
     nextGenreArt()
 end sub
 

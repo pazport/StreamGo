@@ -7,6 +7,7 @@ sub init()
     m.tint = m.top.findNode("tint")
     m.name = m.top.findNode("name")
     m.ring = m.top.findNode("ring")
+    m.dim = m.top.findNode("dim")
     t = currentTheme()
     m.ring.uri = themeImage(t, "focus.9.png")
     m.name.color = "0xFFFFFFFF"
@@ -21,6 +22,7 @@ sub showContent()
     m.tint.color = withAlphaOf(c.color, 200)
     m.art.uri = strOr(c.artUrl, "")
     c.observeFieldScoped("artUrl", "onArt")
+    onFocusPercent()
 end sub
 
 sub onArt()
@@ -37,7 +39,7 @@ sub layout()
     w = m.top.width
     h = m.top.height
     if w <= 0 or h <= 0 then return
-    for each n in [m.fill, m.art, m.tint, m.name]
+    for each n in [m.fill, m.art, m.tint, m.name, m.dim]
         n.width = w
         n.height = h
     end for
@@ -54,4 +56,5 @@ sub onFocusPercent()
     m.ring.opacity = f
     s = 1 + 0.04 * f
     m.card.scale = [s, s]
+    m.dim.opacity = 1 - focusDim()
 end sub

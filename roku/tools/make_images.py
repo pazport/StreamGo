@@ -105,8 +105,10 @@ def focus_ring(t, r):
     s = 2 * r + 40
     grad = hgradient((s, s), t[3], t[4])
     ring = Image.new("L", (s, s), 0)
-    ImageDraw.Draw(ring).rounded_rectangle([0, 0, s - 1, s - 1], radius=r, outline=255, width=6)
+    ImageDraw.Draw(ring).rounded_rectangle([0, 0, s - 1, s - 1], radius=r, outline=255, width=9)
     grad.putalpha(ring)
+    # A white line inside the colour, so the ring shows on any picture and on a TV across the room.
+    ImageDraw.Draw(grad).rounded_rectangle([8, 8, s - 9, s - 9], radius=max(r - 8, 2), outline=(255, 255, 255, 255), width=3)
     return nine_patch(grad, (r, s - r - 1), (r, s - r - 1))
 
 def card_gloss(size, glossy):

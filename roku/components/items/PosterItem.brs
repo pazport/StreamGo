@@ -9,6 +9,7 @@ sub init()
     m.progressBg = m.top.findNode("progressBg")
     m.progress = m.top.findNode("progress")
     m.ring = m.top.findNode("ring")
+    m.dim = m.top.findNode("dim")
     m.menuLabel = m.top.findNode("menuLabel")
     m.title = m.top.findNode("title")
     m.subtitle = m.top.findNode("subtitle")
@@ -69,6 +70,7 @@ sub showContent()
     m.progressBg.visible = p <> invalid and p >= 0 and not m.isMenu
     m.progress.visible = m.progressBg.visible
     layout()
+    onFocusPercent()
 end sub
 
 sub layout()
@@ -81,7 +83,7 @@ sub layout()
     if m.isPerson then artH = w
     m.artW = w
     m.artH = artH
-    for each n in [m.placeholder, m.art, m.gloss]
+    for each n in [m.placeholder, m.art, m.gloss, m.dim]
         n.width = w
         n.height = artH
     end for
@@ -136,6 +138,11 @@ sub onFocusPercent()
         s = 1 + 0.12 * f
     end if
     m.card.scale = [s, s]
+    d = 1
+    if not m.isArt then d = focusDim()
+    m.dim.opacity = 1 - d
+    m.title.opacity = d
+    m.subtitle.opacity = d
 end sub
 
 ' ---- Artwork with fallbacks -----------------------------------------------------------------

@@ -224,6 +224,24 @@ end sub
 
 ' An item's focus as drawn: none while its list (RowList, MarkupGrid or MarkupList) doesn't
 ' have focus, so only the thing really selected shows a highlight.
+'  True while the list this item is in has focus (so it isn't in another list, behind a menu).
+function listHasFocusNow() as boolean
+    t = m.top
+    for each v in [t.rowListHasFocus, t.gridHasFocus, t.listHasFocus]
+        if GetInterface(v, "ifBoolean") <> invalid and not v then return false
+    end for
+    return true
+end function
+
+' How bright an item is: in the list that has focus, the others are dimmed so the one picked
+' stands out; everything is at full brightness otherwise.
+function focusDim() as float
+    if not listHasFocusNow() then return 1
+    f = m.top.focusPercent
+    if f = invalid then f = 0
+    return 0.55 + 0.45 * f
+end function
+
 function shownFocus() as float
     t = m.top
     for each v in [t.rowListHasFocus, t.gridHasFocus, t.listHasFocus]

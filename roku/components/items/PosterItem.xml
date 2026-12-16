@@ -24,6 +24,8 @@
                 <Poster id="gloss" />
                 <Rectangle id="progressBg" visible="false" />
                 <Rectangle id="progress" visible="false" />
+                <!-- Darkens the cards that aren't picked while their list has focus. -->
+                <Rectangle id="dim" color="0x000000FF" opacity="0" />
             </MaskGroup>
             <Poster id="ring" opacity="0" />
             <Label id="menuLabel" horizAlign="center" vertAlign="center" visible="false" />
