@@ -127,7 +127,7 @@ sub layout()
 end sub
 
 sub onFocusPercent()
-    f = m.top.focusPercent
+    f = shownFocus()
     m.ring.opacity = f
     s = 1 + 0.05 * f
     if m.isPerson

@@ -24,6 +24,6 @@ sub showContent()
 end sub
 
 sub onFocusPercent()
-    s = 1 + 0.08 * m.top.focusPercent
+    s = 1 + 0.08 * shownFocus()
     m.top.findNode("avatar").scale = [s, s]
 end sub

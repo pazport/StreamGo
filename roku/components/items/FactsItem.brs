@@ -50,5 +50,5 @@ sub layout()
 end sub
 
 sub onFocusPercent()
-    m.panel.opacity = 0.8 + 0.2 * m.top.focusPercent
+    m.panel.opacity = 0.8 + 0.2 * shownFocus()
 end sub

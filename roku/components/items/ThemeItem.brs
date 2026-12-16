@@ -20,7 +20,7 @@ end sub
 
 sub onFocusPercent()
     c = m.top.itemContent
-    f = m.top.focusPercent
+    f = shownFocus()
     if c <> invalid and isTrue(c.current) and f < 0.6 then f = 0.6
     m.ring.opacity = f
 end sub

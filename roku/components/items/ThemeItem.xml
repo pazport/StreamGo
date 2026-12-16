@@ -3,6 +3,9 @@
     <interface>
         <field id="itemContent" type="node" onChange="showContent" />
         <field id="focusPercent" type="float" onChange="onFocusPercent" />
+        <field id="rowListHasFocus" type="boolean" value="true" onChange="onFocusPercent" />
+        <field id="gridHasFocus" type="boolean" value="true" onChange="onFocusPercent" />
+        <field id="listHasFocus" type="boolean" value="true" onChange="onFocusPercent" />
     </interface>
     <script type="text/brightscript" uri="ThemeItem.brs" />
     <script type="text/brightscript" uri="pkg:/components/lib/Plex.brs" />

@@ -24,5 +24,5 @@ sub layout()
 end sub
 
 sub onFocusPercent()
-    if m.tile <> invalid then m.tile.focusPercent = m.top.focusPercent
+    if m.tile <> invalid then m.tile.focusPercent = shownFocus()
 end sub

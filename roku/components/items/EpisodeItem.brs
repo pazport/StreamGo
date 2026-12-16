@@ -30,6 +30,6 @@ end sub
 
 sub onFocusPercent()
     t = currentTheme()
-    f = m.top.focusPercent
+    f = shownFocus()
     if f > 0.5 then m.bg.color = withAlpha(t.primary, 60) else m.bg.color = withAlpha(t.surface, 170)
 end sub

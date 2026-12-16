@@ -221,3 +221,13 @@ sub signOutNow()
     m.global.server = {}
     navigate({ to: "signin" })
 end sub
+
+' An item's focus as drawn: none while its list (RowList, MarkupGrid or MarkupList) doesn't
+' have focus, so only the thing really selected shows a highlight.
+function shownFocus() as float
+    t = m.top
+    for each v in [t.rowListHasFocus, t.gridHasFocus, t.listHasFocus]
+        if GetInterface(v, "ifBoolean") <> invalid and not v then return 0
+    end for
+    return t.focusPercent
+end function

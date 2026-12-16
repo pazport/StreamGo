@@ -7,6 +7,12 @@
         <field id="width" type="float" onChange="layout" />
         <field id="height" type="float" onChange="layout" />
         <field id="focusPercent" type="float" onChange="onFocusPercent" />
+        <field id="rowListHasFocus" type="boolean" value="true" onChange="onFocusPercent" />
+        <field id="gridHasFocus" type="boolean" value="true" onChange="onFocusPercent" />
+        <field id="listHasFocus" type="boolean" value="true" onChange="onFocusPercent" />
     </interface>
     <script type="text/brightscript" uri="DetailsTile.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/Plex.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/Theme.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/App.brs" />
 </component>
