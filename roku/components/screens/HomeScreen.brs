@@ -31,7 +31,7 @@ sub focusDefault()
     if m.accountMenu.visible
         m.accountList.setFocus(true)
     else if m.onAccount = true
-        m.top.setFocus(true)
+        m.account.setFocus(true)
     else
         m.rows.setFocus(true)
     end if
@@ -42,7 +42,8 @@ end sub
 sub setupAccount(t as object)
     m.account = m.top.findNode("account")
     m.accountRing = m.top.findNode("accountRing")
-    m.accountRing.blendColor = t.primary
+    ' The text colour, so the ring stands out against any picture or initial.
+    m.accountRing.blendColor = t.text
     m.top.findNode("accountFill").color = t.primary
     m.accountInitial = m.top.findNode("accountInitial")
     setFont(m.accountInitial, "font", 34, true)
@@ -97,7 +98,9 @@ sub focusAccount(on as boolean)
     m.accountRing.visible = on
     if on
         m.account.scale = [1.08, 1.08]
-        m.top.setFocus(true)
+        ' The picture itself takes focus (not the screen, which holds the rows), so the rows
+        ' know they've lost it and drop their highlight. Keys still come to onKeyEvent here.
+        m.account.setFocus(true)
     else
         m.account.scale = [1, 1]
         m.rows.setFocus(true)

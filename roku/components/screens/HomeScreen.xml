@@ -7,8 +7,8 @@
             rowItemSpacing="[[30, 0]]" drawFocusFeedback="false" vertFocusAnimationStyle="fixedFocus"
             rowFocusAnimationStyle="floatingFocus" />
         <!-- Account: the signed-in user's picture; OK opens Settings / Switch user / Sign out. -->
-        <Group id="account" translation="[1752, 26]" scaleRotateCenter="[36, 36]">
-            <Poster id="accountRing" uri="pkg:/images/player/circle.png" width="88" height="88" translation="[-8, -8]" visible="false" />
+        <Group id="account" focusable="true" translation="[1752, 26]" scaleRotateCenter="[36, 36]">
+            <Poster id="accountRing" uri="pkg:/images/player/circle.png" width="92" height="92" translation="[-10, -10]" visible="false" />
             <MaskGroup maskUri="pkg:/images/mask_circle.png" maskSize="[72, 72]">
                 <Rectangle id="accountFill" width="72" height="72" />
                 <Label id="accountInitial" width="72" height="72" horizAlign="center" vertAlign="center" />
