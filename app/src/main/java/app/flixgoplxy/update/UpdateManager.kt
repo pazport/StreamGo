@@ -200,6 +200,10 @@ class UpdateManager(private val app: FlixApp) {
                 apk.inputStream().use { it.copyTo(out) }
                 session.fsync(out)
             }
+            // Installed while FlixGoPlxy is on screen: open it again once the new version is in.
+            if (ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                UpdatedReceiver.requestReopen(app)
+            }
             val intent = Intent(app, InstallResultReceiver::class.java)
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
             session.commit(PendingIntent.getBroadcast(app, sessionId, intent, flags).intentSender)
@@ -209,6 +213,7 @@ class UpdateManager(private val app: FlixApp) {
     /** Called by [InstallResultReceiver]. Success never arrives here: the app is replaced. */
     internal fun onInstallResult(status: Int, message: String?) {
         if (status == PackageInstaller.STATUS_SUCCESS) return
+        UpdatedReceiver.cancelReopen(app)
         val hint = if (status == PackageInstaller.STATUS_FAILURE_CONFLICT || status == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE)
             " (the new version may be signed with a different key)" else ""
         Diagnostics.record("Update install", "status $status: ${message ?: ""}$hint")

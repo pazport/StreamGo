@@ -72,6 +72,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        app.flixgoplxy.update.UpdatedReceiver.clearNotification(this)
         val app = application as app.flixgoplxy.FlixApp
         setContent {
             val settings by app.settings.flow.collectAsState(initial = null)
