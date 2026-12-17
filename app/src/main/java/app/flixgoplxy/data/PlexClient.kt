@@ -8,6 +8,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.launch
@@ -190,6 +191,19 @@ class PlexClient(val http: OkHttpClient) {
         val fresh = custom.filter { c -> server.connections.none { sameAddress(it.uri, c) } && c !in known }
         if (fresh.isEmpty()) return uri
         return pickFrom(clientId, server, withExtra(server.connections, custom)) ?: uri
+    }
+
+    /**
+     * The server's address on the local network that answers as this server, if any (checked all
+     * at once, for up to 2.5 s). Videos stream from it: much faster than going out to a domain
+     * and back in, and Plex counts it as local, so no remote-streaming limits apply.
+     */
+    suspend fun findLocal(clientId: String, server: PlexResource): String? = coroutineScope {
+        val quick = http.newBuilder().connectTimeout(2, TimeUnit.SECONDS).readTimeout(2, TimeUnit.SECONDS).build()
+        val locals = preferred(server.connections.filter { it.local && !it.relay })
+        if (locals.isEmpty()) return@coroutineScope null
+        val answers = locals.map { c -> async { runCatching { withTimeout(2_500) { answersAs(quick, clientId, server, c) } }.getOrNull() == true } }
+        locals.indices.firstOrNull { answers[it].await() }?.let { locals[it].uri }
     }
 
     /** Reads the server's custom access URLs in the background, for next time. */

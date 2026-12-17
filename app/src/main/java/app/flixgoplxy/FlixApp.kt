@@ -107,6 +107,8 @@ class FlixApp : Application(), ImageLoaderFactory {
         val servers = runCatching { plex.servers(s.clientId, token) }.getOrNull() ?: return
         val same = servers.firstOrNull { it.clientIdentifier == s.serverId } ?: return
         val uri = runCatching { plex.pickConnection(s.clientId, same) }.getOrNull() ?: return
+        val local = runCatching { plex.findLocal(s.clientId, same) }.getOrNull()
+        localAddress = local?.let { same.clientIdentifier to it }
         if (uri != s.serverUri && same.accessToken != null) {
             Diagnostics.record("Connection", "${s.serverUri} -> $uri")
             settings.setServer(same.name, uri, same.accessToken, same.clientIdentifier)
@@ -265,6 +267,19 @@ class FlixApp : Application(), ImageLoaderFactory {
             .respectCacheHeaders(false)
             .crossfade(true)
             .build()
+
+    /** (server id, its local-network address), found on start; see [streamServer]. */
+    @Volatile var localAddress: Pair<String, String>? = null
+
+    /**
+     * Where videos stream from: the server's local-network address when it has one and
+     * "Stream over your local network" is on; otherwise the same as [server].
+     */
+    suspend fun streamServer(): PlexClient.Server? {
+        val srv = server() ?: return null
+        val local = localAddress?.takeIf { it.first == srv.id && it.second != srv.uri }?.second ?: return srv
+        return if (settings.current().localStreaming) srv.copy(uri = local) else srv
+    }
 
     suspend fun server(): PlexClient.Server? {
         val s = settings.current()

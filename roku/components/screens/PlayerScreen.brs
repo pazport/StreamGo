@@ -217,8 +217,19 @@ function chooseMode() as string
     return "all"
 end function
 
-sub play(startSeconds as integer)
+' The address films stream from: the server's local-network address when it has one (and the
+' setting is on), as it's much faster than going out to your domain and back in; else the usual one.
+function streamServer() as object
     srv = currentServer()
+    addr = strOr(srv.localUri, "")
+    if addr = "" or addr = srv.uri or isTrue(m.localFailed) or regRead("localStream", "1") <> "1" then return srv
+    m.streamingLocal = true
+    return { uri: addr, token: srv.token, name: srv.name, id: srv.id }
+end function
+
+sub play(startSeconds as integer)
+    m.streamingLocal = false
+    srv = streamServer()
     c = CreateObject("roSGNode", "ContentNode")
     title = displayTitle(m.item)
     if strOr(m.item.type, "") = "episode" then title = title + " · " + episodeCode(m.item) + " · " + strOr(m.item.title, "")
@@ -307,6 +318,11 @@ sub onState()
         else
             navigate({ to: "back" })
         end if
+    else if st = "error" and isTrue(m.streamingLocal)
+        ' The local address didn't work (e.g. away from home): the usual address, same mode.
+        m.localFailed = true
+        play(Int(m.position))
+        return
     else if st = "error"
         nextMode = ""
         if m.forceOriginal and m.mode = "direct"
@@ -430,6 +446,7 @@ sub updateStats()
     if m.video.streamInfo <> invalid and m.video.streamInfo.measuredBitrate <> invalid
         text = text + Chr(10) + "Connection: " + Int(m.video.streamInfo.measuredBitrate / 1000).ToStr() + " kbps"
     end if
+    if isTrue(m.streamingLocal) then text = text + Chr(10) + "Streaming over your local network" else text = text + Chr(10) + "Streaming from " + currentServer().uri
     if m.video.bufferingStatus <> invalid then text = text + Chr(10) + "Buffering: " + strOr(m.video.bufferingStatus.percentage, "0") + "%"
     m.stats.text = text
 end sub

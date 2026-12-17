@@ -122,6 +122,10 @@ function pickConnection(req as object) as object
     best = invalid
     bestRank = 99
     mixed = invalid
+    ' The best local-network address too: films stream from it (much faster than going out to a
+    ' domain and back in), while everything else keeps using the best address.
+    localBest = invalid
+    localRank = 99
     clock = CreateObject("roTimespan")
     firstAt = -1
     while pending.Count() > 0 and clock.TotalMilliseconds() < 6000
@@ -142,25 +146,41 @@ function pickConnection(req as object) as object
                             bestRank = g.rank
                             best = g.conn
                         end if
+                        if isTrue(g.conn.local) and not isTrue(g.conn.relay) and g.rank < localRank
+                            localRank = g.rank
+                            localBest = g.conn
+                        end if
                     else if answeredAny(g.ids)
                         if mixed = invalid or g.rank < mixed.rank then mixed = g
                     end if
                 end if
             end if
         end if
-        if best <> invalid and not betterPending(pending, bestRank) then exit while
+        if best <> invalid and not betterPending(pending, bestRank) and not localPending(pending, localBest) then exit while
     end while
     for each k in pending
         pending[k].xfer.AsyncCancel()
     end for
     if best = invalid and mixed <> invalid then best = mixed.conn
     if best = invalid then return { ok: false, code: 0, text: "No connection answered" }
-    return { ok: true, code: 200, uri: best.uri, conn: best }
+    localUri = ""
+    if localBest <> invalid then localUri = localBest.uri
+    return { ok: true, code: 200, uri: best.uri, conn: best, localUri: localUri }
 end function
 
 function answeredAny(ids as object) as boolean
     for each id in ids
         if id <> invalid then return true
+    end for
+    return false
+end function
+
+' A local address still being tried, when none has answered yet (the 0.7 s grace still applies).
+function localPending(pending as object, localBest as dynamic) as boolean
+    if localBest <> invalid then return false
+    for each k in pending
+        c = pending[k].group.conn
+        if isTrue(c.local) and not isTrue(c.relay) then return true
     end for
     return false
 end function

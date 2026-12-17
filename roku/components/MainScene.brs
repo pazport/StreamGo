@@ -75,9 +75,11 @@ end sub
 sub onRefreshPicked(event as object)
     r = event.getData()
     s = m.global.server
-    if r = invalid or not r.ok or r.uri = s.uri then return
+    if r = invalid or not r.ok then return
+    if r.uri = s.uri and strOr(r.localUri, "") = strOr(s.localUri, "") then return
     print "Server address: "; s.uri; " -> "; r.uri
     s.uri = r.uri
+    s.localUri = strOr(r.localUri, "")
     s.token = m.refreshToken
     regWrite("server", FormatJson(s))
     m.global.server = s

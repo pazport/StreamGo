@@ -82,7 +82,7 @@ sub onPicked(event as object)
         m.status.text = "Couldn't connect to " + m.chosen.name + ". Is it running?"
         return
     end if
-    s = { uri: r.uri, token: m.chosen.accessToken, name: m.chosen.name, id: m.chosen.clientIdentifier }
+    s = { uri: r.uri, localUri: strOr(r.localUri, ""), token: m.chosen.accessToken, name: m.chosen.name, id: m.chosen.clientIdentifier }
     regWrite("server", FormatJson(s))
     m.global.server = s
     m.global.artFails = 0

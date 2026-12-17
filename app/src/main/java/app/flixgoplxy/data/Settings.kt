@@ -46,6 +46,8 @@ data class AppSettings(
     val forceOriginal: Boolean = false,
     /** When the server converts the video, copy the audio exactly as it is (Dolby, DTS, Atmos). */
     val keepAudio: Boolean = false,
+    /** Stream videos from the server's local-network address when it has one that answers. */
+    val localStreaming: Boolean = true,
     /** The app version whose "What's new" was last shown (or that was freshly installed). */
     val lastSeenVersion: String? = null,
     /** Look of the app: one of [app.flixgoplxy.ui.theme.Themes]. */
@@ -75,6 +77,7 @@ class SettingsStore(private val context: Context) {
         val autoFallback = androidx.datastore.preferences.core.booleanPreferencesKey("auto_fallback")
         val forceOriginal = androidx.datastore.preferences.core.booleanPreferencesKey("force_original")
         val keepAudio = androidx.datastore.preferences.core.booleanPreferencesKey("keep_original_audio")
+        val localStreaming = androidx.datastore.preferences.core.booleanPreferencesKey("local_streaming")
         val theme = stringPreferencesKey("theme")
         val useMpv = androidx.datastore.preferences.core.booleanPreferencesKey("use_mpv")
         val lastSeenVersion = stringPreferencesKey("last_seen_version")
@@ -109,6 +112,7 @@ class SettingsStore(private val context: Context) {
             useMpv = p[Keys.useMpv] ?: true,
             forceOriginal = p[Keys.forceOriginal] ?: false,
             keepAudio = p[Keys.keepAudio] ?: false,
+            localStreaming = p[Keys.localStreaming] ?: true,
             lastSeenVersion = p[Keys.lastSeenVersion],
         )
     }
@@ -158,6 +162,7 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setForceOriginal(on: Boolean) = context.dataStore.edit { it[Keys.forceOriginal] = on }
     suspend fun setKeepAudio(on: Boolean) = context.dataStore.edit { it[Keys.keepAudio] = on }
+    suspend fun setLocalStreaming(on: Boolean) = context.dataStore.edit { it[Keys.localStreaming] = on }
     /** The audio language picked for a show (by its ratingKey), used for all its episodes. */
     suspend fun showAudioLanguage(showKey: String): String? =
         context.dataStore.data.first()[stringPreferencesKey("audio_lang_$showKey")]

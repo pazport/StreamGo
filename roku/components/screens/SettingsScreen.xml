@@ -2,8 +2,9 @@
 <component name="SettingsScreen" extends="BaseScreen">
     <script type="text/brightscript" uri="SettingsScreen.brs" />
     <children>
-        <MarkupGrid id="themes" translation="[90, 240]" itemComponentName="ThemeItem" numColumns="5" numRows="1"
-            itemSize="[300, 260]" itemSpacing="[40, 0]" drawFocusFeedback="false" />
-        <LabelList id="options" translation="[90, 580]" itemSize="[900, 64]" itemSpacing="[0, 10]" numRows="5" />
+        <Group id="keys" />
+        <Group id="clip" clippingRect="[0, 150, 1920, 930]">
+            <Group id="content" />
+        </Group>
     </children>
 </component>

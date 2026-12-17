@@ -126,6 +126,10 @@ fun SettingsScreen(onChangeServer: () -> Unit, onSignOut: () -> Unit) {
         Text("When the server converts the video (a lower quality, or a file this device can't play), the audio is copied exactly as it is, so Dolby, DTS and Atmos stay intact. Audio this device can't play goes to mpv instead of being converted.",
             style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
 
+        SwitchRow("Stream over your local network", settings.localStreaming) { scope.launch { app.settings.setLocalStreaming(it) } }
+        Text("When this device is on the same network as the server, videos come straight from the server's local address instead of going out to your domain and back, so 4K starts much faster. If that address doesn't work, the usual one is used.",
+            style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+
         Spacer(Modifier.height(16.dp))
         LibraryOrderSection(settings.serverId)
 

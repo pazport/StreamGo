@@ -142,6 +142,7 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
 
         val srv = app.server()
         server = srv
+        localStream = app.streamServer()?.takeIf { srv != null && it.uri != srv.uri }
         val meta = (if (srv != null) runCatching { app.plex.metadata(srv, ratingKey) }.getOrNull() else null)
             ?.let { AudioChoice.apply(app, srv, it) }
         item = meta
@@ -220,6 +221,19 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
                 }
             }
             override fun onPlayerError(error: PlaybackException) {
+                // The local address didn't work (e.g. away from home): the usual one, same mode.
+                if (localStream != null && error.errorCode in 2000..2999) {
+                    localStream = null
+                    (application as FlixApp).localAddress = null
+                    val srv = server
+                    val meta = item
+                    if (srv != null && meta != null) {
+                        val pos = p.currentPosition
+                        p.setMediaItem(mediaItemFor(mode, srv, meta), pos)
+                        p.prepare()
+                        return
+                    }
+                }
                 val next = Fallback.fromError(mode, error)
                 if (next != null && mode == PlaybackMode.DIRECT && next.first == PlaybackMode.CONVERT_ALL && tryMpv(next.second)) return
                 if (next != null && fallBack(next)) return
@@ -264,7 +278,11 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
         }
     }
 
-    private fun mediaItemFor(mode: PlaybackMode, srv: PlexClient.Server, meta: Metadata): MediaItem {
+    /** The server's local-network address, while streaming from it works (see FlixApp.streamServer). */
+    private var localStream: PlexClient.Server? = null
+
+    private fun mediaItemFor(mode: PlaybackMode, server: PlexClient.Server, meta: Metadata): MediaItem {
+        val srv = localStream ?: server
         val plex = (application as FlixApp).plex
         val s = settings ?: return MediaItem.EMPTY
         val burn = MediaInfo.chosenSubtitle(meta) != null
@@ -723,7 +741,8 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
         val counters = p.videoDecoderCounters
         val frames = counters?.let { " · frames ${it.renderedOutputBufferCount} shown, ${it.droppedBufferCount} dropped" } ?: ""
         val decoder = videoDecoder?.let { "\nVideo decoder: $it (${if (VideoDecoders.isSoftware(it)) "software" else "hardware"})" } ?: "\nVideo decoder: not started"
-        stats.text = "Buffered ahead: $ahead\nConnections: $connections\n$res$kbps$audio$decoder\n$state$frames\n$how"
+        stats.text = "Buffered ahead: $ahead\nConnections: $connections\n$res$kbps$audio$decoder\n$state$frames\n$how\n" +
+            (if (localStream != null) "Streaming over your local network" else "Streaming from ${server?.uri ?: ""}")
     }
 
     private fun report(state: String) {

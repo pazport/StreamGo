@@ -1,53 +1,275 @@
-' Theme picker on top; quality, user, server and sign out below.
+' Settings, laid out as in the Android app: one scrolling column with Appearance, Playback,
+' Library order, Server and Updates. Up / Down move between rows, Left / Right between choices,
+' OK changes the setting.
 sub start()
     t = currentTheme()
-    addLabel(m.top, "Settings", 90, 60, 52, t.text, true)
-    addLabel(m.top, "Theme", 90, 180, 32, t.text, true)
-    m.themes = m.top.findNode("themes")
+    m.t = t
+    addLabel(m.top, "Settings", 130, 50, 52, t.text, true)
+    m.content = m.top.findNode("content")
+    ' Holds the focus for every row but the themes; its keys reach onKeyEvent below.
+    m.keys = m.top.findNode("keys")
+    m.x0 = 0
+    m.width = 1660
+    m.y = 0
+    m.rows = []
+    m.qualities = [[0, "Original"], [20000, "20 Mbps"], [12000, "12 Mbps"], [8000, "8 Mbps"], [4000, "4 Mbps"], [2000, "2 Mbps"]]
+
+    addHeading("Appearance")
+    addThemes()
+
+    addHeading("Playback")
+    addChips("quality", "Quality", "Original plays the file directly. Lower settings ask the server to convert it to that bitrate. You can still change it for one video from the player's settings.")
+    addSwitch("forceOriginal", "Always play the original file", "Never ask the server to convert, even if this Roku has trouble with the file. If it can't be played here, you get a message instead.")
+    addSwitch("keepAudio", "Keep original audio", "When the server converts the video (a lower quality, or a file this Roku can't play), the audio is copied exactly as it is, so Dolby, DTS and Atmos stay intact.")
+    addSwitch("localStream", "Stream over your local network", "When this Roku is on the same network as the server, videos come straight from the server's local address instead of going out to your domain and back, so 4K starts much faster. If that address doesn't work, the usual one is used.")
+
+    addHeading("Library order")
+    addButton("libraries", "Change library order", "The order of your libraries in the Browse row on the home screen.")
+
+    addHeading("Server")
+    srv = currentServer()
+    addInfo(strOr(srv.name, "—"), t.text, 30)
+    addInfo(strOr(srv.uri, ""), t.muted, 24)
+    addButton("servers", "Change server", "")
+    addButton("signout", "Sign out", "")
+
+    addHeading("Updates")
+    news = "What's new"
+    if m.global.update <> invalid and m.global.update.version <> invalid then news = "Update available: v" + m.global.update.version
+    addButton("news", news, "")
+    addInfo("FlixGoPlxy " + appVersionName() + " for Roku", t.muted, 24)
+    m.y = m.y + 40
+
+    m.focusables = []
+    for i = 0 to m.rows.Count() - 1
+        if m.rows[i].kind <> "info" then m.focusables.Push(i)
+    end for
+    m.cur = -1
+    updateValues()
+    setCurrent(0)
+end sub
+
+sub focusDefault()
+    setCurrent(m.cur)
+end sub
+
+' ---- Rows ----------------------------------------------------------------------------------
+
+function newRow(kind as string, id as string, height as integer) as object
+    g = CreateObject("roSGNode", "Group")
+    g.translation = [130 + m.x0, 150 + m.y]
+    m.content.appendChild(g)
+    row = { kind: kind, id: id, group: g, y: m.y, height: height }
+    m.rows.Push(row)
+    m.y = m.y + height
+    return row
+end function
+
+sub addHeading(text as string)
+    m.y = m.y + 30
+    row = newRow("info", "", 64)
+    addLabel(row.group, text, 0, 0, 40, m.t.text, true)
+end sub
+
+sub addInfo(text as string, color as string, size as integer)
+    row = newRow("info", "", size + 18)
+    addLabel(row.group, text, 24, 0, size, color, false, m.width - 48)
+end sub
+
+' The highlight behind a focused row.
+function addRowBg(row as object) as object
+    bg = CreateObject("roSGNode", "Poster")
+    bg.uri = themeImage(m.t, "btn_focus.9.png")
+    bg.width = m.width
+    bg.height = row.height - 8
+    bg.visible = false
+    row.group.appendChild(bg)
+    return bg
+end function
+
+' A row's title and (optional) explanation; returns the height they need.
+function addTexts(row as object, title as string, help as string, rightSpace as integer) as integer
+    row.title = addLabel(row.group, title, 24, 16, 32, m.t.text, true)
+    h = 64
+    if help <> ""
+        row.help = addLabel(row.group, help, 24, 62, 24, m.t.muted, false, m.width - 48 - rightSpace)
+        row.help.wrap = true
+        row.help.maxLines = 3
+        lines = Int(Len(help) / 95) + 1
+        if lines > 3 then lines = 3
+        h = 66 + lines * 32
+    end if
+    return h + 14
+end function
+
+sub finishRow(row as object, height as integer)
+    m.y = m.y - row.height + height
+    row.height = height
+    row.bg.height = height - 8
+end sub
+
+sub addSwitch(id as string, title as string, help as string)
+    row = newRow("switch", id, 80)
+    row.bg = addRowBg(row)
+    h = addTexts(row, title, help, 160)
+    finishRow(row, h)
+    row.track = addRect(row.group, m.width - 130, 18, 96, 44, m.t.surfaceHigh)
+    row.knob = CreateObject("roSGNode", "Poster")
+    row.knob.uri = "pkg:/images/player/circle.png"
+    row.knob.width = 36
+    row.knob.height = 36
+    row.knob.blendColor = "0xFFFFFFFF"
+    row.group.appendChild(row.knob)
+end sub
+
+sub addButton(id as string, title as string, help as string)
+    row = newRow("button", id, 80)
+    row.bg = addRowBg(row)
+    h = addTexts(row, title, help, 0)
+    finishRow(row, h)
+end sub
+
+sub addChips(id as string, title as string, help as string)
+    row = newRow("chips", id, 80)
+    row.bg = addRowBg(row)
+    row.title = addLabel(row.group, title, 24, 16, 32, m.t.text, true)
+    row.chips = []
+    x = 24
+    for each q in m.qualities
+        c = CreateObject("roSGNode", "Poster")
+        c.translation = [x, 66]
+        c.width = 190
+        c.height = 60
+        row.group.appendChild(c)
+        l = CreateObject("roSGNode", "Label")
+        l.width = 190
+        l.height = 60
+        l.horizAlign = "center"
+        l.vertAlign = "center"
+        setFont(l, "font", 26, true)
+        c.appendChild(l)
+        l.text = q[1]
+        row.chips.Push({ poster: c, label: l })
+        x = x + 206
+    end for
+    row.chip = 0
+    row.help = addLabel(row.group, help, 24, 142, 24, m.t.muted, false, m.width - 48)
+    row.help.wrap = true
+    row.help.maxLines = 2
+    finishRow(row, 230)
+end sub
+
+sub addThemes()
+    row = newRow("themes", "themes", 290)
+    m.themes = CreateObject("roSGNode", "MarkupGrid")
+    m.themes.itemComponentName = "ThemeItem"
+    m.themes.numColumns = 5
+    m.themes.numRows = 1
+    m.themes.itemSize = [300, 260]
+    m.themes.itemSpacing = [40, 0]
+    m.themes.drawFocusFeedback = false
+    row.group.appendChild(m.themes)
     useFocusRing(m.themes)
     content = CreateObject("roSGNode", "ContentNode")
     for each th in allThemes()
         n = content.createChild("ContentNode")
-        n.addFields({ themeId: th.id, desc: th.desc, current: th.id = t.id })
+        n.addFields({ themeId: th.id, desc: th.desc, current: th.id = m.t.id })
         n.title = th.name
     end for
     m.themes.content = content
     m.themes.observeField("itemSelected", "onTheme")
-
-    m.options = m.top.findNode("options")
-    m.options.color = t.text
-    m.options.focusedColor = t.onPrimary
-    setFont(m.options, "font", 32)
-    setFont(m.options, "focusedFont", 32, true)
-    m.options.focusBitmapUri = themeImage(t, "btn_focus.9.png")
-    m.options.observeField("itemSelected", "onOption")
-    m.qualities = [[0, "Original (play the file directly)"], [20000, "20 Mbps"], [12000, "12 Mbps"], [8000, "8 Mbps"], [4000, "4 Mbps"], [2000, "2 Mbps"]]
-    buildOptions()
-    addLabel(m.top, "FlixGoPlxy " + appVersionName() + " for Roku  ·  Server: " + currentServer().name, 90, 1000, 24, t.muted)
-    m.focusThemes = true
 end sub
 
-sub buildOptions()
-    label = "Original"
-    for each q in m.qualities
-        if q[0] = m.global.quality then label = q[1]
+' ---- Values --------------------------------------------------------------------------------
+
+function settingOn(key as string) as boolean
+    def = "0"
+    if key = "localStream" then def = "1"
+    return regRead(key, def) = "1"
+end function
+
+sub updateValues()
+    forced = settingOn("forceOriginal")
+    for each row in m.rows
+        if row.kind = "switch"
+            isOn = settingOn(row.id)
+            focusedRow = m.cur >= 0 and m.rows[m.focusables[m.cur]].id = row.id
+            if focusedRow
+                ' On the highlight (which is the accent colour): a dark track, a dim knob when off.
+                if isOn then row.track.color = "0x00000088" else row.track.color = "0x00000040"
+                if isOn then row.knob.blendColor = "0xFFFFFFFF" else row.knob.blendColor = "0xFFFFFFA0"
+            else
+                if isOn then row.track.color = m.t.primary else row.track.color = withAlpha(m.t.muted, 110)
+                row.knob.blendColor = "0xFFFFFFFF"
+            end if
+            if isOn then row.knob.translation = [m.width - 130 + 56, 22] else row.knob.translation = [m.width - 130 + 4, 22]
+        else if row.kind = "chips"
+            for i = 0 to row.chips.Count() - 1
+                c = row.chips[i]
+                selected = (forced and i = 0) or (not forced and m.qualities[i][0] = m.global.quality)
+                focused = m.cur >= 0 and m.rows[m.focusables[m.cur]].id = row.id and row.chip = i
+                if focused
+                    c.poster.uri = themeImage(m.t, "btn_focus.9.png")
+                    c.label.color = m.t.onPrimary
+                else if selected
+                    c.poster.uri = themeImage(m.t, "btn2_focus.9.png")
+                    c.label.color = m.t.primary
+                else
+                    c.poster.uri = themeImage(m.t, "btn2.9.png")
+                    c.label.color = m.t.text
+                end if
+                if forced and i > 0 then c.poster.opacity = 0.45 else c.poster.opacity = 1
+            end for
+        end if
     end for
-    content = CreateObject("roSGNode", "ContentNode")
-    news = "What's new"
-    if m.global.update.version <> invalid then news = "Update available: v" + m.global.update.version
-    if regRead("forceOriginal", "0") = "1" then label = "Original (always)"
-    m.optionIds = ["quality", "original", "audio", "libraries", "news", "users", "servers", "signout"]
-    texts = ["Quality: " + label, "Always play the original file: " + onOff("forceOriginal"), "Keep original audio: " + onOff("keepAudio"), "Library order", news, "Switch user", "Change server", "Sign out"]
-    for each text in texts
-        n = content.createChild("ContentNode")
-        n.title = text
-    end for
-    m.options.content = content
 end sub
 
-sub focusDefault()
-    if m.focusThemes then m.themes.setFocus(true) else m.options.setFocus(true)
+' ---- Focus ---------------------------------------------------------------------------------
+
+sub setCurrent(i as integer)
+    if i < 0 then i = 0
+    if i > m.focusables.Count() - 1 then i = m.focusables.Count() - 1
+    if m.cur >= 0 then highlight(m.rows[m.focusables[m.cur]], false)
+    m.cur = i
+    row = m.rows[m.focusables[i]]
+    highlight(row, true)
+    if row.kind = "themes"
+        m.themes.setFocus(true)
+    else
+        m.themes.setFocus(false)
+        m.keys.setFocus(true)
+    end if
+    ' Keep the row on screen, with the heading above it showing.
+    if row.kind = "chips"
+        row.chip = 0
+        for j = 0 to m.qualities.Count() - 1
+            if m.qualities[j][0] = m.global.quality and not settingOn("forceOriginal") then row.chip = j
+        end for
+    end if
+    shift = m.content.translation[1]
+    if row.y + shift < 80 then shift = 80 - row.y
+    if row.y + row.height + shift > 900 then shift = 900 - row.y - row.height
+    if shift > 0 or i = 0 then shift = 0
+    m.content.translation = [0, shift]
+    updateValues()
 end sub
+
+sub highlight(row as object, lit as boolean)
+    if row.kind = "themes" then return
+    row.bg.visible = lit and row.kind <> "chips"
+    color = m.t.text
+    muted = m.t.muted
+    if lit and row.kind <> "chips"
+        color = m.t.onPrimary
+        muted = withAlpha(m.t.onPrimary, 210)
+    else if lit
+        color = m.t.primary
+    end if
+    row.title.color = color
+    if row.help <> invalid then row.help.color = muted
+end sub
+
+' ---- Actions -------------------------------------------------------------------------------
 
 sub onTheme()
     th = allThemes()[m.themes.itemSelected]
@@ -55,63 +277,53 @@ sub onTheme()
     m.global.theme = th ' MainScene rebuilds the screens in the new theme
 end sub
 
-function onOff(key as string) as string
-    if regRead(key, "0") = "1" then return "On"
-    return "Off"
-end function
-
-sub toggle(key as string)
-    if regRead(key, "0") = "1" then regWrite(key, "0") else regWrite(key, "1")
-end sub
-
-sub onOption()
-    i = m.options.itemSelected
-    id = m.optionIds[i]
-    if id = "quality"
-        ' Next quality.
-        idx = 0
-        for j = 0 to m.qualities.Count() - 1
-            if m.qualities[j][0] = m.global.quality then idx = j
-        end for
-        idx = (idx + 1) mod m.qualities.Count()
-        m.global.quality = m.qualities[idx][0]
-        regWrite("quality", m.global.quality.ToStr())
-        ' Picking a lower quality means the original isn't forced any more.
-        if m.global.quality > 0 then regWrite("forceOriginal", "0")
-    else if id = "original"
-        toggle("forceOriginal")
-        if regRead("forceOriginal", "0") = "1"
+sub activate(row as object)
+    id = row.id
+    if row.kind = "switch"
+        if settingOn(id) then regWrite(id, "0") else regWrite(id, "1")
+        if id = "forceOriginal" and settingOn(id)
             m.global.quality = 0
             regWrite("quality", "0")
         end if
-    else if id = "audio"
-        toggle("keepAudio")
+    else if row.kind = "chips"
+        q = m.qualities[row.chip][0]
+        m.global.quality = q
+        regWrite("quality", q.ToStr())
+        ' Picking a lower quality means the original isn't forced any more.
+        if q > 0 then regWrite("forceOriginal", "0")
     else if id = "libraries"
         navigate({ to: "libraryorder" })
     else if id = "news"
         navigate({ to: "whatsnew" })
-    else if id = "users"
-        navigate({ to: "users" })
     else if id = "servers"
         navigate({ to: "servers" })
     else if id = "signout"
         signOutNow()
     end if
-    if id = "quality" or id = "original" or id = "audio"
-        buildOptions()
-        m.options.jumpToItem = i
-    end if
+    updateValues()
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
-    if not press then return false
-    if key = "down" and m.focusThemes
-        m.focusThemes = false
-        m.options.setFocus(true)
+    if not press or m.cur < 0 then return false
+    row = m.rows[m.focusables[m.cur]]
+    if key = "down"
+        if m.cur < m.focusables.Count() - 1 then setCurrent(m.cur + 1)
         return true
-    else if key = "up" and not m.focusThemes
-        m.focusThemes = true
-        m.themes.setFocus(true)
+    else if key = "up"
+        if m.cur > 0 then setCurrent(m.cur - 1)
+        return true
+    else if row.kind = "themes"
+        return false
+    else if key = "left" and row.kind = "chips"
+        if row.chip > 0 then row.chip = row.chip - 1
+        updateValues()
+        return true
+    else if key = "right" and row.kind = "chips"
+        if row.chip < row.chips.Count() - 1 then row.chip = row.chip + 1
+        updateValues()
+        return true
+    else if key = "OK"
+        activate(row)
         return true
     end if
     return false
