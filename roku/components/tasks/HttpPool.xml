@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Runs every ordinary HTTP request on one background thread, several at a time, reusing
+     connections (so HTTPS isn't set up again for each request). submit: { node: an HttpReq }. ready: set once it's listening
+     (until then requests go to their own HttpTask). -->
+<component name="HttpPool" extends="Task">
+    <interface>
+        <field id="submit" type="assocarray" alwaysNotify="true" />
+        <field id="ready" type="boolean" />
+    </interface>
+    <script type="text/brightscript" uri="HttpPool.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/Plex.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/Net.brs" />
+</component>

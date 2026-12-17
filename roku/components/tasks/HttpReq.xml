@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One request for HttpPool: set request, then submit it; response is set when it's done.
+     Same request and response as HttpTask. -->
+<component name="HttpReq" extends="Node">
+    <interface>
+        <field id="request" type="assocarray" />
+        <field id="response" type="assocarray" alwaysNotify="true" />
+    </interface>
+</component>

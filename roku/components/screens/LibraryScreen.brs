@@ -42,12 +42,20 @@ sub start()
     setupTabs(t)
     setupBar(t)
     setupMenu(t)
-    ' All four tabs start loading now, so switching to one finds it ready.
-    loadRecommended()
+    ' The tab on screen loads first; the other three straight after, so switching to one finds
+    ' it ready without holding up what you're looking at.
+    showTab(0)
+    m.preload = CreateObject("roSGNode", "Timer")
+    m.preload.duration = 0.6
+    m.preload.observeField("fire", "preloadTabs")
+    m.top.appendChild(m.preload)
+    m.preload.control = "start"
+end sub
+
+sub preloadTabs()
     loadLibrary()
     loadCollections()
     loadCategories()
-    showTab(0)
 end sub
 
 sub focusDefault()

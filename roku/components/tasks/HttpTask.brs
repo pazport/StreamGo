@@ -38,29 +38,7 @@ sub go()
         resp.text = "timed out"
     end if
 
-    if not resp.ok and not isTrue(req.quiet)
-        why = "HTTP " + resp.code.ToStr()
-        if resp.code < 0 then why = strOr(resp.text, "no answer")
-        recordError("Request " + errorPathOf(strOr(req.url, "")), why + "; server " + errorHostOf(strOr(req.url, "")))
-    end if
-
-    parse = strOr(req.parse, "")
-    if resp.ok and parse = "json" and resp.text <> ""
-        resp.json = ParseJson(fixCaseClashes(resp.text))
-    else if resp.ok and parse = "xml"
-        x = CreateObject("roXMLElement")
-        if x.Parse(resp.text)
-            resp.attrs = x.GetAttributes()
-            items = []
-            if req.xmlTag <> invalid
-                for each e in x.GetNamedElements(req.xmlTag)
-                    items.Push(e.GetAttributes())
-                end for
-            end if
-            resp.items = items
-        end if
-    end if
-    m.top.response = resp
+    m.top.response = finishResponse(req, resp)
 end sub
 
 ' Tries every connection of a server at once; keeps the best that answers (see connectionRank:

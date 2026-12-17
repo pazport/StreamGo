@@ -55,6 +55,20 @@ end function
 ' with the response field. Tasks are kept in m.tasks until they answer.
 function startRequest(req as object, callback as string) as object
     if m.tasks = invalid then m.tasks = {}
+    ' Ordinary requests go to the shared pool (one thread, connections reused).
+    pool = invalid
+    if m.global <> invalid and m.global.hasField("http") then pool = m.global.http
+    if pool <> invalid and pool.ready = true and strOr(req.kind, "") = ""
+        n = CreateObject("roSGNode", "HttpReq")
+        n.request = req
+        n.observeField("response", callback)
+        n.observeField("response", "forgetTask")
+        if m.taskSeq = invalid then m.taskSeq = 0
+        m.taskSeq = m.taskSeq + 1
+        m.tasks["t" + m.taskSeq.ToStr()] = n
+        pool.submit = { node: n }
+        return n
+    end if
     t = CreateObject("roSGNode", "HttpTask")
     t.request = req
     t.observeField("response", callback)

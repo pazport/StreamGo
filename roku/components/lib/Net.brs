@@ -12,3 +12,30 @@ function newTransfer(url as string, headers as dynamic) as object
     return xfer
 end function
 
+
+' Turns a finished request into the response screens get: records failures in Recent errors,
+' and parses JSON or XML as asked.
+function finishResponse(req as object, resp as object) as object
+    if not resp.ok and not isTrue(req.quiet)
+        why = "HTTP " + resp.code.ToStr()
+        if resp.code < 0 then why = strOr(resp.text, "no answer")
+        recordError("Request " + errorPathOf(strOr(req.url, "")), why + "; server " + errorHostOf(strOr(req.url, "")))
+    end if
+    parse = strOr(req.parse, "")
+    if resp.ok and parse = "json" and resp.text <> ""
+        resp.json = ParseJson(fixCaseClashes(resp.text))
+    else if resp.ok and parse = "xml"
+        x = CreateObject("roXMLElement")
+        if x.Parse(resp.text)
+            resp.attrs = x.GetAttributes()
+            items = []
+            if req.xmlTag <> invalid
+                for each e in x.GetNamedElements(req.xmlTag)
+                    items.Push(e.GetAttributes())
+                end for
+            end if
+            resp.items = items
+        end if
+    end if
+    return resp
+end function

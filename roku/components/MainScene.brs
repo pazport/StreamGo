@@ -20,6 +20,10 @@ sub init()
         if s <> invalid then m.global.server = s
     end if
 
+    http = CreateObject("roSGNode", "HttpPool")
+    http.control = "RUN"
+    m.global.addFields({ http: http })
+
     art = CreateObject("roSGNode", "ArtTask")
     art.control = "RUN"
     m.global.addFields({ art: art })
