@@ -1598,3 +1598,46 @@ function itemCountText(n as dynamic) as string
     if c = 1 then return "1 item"
     return c.ToStr() + " items"
 end function
+
+' ---- Recent errors (Settings > Recent errors, as on Android) --------------------------------
+
+' Adds to the list of recent errors, newest first, keeping 30. Safe from any thread.
+sub recordError(what as string, detail as string)
+    g = m.global
+    if g = invalid then return
+    if not g.hasField("errors") then return
+    list = g.errors
+    if type(list) <> "roArray" then list = []
+    dt = CreateObject("roDateTime")
+    dt.ToLocalTime()
+    stamp = Right("0" + dt.GetHours().ToStr(), 2) + ":" + Right("0" + dt.GetMinutes().ToStr(), 2) + ":" + Right("0" + dt.GetSeconds().ToStr(), 2)
+    list.Unshift({ time: stamp, what: what, detail: detail })
+    while list.Count() > 30
+        list.Pop()
+    end while
+    g.errors = list
+end sub
+
+' The path of an address, without the server or the query (which holds the token).
+function errorPathOf(url as string) as string
+    p = url
+    i = Instr(1, p, "://")
+    if i > 0
+        p = Mid(p, i + 3)
+        j = Instr(1, p, "/")
+        if j > 0 then p = Mid(p, j) else p = "/"
+    end if
+    q = Instr(1, p, "?")
+    if q > 0 then p = Left(p, q - 1)
+    return p
+end function
+
+' The server or site of an address, e.g. "plex.example.com:443".
+function errorHostOf(url as string) as string
+    p = url
+    i = Instr(1, p, "://")
+    if i > 0 then p = Mid(p, i + 3)
+    j = Instr(1, p, "/")
+    if j > 0 then p = Left(p, j - 1)
+    return p
+end function

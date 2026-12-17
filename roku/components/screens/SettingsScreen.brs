@@ -8,17 +8,28 @@ sub start()
     m.content = m.top.findNode("content")
     ' Holds the focus for every row but the themes; its keys reach onKeyEvent below.
     m.keys = m.top.findNode("keys")
+    m.qualities = [[0, "Original"], [20000, "20 Mbps"], [12000, "12 Mbps"], [8000, "8 Mbps"], [4000, "4 Mbps"], [2000, "2 Mbps"]]
+    m.intervals = [[900, "15 minutes"], [3600, "1 hour"], [21600, "6 hours"], [86400, "1 day"]]
+    m.cur = -1
+    build("")
+    m.global.observeFieldScoped("updateStatus", "onUpdateStatus")
+end sub
+
+' Lays out every row; focuses the row [focusId] (or the first).
+sub build(focusId as string)
+    t = m.t
+    m.content.removeChildrenIndex(m.content.getChildCount(), 0)
     m.x0 = 0
     m.width = 1660
     m.y = 0
     m.rows = []
-    m.qualities = [[0, "Original"], [20000, "20 Mbps"], [12000, "12 Mbps"], [8000, "8 Mbps"], [4000, "4 Mbps"], [2000, "2 Mbps"]]
+    m.cur = -1
 
     addHeading("Appearance")
     addThemes()
 
     addHeading("Playback")
-    addChips("quality", "Quality", "Original plays the file directly. Lower settings ask the server to convert it to that bitrate. You can still change it for one video from the player's settings.")
+    addChips("quality", "Quality", m.qualities, "Original plays the file directly. Lower settings ask the server to convert it to that bitrate. You can still change it for one video from the player's settings.")
     addSwitch("forceOriginal", "Always play the original file", "Never ask the server to convert, even if this Roku has trouble with the file. If it can't be played here, you get a message instead.")
     addSwitch("keepAudio", "Keep original audio", "When the server converts the video (a lower quality, or a file this Roku can't play), the audio is copied exactly as it is, so Dolby, DTS and Atmos stay intact.")
     addSwitch("localStream", "Stream over your local network", "When this Roku is on the same network as the server, videos come straight from the server's local address instead of going out to your domain and back, so 4K starts much faster. If that address doesn't work, the usual one is used.")
@@ -34,19 +45,54 @@ sub start()
     addButton("signout", "Sign out", "")
 
     addHeading("Updates")
+    addSwitch("autoUpdate", "Check for updates automatically", "Checks while the channel is open. An update notice never interrupts a video.")
+    addChips("updateEvery", "Check every", m.intervals, "")
+    m.statusLabel = addInfo(updateStatusText(), t.text, 26)
+    addButton("checknow", "Check for updates now", "A Roku can't install updates by itself: run the FlixGoPlxy updater on your PC, or upload FlixGoPlxy-Roku.zip on the Roku's installer page.")
     news = "What's new"
     if m.global.update <> invalid and m.global.update.version <> invalid then news = "Update available: v" + m.global.update.version
     addButton("news", news, "")
+
+    addHeading("Recent errors")
+    errors = m.global.errors
+    if type(errors) <> "roArray" then errors = []
+    if errors.Count() = 0
+        addInfo("None", t.muted, 24)
+    else
+        addInfo("If something isn't loading, these say why. Take a photo of this if you need help.", t.muted, 24)
+        n = 0
+        for each e in errors
+            if n < 15
+                addInfo(strOr(e.time, "") + "  " + strOr(e.what, ""), t.text, 24)
+                addInfo(strOr(e.detail, ""), t.muted, 22)
+            end if
+            n = n + 1
+        end for
+        addButton("clearerrors", "Clear", "")
+    end if
     addInfo("FlixGoPlxy " + appVersionName() + " for Roku", t.muted, 24)
     m.y = m.y + 40
 
     m.focusables = []
+    first = 0
     for i = 0 to m.rows.Count() - 1
-        if m.rows[i].kind <> "info" then m.focusables.Push(i)
+        if m.rows[i].kind <> "info"
+            if m.rows[i].id = focusId then first = m.focusables.Count()
+            m.focusables.Push(i)
+        end if
     end for
-    m.cur = -1
     updateValues()
-    setCurrent(0)
+    setCurrent(first)
+end sub
+
+function updateStatusText() as string
+    st = strOr(m.global.updateStatus, "")
+    if st = "" then st = "Version " + appVersionName()
+    return st
+end function
+
+sub onUpdateStatus()
+    if m.statusLabel <> invalid then m.statusLabel.text = updateStatusText()
 end sub
 
 sub focusDefault()
@@ -71,10 +117,10 @@ sub addHeading(text as string)
     addLabel(row.group, text, 0, 0, 40, m.t.text, true)
 end sub
 
-sub addInfo(text as string, color as string, size as integer)
+function addInfo(text as string, color as string, size as integer) as object
     row = newRow("info", "", size + 18)
-    addLabel(row.group, text, 24, 0, size, color, false, m.width - 48)
-end sub
+    return addLabel(row.group, text, 24, 0, size, color, false, m.width - 48)
+end function
 
 ' The highlight behind a focused row.
 function addRowBg(row as object) as object
@@ -129,13 +175,14 @@ sub addButton(id as string, title as string, help as string)
     finishRow(row, h)
 end sub
 
-sub addChips(id as string, title as string, help as string)
+sub addChips(id as string, title as string, options as object, help as string)
     row = newRow("chips", id, 80)
+    row.options = options
     row.bg = addRowBg(row)
     row.title = addLabel(row.group, title, 24, 16, 32, m.t.text, true)
     row.chips = []
     x = 24
-    for each q in m.qualities
+    for each q in options
         c = CreateObject("roSGNode", "Poster")
         c.translation = [x, 66]
         c.width = 190
@@ -153,6 +200,10 @@ sub addChips(id as string, title as string, help as string)
         x = x + 206
     end for
     row.chip = 0
+    if help = ""
+        finishRow(row, 150)
+        return
+    end if
     row.help = addLabel(row.group, help, 24, 142, 24, m.t.muted, false, m.width - 48)
     row.help.wrap = true
     row.help.maxLines = 2
@@ -184,8 +235,22 @@ end sub
 
 function settingOn(key as string) as boolean
     def = "0"
-    if key = "localStream" then def = "1"
+    if key = "localStream" or key = "autoUpdate" then def = "1"
     return regRead(key, def) = "1"
+end function
+
+' Which of a chips row's options is chosen now.
+function chosenChip(row as object) as integer
+    if row.id = "quality"
+        if settingOn("forceOriginal") then return 0
+        value = m.global.quality
+    else
+        value = Val(regRead("updateEvery", "3600"), 10)
+    end if
+    for i = 0 to row.options.Count() - 1
+        if row.options[i][0] = value then return i
+    end for
+    return 0
 end function
 
 sub updateValues()
@@ -204,9 +269,11 @@ sub updateValues()
             end if
             if isOn then row.knob.translation = [m.width - 130 + 56, 22] else row.knob.translation = [m.width - 130 + 4, 22]
         else if row.kind = "chips"
+            chosen = chosenChip(row)
+            dimmed = (row.id = "quality" and forced) or (row.id = "updateEvery" and not settingOn("autoUpdate"))
             for i = 0 to row.chips.Count() - 1
                 c = row.chips[i]
-                selected = (forced and i = 0) or (not forced and m.qualities[i][0] = m.global.quality)
+                selected = i = chosen
                 focused = m.cur >= 0 and m.rows[m.focusables[m.cur]].id = row.id and row.chip = i
                 if focused
                     c.poster.uri = themeImage(m.t, "btn_focus.9.png")
@@ -218,7 +285,7 @@ sub updateValues()
                     c.poster.uri = themeImage(m.t, "btn2.9.png")
                     c.label.color = m.t.text
                 end if
-                if forced and i > 0 then c.poster.opacity = 0.45 else c.poster.opacity = 1
+                if dimmed and not selected then c.poster.opacity = 0.45 else c.poster.opacity = 1
             end for
         end if
     end for
@@ -240,15 +307,13 @@ sub setCurrent(i as integer)
         m.keys.setFocus(true)
     end if
     ' Keep the row on screen, with the heading above it showing.
-    if row.kind = "chips"
-        row.chip = 0
-        for j = 0 to m.qualities.Count() - 1
-            if m.qualities[j][0] = m.global.quality and not settingOn("forceOriginal") then row.chip = j
-        end for
-    end if
+    if row.kind = "chips" then row.chip = chosenChip(row)
     shift = m.content.translation[1]
     if row.y + shift < 80 then shift = 80 - row.y
-    if row.y + row.height + shift > 900 then shift = 900 - row.y - row.height
+    ' The last row also brings what's under it (the version) into view.
+    bottom = row.y + row.height
+    if i = m.focusables.Count() - 1 then bottom = m.y
+    if bottom + shift > 900 then shift = 900 - bottom
     if shift > 0 or i = 0 then shift = 0
     m.content.translation = [0, shift]
     updateValues()
@@ -285,6 +350,9 @@ sub activate(row as object)
             m.global.quality = 0
             regWrite("quality", "0")
         end if
+    else if row.kind = "chips" and id = "updateEvery"
+        regWrite("updateEvery", row.options[row.chip][0].ToStr())
+        navigate({ to: "updatetimer" })
     else if row.kind = "chips"
         q = m.qualities[row.chip][0]
         m.global.quality = q
@@ -299,7 +367,14 @@ sub activate(row as object)
         navigate({ to: "servers" })
     else if id = "signout"
         signOutNow()
+    else if id = "checknow"
+        navigate({ to: "checkupdate" })
+    else if id = "clearerrors"
+        m.global.errors = []
+        build("")
+        return
     end if
+    if id = "autoUpdate" then navigate({ to: "updatetimer" })
     updateValues()
 end sub
 

@@ -320,10 +320,12 @@ sub onState()
         end if
     else if st = "error" and isTrue(m.streamingLocal)
         ' The local address didn't work (e.g. away from home): the usual address, same mode.
+        recordError("Playback", "Local address failed (" + strOr(m.video.errorMsg, "error") + "), using " + errorHostOf(currentServer().uri))
         m.localFailed = true
         play(Int(m.position))
         return
     else if st = "error"
+        recordError("Playback " + displayTitle(m.item), strOr(m.video.errorMsg, "error") + " (" + strOr(m.mode, "") + ")")
         nextMode = ""
         if m.forceOriginal and m.mode = "direct"
             ' Kept as the original by the settings: say so rather than asking the server.

@@ -9,6 +9,8 @@ sub init()
         quality: Val(regRead("quality", "0"), 10)
         artFails: 0
         update: {}
+        updateStatus: ""
+        errors: []
         knownServers: {}
         searchModes: {}
     })
@@ -42,8 +44,31 @@ sub init()
     goStart()
     refreshConnection()
     showInstalledNotes()
-    checkForUpdate()
+    m.updateTimer = CreateObject("roSGNode", "Timer")
+    m.updateTimer.repeat = true
+    m.updateTimer.observeField("fire", "onUpdateTimer")
+    restartUpdateTimer()
+    if regRead("autoUpdate", "1") = "1" then checkForUpdate()
 end sub
+
+' "Check for updates automatically" every so often (Settings > Updates), as on Android.
+sub restartUpdateTimer()
+    m.updateTimer.control = "stop"
+    every = Val(regRead("updateEvery", "3600"), 10)
+    if every < 60 then every = 60
+    m.updateTimer.duration = every
+    if regRead("autoUpdate", "1") = "1" then m.updateTimer.control = "start"
+end sub
+
+sub onUpdateTimer()
+    if regRead("autoUpdate", "1") = "1" then checkForUpdate()
+end sub
+
+' Whether a video is playing (update notices wait until it isn't).
+function playing() as boolean
+    if m.stack.Count() = 0 then return false
+    return m.stack[m.stack.Count() - 1].subtype() = "PlayerScreen"
+end function
 
 ' ---- Server address --------------------------------------------------------------------------
 
@@ -119,16 +144,24 @@ end sub
 sub checkForUpdate()
     repo = CreateObject("roAppInfo").GetValue("update_repo")
     if repo = "" then return
+    m.global.updateStatus = "Checking for updates…"
     startRequest({ url: "https://github.com/" + repo + "/releases/latest/download/version.json", parse: "json", timeout: 30000 }, "onUpdateInfo")
 end sub
 
 sub onUpdateInfo(event as object)
     r = event.getData()
-    if r = invalid or r.json = invalid then return
+    current = appVersionName()
+    if r = invalid or r.json = invalid
+        m.global.updateStatus = "Couldn't check for updates"
+        return
+    end if
     j = r.json
     latest = strOr(j.versionName, "")
-    current = appVersionName()
-    if compareVersions(latest, current) <= 0 then return
+    if compareVersions(latest, current) <= 0
+        m.global.updateStatus = "Up to date (" + current + ")"
+        return
+    end if
+    m.global.updateStatus = "Update available: v" + latest
     list = notesSince(j.rokuReleases, current, latest)
     body = whatsNewText(list)
     if body = "" then body = "No changes to the Roku channel itself in this one: updating keeps it on the same version as the Android app."
@@ -136,7 +169,7 @@ sub onUpdateInfo(event as object)
     note = "You have v" + current + ". To update, download FlixGoPlxy-Roku.zip (scan the code, or go to github.com/" + repo + "/releases/latest) and upload it on your Roku's installer page, the same way you installed it."
     upd = { version: latest, heading: "Update available: v" + latest, note: note, body: body, showQr: true }
     m.global.update = upd
-    if regRead("updateShown") <> latest
+    if regRead("updateShown") <> latest and not playing()
         regWrite("updateShown", latest)
         openDialog(upd)
     end if
@@ -274,6 +307,10 @@ sub onNavigate(event as object)
         push("DetailsScreen", nav)
     else if target = "whatsnew"
         showWhatsNew()
+    else if target = "checkupdate"
+        checkForUpdate()
+    else if target = "updatetimer"
+        restartUpdateTimer()
     else if target = "person"
         push("PersonScreen", nav)
     else if target = "collection"

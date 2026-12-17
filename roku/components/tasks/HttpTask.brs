@@ -38,6 +38,12 @@ sub go()
         resp.text = "timed out"
     end if
 
+    if not resp.ok and not isTrue(req.quiet)
+        why = "HTTP " + resp.code.ToStr()
+        if resp.code < 0 then why = strOr(resp.text, "no answer")
+        recordError("Request " + errorPathOf(strOr(req.url, "")), why + "; server " + errorHostOf(strOr(req.url, "")))
+    end if
+
     parse = strOr(req.parse, "")
     if resp.ok and parse = "json" and resp.text <> ""
         resp.json = ParseJson(fixCaseClashes(resp.text))
@@ -162,7 +168,10 @@ function pickConnection(req as object) as object
         pending[k].xfer.AsyncCancel()
     end for
     if best = invalid and mixed <> invalid then best = mixed.conn
-    if best = invalid then return { ok: false, code: 0, text: "No connection answered" }
+    if best = invalid
+        recordError("Connection", "No address of the server answered")
+        return { ok: false, code: 0, text: "No connection answered" }
+    end if
     localUri = ""
     if localBest <> invalid then localUri = localBest.uri
     return { ok: true, code: 200, uri: best.uri, conn: best, localUri: localUri }
