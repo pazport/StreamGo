@@ -33,6 +33,13 @@ sub start()
     m.timer.duration = 10
     m.timer.observeField("fire", "onTick")
     m.top.appendChild(m.timer)
+    ' Watches the loading circle: if it stops moving, tries the next way of playing.
+    m.watch = CreateObject("roSGNode", "Timer")
+    m.watch.repeat = true
+    m.watch.duration = 1
+    m.watch.observeField("fire", "onWatch")
+    m.top.appendChild(m.watch)
+    m.clock = CreateObject("roTimespan")
 
     m.osd = m.top.findNode("osd")
     m.titleLabel = m.top.findNode("title")
@@ -261,6 +268,9 @@ sub play(startSeconds as integer)
     end if
     c.PlayStart = startSeconds
     m.segStart = 0
+    m.lastPct = -1
+    m.lastPctAt = m.clock.TotalSeconds()
+    m.watch.control = "start"
     showLoading(0)
     m.position = startSeconds
     m.audioDone = false
@@ -284,10 +294,44 @@ sub showLoading(pct as integer)
     end if
 end sub
 
+' Loading that stops moving for 15 s (a 4K file the Roku can't keep up with, or audio it
+' can't play) moves on: the original file -> the server repackaging it as a stream (video and
+' audio untouched) -> the server converting the audio -> the server converting the video.
+sub onWatch()
+    if not m.loading.visible or m.item = invalid then return
+    st = m.video.state
+    if st = "paused" or st = "error" or st = "finished" then return
+    if m.clock.TotalSeconds() - m.lastPctAt < 15 then return
+    nextMode = ""
+    if m.mode = "direct"
+        nextMode = "copy"
+    else if m.mode = "copy" and not m.forceOriginal
+        nextMode = "audio"
+    else if m.mode = "audio" and not m.forceOriginal
+        nextMode = "all"
+    end if
+    pct = m.lastPct
+    if pct < 0 then pct = 0
+    recordError("Playback " + displayTitle(m.item), "Loading stopped at " + pct.ToStr() + "% (" + m.mode + ")")
+    if nextMode = ""
+        m.watch.control = "stop"
+        m.lastPctAt = m.clock.TotalSeconds()
+        hideLoading()
+        m.stats.visible = true
+        m.stats.text = "This stopped loading at " + pct.ToStr() + "%." + Chr(10) + playHelp()
+        return
+    end if
+    m.why = "loading stopped at " + pct.ToStr() + "%"
+    m.mode = nextMode
+    m.loadingText.text = "Trying another way"
+    play(Int(m.position))
+end sub
+
 sub hideLoading()
     if not m.loading.visible then return
     m.loading.visible = false
     m.spin.control = "stop"
+    m.loadingText.text = "Loading"
 end sub
 
 ' Roku counts the buffer up to the start (and after running dry) in bufferingStatus.
@@ -295,7 +339,12 @@ sub onBuffering()
     b = m.video.bufferingStatus
     if b = invalid or type(b) <> "roAssociativeArray" then return
     if not m.loading.visible then return
-    showLoading(Int(numOr(b.percentage, 0)))
+    pct = Int(numOr(b.percentage, 0))
+    if pct <> m.lastPct
+        m.lastPct = pct
+        m.lastPctAt = m.clock.TotalSeconds()
+    end if
+    showLoading(pct)
 end sub
 
 sub onState()
@@ -330,6 +379,8 @@ sub onState()
         if m.forceOriginal and m.mode = "direct"
             ' Kept as the original by the settings: say so rather than asking the server.
         else if m.mode = "direct"
+            nextMode = "copy"
+        else if m.mode = "copy"
             nextMode = "audio"
         else if m.mode = "audio"
             nextMode = "all"
@@ -440,7 +491,7 @@ end sub
 
 sub updateStats()
     if not m.stats.visible or m.item = invalid then return
-    labels = { direct: "Original file", audio: "Server converting audio (video kept)", all: "Server converting video", quality: "Server converting (quality setting)" }
+    labels = { direct: "Original file", copy: "Server repackaging (video and audio kept)", audio: "Server converting audio (video kept)", all: "Server converting video", quality: "Server converting (quality setting)" }
     text = "Playing: " + labels[m.mode]
     if m.why <> invalid and m.why <> "" then text = text + " — " + m.why
     text = text + Chr(10) + "Video: " + UCase(strOr(m.media.videoCodec, "?")) + " " + strOr(m.media.videoResolution, "")
@@ -936,6 +987,7 @@ end sub
 
 sub closeScreen()
     if m.timer <> invalid then m.timer.control = "stop"
+    if m.watch <> invalid then m.watch.control = "stop"
     if m.hideTimer <> invalid then m.hideTimer.control = "stop"
     if m.video <> invalid
         report("stopped")
