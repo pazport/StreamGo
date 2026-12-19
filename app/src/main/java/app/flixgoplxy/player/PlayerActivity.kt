@@ -218,8 +218,12 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) started = true
                 controls.playing = isPlaying
-                if (!isPlaying) controls.show()
                 report(if (isPlaying) "playing" else "paused")
+            }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                // Paused: the controls come up and stay. (Waiting for data doesn't count.)
+                controls.paused = !playWhenReady
+                if (!playWhenReady) controls.show()
             }
             override fun onTracksChanged(tracks: Tracks) {
                 pickAudioTrack(tracks)

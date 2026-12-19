@@ -41,6 +41,6 @@
             <Label id="panelTitle" translation="[44, 70]" width="460" />
             <LabelList id="panelList" translation="[24, 150]" itemSize="[492, 64]" itemSpacing="[0, 6]" numRows="12" />
         </Group>
-        <Timer id="hideTimer" duration="5" repeat="false" />
+        <Timer id="hideTimer" duration="3" repeat="false" />
     </children>
 </component>

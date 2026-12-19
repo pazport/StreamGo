@@ -369,6 +369,7 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
 
     private fun onPauseChanged() {
         controls.playing = loaded && !paused
+        controls.paused = paused
         report(if (paused) "paused" else "playing")
         if (paused) controls.show()
     }

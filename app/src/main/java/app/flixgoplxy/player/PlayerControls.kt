@@ -87,6 +87,8 @@ enum class Panel(val title: String) {
 /** What the controls show; the player activity keeps it up to date. */
 class ControlsState {
     var visible by mutableStateOf(true)
+    /** Paused by the user (not just waiting for data): the controls stay up. */
+    var paused by mutableStateOf(false)
     var title by mutableStateOf("")
     var subtitle by mutableStateOf("")
     var positionMs by mutableLongStateOf(0L)
@@ -166,10 +168,11 @@ private val Dim = Color.White.copy(alpha = 0.7f)
 @Composable
 fun PlayerControls(state: ControlsState, host: ControlsHost, speedSupported: Boolean = true) {
     val playFocus = remember { FocusRequester() }
-    // Hide after a few seconds without input while playing.
-    LaunchedEffect(state.poke, state.playing, state.panel, state.visible) {
-        if (state.visible && state.playing && state.panel == null) {
-            delay(5000)
+    // Hide 3 seconds after the last touch or button press, unless paused or a menu is open.
+    // (Also while the video loads or buffers.)
+    LaunchedEffect(state.poke, state.paused, state.panel, state.visible) {
+        if (state.visible && !state.paused && state.panel == null) {
+            delay(3000)
             state.hide()
         }
     }

@@ -680,8 +680,17 @@ sub hideOsd()
     m.osd.visible = false
 end sub
 
+' 3 seconds without a button press: the controls go, also while the video loads or buffers.
+' They stay while paused (or the video stopped) and while a menu is open.
 sub onHideTimer()
-    if m.video.state = "playing" and not m.panel.visible then hideOsd()
+    ' A menu is open: check again later, so the controls still go once it's closed.
+    if m.panel.visible
+        m.hideTimer.control = "start"
+        return
+    end if
+    st = m.video.state
+    if st = "paused" or st = "finished" or st = "error" or st = "stopped" then return
+    hideOsd()
 end sub
 
 sub togglePause()
