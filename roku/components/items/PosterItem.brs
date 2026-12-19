@@ -12,6 +12,16 @@ sub init()
     m.progress = m.top.findNode("progress")
     m.dim = m.top.findNode("dim")
     m.menuLabel = m.top.findNode("menuLabel")
+    m.info = m.top.findNode("info")
+    m.infoShade = m.top.findNode("infoShade")
+    m.infoFacts = m.top.findNode("infoFacts")
+    m.infoText = m.top.findNode("infoText")
+    m.infoFacts.color = "0xFFFFFFFF"
+    setFont(m.infoFacts, "font", 20, true)
+    m.infoText.color = "0xFFFFFFDD"
+    setFont(m.infoText, "font", 18)
+    m.infoTimer = invalid
+    m.hasInfo = false
     m.title = m.top.findNode("title")
     m.subtitle = m.top.findNode("subtitle")
 
@@ -67,6 +77,15 @@ sub showContent()
         m.backdrop = isTrue(c.backdrop)
         startImage(c.artPath)
     end if
+    ' The description for the overlay.
+    m.hasInfo = false
+    m.info.visible = false
+    raw = c.raw
+    if (kind = "poster" or kind = "wide") and type(raw) = "roAssociativeArray"
+        m.infoFacts.text = posterFacts(raw)
+        m.infoText.text = strOr(raw.summary, "").Trim()
+        m.hasInfo = m.infoFacts.text <> "" or m.infoText.text <> ""
+    end if
     p = c.progress
     m.progressBg.visible = p <> invalid and p >= 0 and not m.isMenu
     m.progress.visible = m.progressBg.visible
@@ -103,6 +122,21 @@ sub layout()
     end if
     m.progress.height = 6
     m.progress.translation = [0, artH - 6]
+    ' Overlay: darkened from a third of the way down (a fifth on wide cards), text below that.
+    m.infoShade.width = w
+    m.infoShade.height = artH
+    top = Int(artH * 0.33)
+    if w > artH then top = Int(artH * 0.15)
+    m.infoFacts.translation = [12, top]
+    m.infoFacts.width = w - 24
+    factsH = 0
+    if m.infoFacts.text <> "" then factsH = 36
+    if m.infoFacts.text <> "" and Len(m.infoFacts.text) * 11 > w - 24 then factsH = 70
+    m.infoText.translation = [12, top + factsH]
+    m.infoText.width = w - 24
+    ' Lines are 30 pixels apart at this size.
+    m.infoText.maxLines = Int((artH - top - factsH - 10) / 30)
+    if m.infoText.maxLines < 1 then m.infoText.maxLines = 1
     m.title.translation = [0, artH + 10]
     m.title.width = w
     m.subtitle.translation = [0, artH + 40]
@@ -121,6 +155,7 @@ end sub
 sub onFocusPercent()
     ' The list draws the focus ring (useFocusRing) just outside the card; the other cards in the
     ' list that has focus are dimmed.
+    updateInfo()
     d = 1
     if not m.isArt then d = focusDim()
     if d = m.shownDim then return
@@ -129,6 +164,29 @@ sub onFocusPercent()
     m.dim.visible = d < 1
     m.title.opacity = d
     m.subtitle.opacity = d
+end sub
+
+' The description shows once the poster has stayed selected for a moment, and goes as soon as
+' it isn't selected.
+sub updateInfo()
+    selected = m.hasInfo and isTrue(m.global.posterInfo) and listHasFocusNow() and m.top.focusPercent >= 1
+    if not selected
+        if m.infoTimer <> invalid then m.infoTimer.control = "stop"
+        m.info.visible = false
+        return
+    end if
+    if m.info.visible then return
+    if m.infoTimer = invalid
+        m.infoTimer = CreateObject("roSGNode", "Timer")
+        m.infoTimer.duration = 0.7
+        m.infoTimer.observeField("fire", "onInfoTimer")
+        m.top.appendChild(m.infoTimer)
+    end if
+    if m.infoTimer.control <> "start" then m.infoTimer.control = "start"
+end sub
+
+sub onInfoTimer()
+    if m.hasInfo and isTrue(m.global.posterInfo) and listHasFocusNow() and m.top.focusPercent >= 1 then m.info.visible = true
 end sub
 
 ' People's photos are round: only they get a MaskGroup, as masks are slow to draw in lists.

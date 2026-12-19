@@ -27,6 +27,7 @@ sub build(focusId as string)
 
     addHeading("Appearance")
     addThemes()
+    addSwitch("posterInfo", "Descriptions on posters", "Shows the year, age rating, length, score and plot over a poster when you stay on it for a moment.")
 
     addHeading("Playback")
     addChips("quality", "Quality", m.qualities, "Original plays the file directly. Lower settings ask the server to convert it to that bitrate. You can still change it for one video from the player's settings.")
@@ -235,7 +236,7 @@ end sub
 
 function settingOn(key as string) as boolean
     def = "0"
-    if key = "localStream" or key = "autoUpdate" then def = "1"
+    if key = "localStream" or key = "autoUpdate" or key = "posterInfo" then def = "1"
     return regRead(key, def) = "1"
 end function
 
@@ -376,6 +377,7 @@ sub activate(row as object)
     end if
     if id = "autoUpdate" then navigate({ to: "updatetimer" })
     if id = "localStream" then refreshLocalBase()
+    if id = "posterInfo" then m.global.posterInfo = settingOn("posterInfo")
     updateValues()
 end sub
 

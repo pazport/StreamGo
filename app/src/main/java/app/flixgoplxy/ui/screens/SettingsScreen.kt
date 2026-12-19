@@ -70,6 +70,9 @@ fun SettingsScreen(onChangeServer: () -> Unit, onSignOut: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Appearance", style = MaterialTheme.typography.titleLarge)
         ThemePicker(settings.theme) { id -> scope.launch { app.settings.setTheme(id) } }
+        SwitchRow("Descriptions on posters", settings.posterInfo) { scope.launch { app.settings.setPosterInfo(it) } }
+        Text("Shows the year, age rating, length, score and plot over a poster when you stay on it for a moment. On a touch screen, press and hold a poster.",
+            style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
 
         Spacer(Modifier.height(16.dp))
         Text("Playback", style = MaterialTheme.typography.titleLarge)

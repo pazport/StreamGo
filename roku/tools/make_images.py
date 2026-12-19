@@ -181,6 +181,13 @@ lock = Image.new("RGBA", (40, 48), (0, 0, 0, 0)); d = ImageDraw.Draw(lock)
 d.rounded_rectangle([8, 2, 32, 30], radius=12, outline=(255, 255, 255, 255), width=5)
 d.rounded_rectangle([2, 20, 38, 46], radius=6, fill=(255, 255, 255, 255))
 save(lock, "lock.png")
+# Darkens the lower part of a selected poster, under its description.
+fade = Image.new("RGBA", (8, 256), (0, 0, 0, 0))
+for y in range(256):
+    f = y / 255
+    a = 0.15 + (0.7 - 0.15) * min(f / 0.35, 1) + (0.92 - 0.7) * max((f - 0.35) / 0.65, 0)
+    for x in range(8): fade.putpixel((x, y), (0, 0, 0, int(a * 255)))
+save(fade, "fade_bottom.png")
 # White pixel, tinted by blendColor for bars and fills.
 save(Image.new("RGBA", (4, 4), (255, 255, 255, 255)), "white.png")
 

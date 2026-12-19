@@ -11,6 +11,7 @@ sub init()
         update: {}
         updateStatus: ""
         localBase: ""
+        posterInfo: regRead("posterInfo", "1") = "1"
         errors: []
         knownServers: {}
         searchModes: {}

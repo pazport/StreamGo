@@ -246,6 +246,31 @@ function formatDuration(ms as dynamic) as string
     return Int(mins / 60).ToStr() + "h " + (mins mod 60).ToStr() + "m"
 end function
 
+' "2019 · PG-13 · 2h 10m · ★ 7.8", shown over a selected poster with its plot.
+function posterFacts(item as object) as string
+    parts = []
+    t = strOr(item.type, "")
+    if t <> "episode" and item.year <> invalid then parts.Push(strOr(item.year, ""))
+    cr = strOr(item.contentRating, "")
+    if cr <> "" then parts.Push(cr)
+    if t = "movie" or t = "episode"
+        d = formatDuration(item.duration)
+        if d <> "" then parts.Push(d)
+    end if
+    score = item.audienceRating
+    if score = invalid then score = item.rating
+    if score <> invalid
+        n = Int(Val(anyToStr(score)) * 10 + 0.5)
+        if n > 0 then parts.Push("★ " + Int(n / 10).ToStr() + "." + (n mod 10).ToStr())
+    end if
+    text = ""
+    for each p in parts
+        if text <> "" then text = text + " · "
+        text = text + p
+    end for
+    return text
+end function
+
 function episodeCode(ep as object) as string
     return "S" + strOr(ep.parentIndex, "0") + " · E" + strOr(ep.index, "0")
 end function

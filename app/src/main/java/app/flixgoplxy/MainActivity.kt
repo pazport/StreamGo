@@ -1,5 +1,6 @@
 package app.flixgoplxy
 
+import app.flixgoplxy.ui.components.LocalPosterInfo
 import app.flixgoplxy.BuildConfig
 import app.flixgoplxy.ui.components.WhatsNewDialog
 import app.flixgoplxy.data.WhatsNew
@@ -85,7 +86,11 @@ class MainActivity : ComponentActivity() {
                     else androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
                     enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 }
-                Box(Modifier.fillMaxSize().flixBackdrop()) { Root() }
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalPosterInfo provides (settings?.posterInfo ?: true)
+                ) {
+                    Box(Modifier.fillMaxSize().flixBackdrop()) { Root() }
+                }
             }
         }
     }

@@ -4,6 +4,7 @@ import app.flixgoplxy.data.SavedLists
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -137,10 +138,22 @@ fun rememberServer(): PlexClient.Server? {
 }
 
 /** Focus-aware card so D-pad navigation on TV shows where you are. */
+/** Whether "Descriptions on posters" is on. */
+val LocalPosterInfo = androidx.compose.runtime.compositionLocalOf { true }
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun FocusCard(onClick: () -> Unit, modifier: Modifier = Modifier, shine: Boolean = true, content: @Composable () -> Unit) {
+fun FocusCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    shine: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
+    onFocus: ((Boolean) -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    if (onFocus != null) LaunchedEffect(focused) { onFocus(focused) }
     // Focused tiles lift slightly, so TV-remote focus is easy to follow.
     val scale by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.04f else 1f, label = "focus")
     Box(
@@ -149,7 +162,10 @@ fun FocusCard(onClick: () -> Unit, modifier: Modifier = Modifier, shine: Boolean
             .then(if (shine) Modifier.cardFinish(focused) else Modifier
                 .clip(RoundedCornerShape(Flix.palette.cardRadius))
                 .then(if (focused) Modifier.border(2.dp, Flix.Accent, RoundedCornerShape(Flix.palette.cardRadius)) else Modifier))
-            .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), onClick = onClick)
+            .then(
+                if (onLongClick == null) Modifier.clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), onClick = onClick)
+                else Modifier.combinedClickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), onClick = onClick, onLongClick = onLongClick)
+            )
     ) { content() }
 }
 
@@ -315,7 +331,8 @@ fun PrefetchPosters(items: List<Metadata>) {
 @Composable
 fun PosterCard(item: Metadata, onClick: () -> Unit, width: Dp? = 116.dp, modifier: Modifier = Modifier, subtitle: String? = item.subtitle) {
     Column(if (width != null) modifier.width(width) else modifier.fillMaxWidth()) {
-        FocusCard(onClick) {
+        val info = rememberPosterInfo(item)
+        FocusCard(onClick, onLongClick = info.onLongClick, onFocus = info.onFocus) {
             Box {
                 PlexImage(item.posterPath, ImageSize.POSTER_W, ImageSize.POSTER_H, Modifier.fillMaxWidth().aspectRatio(2f / 3f), guid = item.posterGuid)
                 item.progress?.let { ProgressBar(it, Modifier.align(Alignment.BottomCenter)) }
@@ -323,6 +340,7 @@ fun PosterCard(item: Metadata, onClick: () -> Unit, width: Dp? = 116.dp, modifie
                     val left = item.leafCount - item.viewedLeafCount
                     if (left > 0) Badge("$left", Modifier.align(Alignment.TopEnd).padding(6.dp))
                 }
+                PosterInfoOverlay(item, info.shown, wide = false, modifier = Modifier.matchParentSize())
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -336,10 +354,12 @@ fun PosterCard(item: Metadata, onClick: () -> Unit, width: Dp? = 116.dp, modifie
 @Composable
 fun WideCard(item: Metadata, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.width(240.dp)) {
-        FocusCard(onClick) {
+        val info = rememberPosterInfo(item)
+        FocusCard(onClick, onLongClick = info.onLongClick, onFocus = info.onFocus) {
             Box {
                 PlexImage(item.backdropPath ?: item.thumb, ImageSize.BACKDROP_W, ImageSize.BACKDROP_H, Modifier.fillMaxWidth().aspectRatio(16f / 9f), guid = item.backdropGuid, backdrop = true)
                 item.progress?.let { ProgressBar(it, Modifier.align(Alignment.BottomCenter)) }
+                PosterInfoOverlay(item, info.shown, wide = true, modifier = Modifier.matchParentSize())
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -374,6 +394,65 @@ fun SectionRow(title: String, items: List<Metadata>, wide: Boolean, onOpen: (Met
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(items, key = { it.ratingKey + it.key }) { m ->
                 if (wide) WideCard(m, { onOpen(m) }) else PosterCard(m, { onOpen(m) })
+            }
+        }
+    }
+}
+
+class PosterInfoState(val shown: Boolean, val onFocus: ((Boolean) -> Unit)?, val onLongClick: (() -> Unit)?)
+
+/**
+ * When the description shows over a poster: after it has been selected for a moment (TV
+ * remote, keyboard), or on a long press (touch screens, where nothing is selected).
+ */
+@Composable
+fun rememberPosterInfo(item: Metadata): PosterInfoState {
+    if (!LocalPosterInfo.current || posterFacts(item) == null && item.summary.isNullOrBlank())
+        return PosterInfoState(false, null, null)
+    var focused by remember(item.ratingKey) { mutableStateOf(false) }
+    var shown by remember(item.ratingKey) { mutableStateOf(false) }
+    LaunchedEffect(focused) {
+        if (focused) { kotlinx.coroutines.delay(700); shown = true } else shown = false
+    }
+    return PosterInfoState(shown, { focused = it }, { shown = !shown })
+}
+
+/** "2019 · PG-13 · 2h 10m · ★ 7.8" for the description overlay. */
+fun posterFacts(item: Metadata): String? {
+    val score = (item.audienceRating ?: item.rating)?.takeIf { it > 0 }?.let { "★ " + String.format(java.util.Locale.US, "%.1f", it) }
+    val parts = listOfNotNull(
+        item.year?.toString().takeIf { item.type != "episode" },
+        item.contentRating?.takeIf { it.isNotBlank() },
+        formatDuration(item.duration).takeIf { item.type == "movie" || item.type == "episode" },
+        score,
+    )
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+}
+
+@Composable
+fun PosterInfoOverlay(item: Metadata, shown: Boolean, wide: Boolean, modifier: Modifier = Modifier) {
+    androidx.compose.animation.AnimatedVisibility(
+        shown, modifier,
+        enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(),
+    ) {
+        Box(
+            Modifier.fillMaxSize().background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.15f), 0.35f to Color.Black.copy(alpha = 0.7f), 1f to Color.Black.copy(alpha = 0.92f)
+                )
+            )
+        ) {
+            Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
+                posterFacts(item)?.let {
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                item.summary?.takeIf { it.isNotBlank() }?.let {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        it.trim(), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f),
+                        maxLines = if (wide) 3 else 7, overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

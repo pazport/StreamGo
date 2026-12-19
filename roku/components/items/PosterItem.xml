@@ -28,6 +28,12 @@
                 <Rectangle id="progress" visible="false" />
                 <!-- Darkens the cards that aren't picked while their list has focus. -->
                 <Rectangle id="dim" color="0x000000FF" opacity="0" />
+                <!-- Year, rating, length and plot, over the poster that stays selected. -->
+                <Group id="info" visible="false">
+                    <Poster id="infoShade" uri="pkg:/images/fade_bottom.png" />
+                    <Label id="infoFacts" wrap="true" maxLines="2" />
+                    <Label id="infoText" wrap="true" />
+                </Group>
             </Group>
             <Label id="menuLabel" horizAlign="center" vertAlign="center" visible="false" />
         </Group>
