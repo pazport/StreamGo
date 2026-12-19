@@ -12,7 +12,7 @@ import app.flixgoplxy.MainActivity
 
 /**
  * Runs once Android has replaced the app with a new version. If the update was installed while
- * FlixGoPlxy was on screen, open it again. Android 10+ may not allow an app to open itself from the
+ * StreamGo was on screen, open it again. Android 10+ may not allow an app to open itself from the
  * background, so a "tap to open" notification is shown as well; MainActivity clears it on start.
  */
 class UpdatedReceiver : BroadcastReceiver() {
@@ -35,7 +35,7 @@ class UpdatedReceiver : BroadcastReceiver() {
         val name = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("FlixGoPlxy updated" + (name?.let { " to $it" } ?: ""))
+            .setContentTitle("StreamGo updated" + (name?.let { " to $it" } ?: ""))
             .setContentText("Tap to open")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(tap)

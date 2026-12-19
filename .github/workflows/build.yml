@@ -182,6 +182,6 @@ jobs:
           gh release create "v${{ steps.version.outputs.name }}" dist/*.apk dist/*.zip dist/version.json \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
-            --title "FlixGoPlxy v${{ steps.version.outputs.name }}" \
+            --title "StreamGo v${{ steps.version.outputs.name }}" \
             --notes-file "$RUNNER_TEMP/notes.md"
 

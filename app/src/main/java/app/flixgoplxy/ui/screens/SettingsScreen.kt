@@ -159,7 +159,7 @@ fun SettingsScreen(onChangeServer: () -> Unit, onSignOut: () -> Unit) {
         }
 
         Spacer(Modifier.height(16.dp))
-        Text("FlixGoPlxy ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+        Text("StreamGo ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
     }
 }
 
@@ -254,7 +254,7 @@ fun updateStatusText(state: UpdateState): String = when (state) {
     is UpdateState.SignedDifferently -> "Version ${state.info.versionName} is available but signed with a different key, so it can't update this install. Uninstall, then install it from the release page."
     is UpdateState.Downloading -> "Downloading ${state.info.versionName}… ${(state.progress * 100).toInt()}%"
     is UpdateState.WaitingForPlayback -> "${state.info.versionName} is ready and installs when playback stops."
-    is UpdateState.NeedsPermission -> "${state.info.versionName} is available. Allow FlixGoPlxy to install apps to update."
+    is UpdateState.NeedsPermission -> "${state.info.versionName} is available. Allow StreamGo to install apps to update."
     is UpdateState.Installing -> "Installing ${state.info.versionName}…"
     is UpdateState.Failed -> state.message
 }

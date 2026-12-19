@@ -1,4 +1,4 @@
-' FlixGoPlxy for Roku: entry point. Everything else runs in SceneGraph components.
+' StreamGo for Roku: entry point. Everything else runs in SceneGraph components.
 sub Main(args as dynamic)
     screen = CreateObject("roSGScreen")
     port = CreateObject("roMessagePort")

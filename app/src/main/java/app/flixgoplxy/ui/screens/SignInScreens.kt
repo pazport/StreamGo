@@ -55,7 +55,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun Logo(modifier: Modifier = Modifier) {
     Text(
-        "FlixGo",
+        "StreamGo",
         modifier = modifier,
         style = MaterialTheme.typography.headlineLarge.copy(brush = Flix.Accent),
     )

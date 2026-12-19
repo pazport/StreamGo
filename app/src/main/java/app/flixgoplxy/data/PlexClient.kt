@@ -43,13 +43,13 @@ class PlexClient(val http: OkHttpClient) {
 
     fun plexHeaders(clientId: String, token: String? = null): Map<String, String> = buildMap {
         put("Accept", "application/json")
-        put("X-Plex-Product", "FlixGoPlxy")
+        put("X-Plex-Product", "StreamGo")
         put("X-Plex-Version", BuildConfig.VERSION_NAME)
         put("X-Plex-Client-Identifier", clientId)
         put("X-Plex-Platform", "Android")
         put("X-Plex-Platform-Version", Build.VERSION.RELEASE ?: "")
         put("X-Plex-Device", Build.MODEL ?: "Android")
-        put("X-Plex-Device-Name", "FlixGoPlxy (${Build.MODEL})")
+        put("X-Plex-Device-Name", "StreamGo (${Build.MODEL})")
         if (token != null) put("X-Plex-Token", token)
     }
 
@@ -104,7 +104,7 @@ class PlexClient(val http: OkHttpClient) {
 
     fun authUrl(clientId: String, pin: Pin): String =
         "https://app.plex.tv/auth#?clientID=${Uri.encode(clientId)}&code=${Uri.encode(pin.code)}" +
-            "&context%5Bdevice%5D%5Bproduct%5D=FlixGoPlxy"
+            "&context%5Bdevice%5D%5Bproduct%5D=StreamGo"
 
     suspend fun servers(clientId: String, userToken: String): List<PlexResource> {
         val body = call(
@@ -809,7 +809,7 @@ class PlexClient(val http: OkHttpClient) {
             .addQueryParameter("offset", (offsetMs / 1000).toString())
             .addQueryParameter("session", UUID.randomUUID().toString())
             .addQueryParameter("X-Plex-Client-Identifier", server.clientId)
-            .addQueryParameter("X-Plex-Product", "FlixGoPlxy")
+            .addQueryParameter("X-Plex-Product", "StreamGo")
             .addQueryParameter("X-Plex-Platform", "Android")
             .addQueryParameter("X-Plex-Client-Profile-Extra", profile)
             .addQueryParameter("X-Plex-Token", server.token)

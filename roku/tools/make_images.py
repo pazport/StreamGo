@@ -187,10 +187,14 @@ save(Image.new("RGBA", (4, 4), (255, 255, 255, 255)), "white.png")
 def brand(size, title_px):
     t = THEMES["glass"]
     img = background(t, size)
-    f = ImageFont.truetype(FONT, title_px)
-    text = "FlixGo"
+    text = "StreamGo"
     tw = img.size[0]
-    bbox = ImageDraw.Draw(img).textbbox((0, 0), text, font=f)
+    # Shrinks the name until it fits with a margin either side.
+    while True:
+        f = ImageFont.truetype(FONT, title_px)
+        bbox = ImageDraw.Draw(img).textbbox((0, 0), text, font=f)
+        if bbox[2] - bbox[0] <= tw * 0.8 or title_px <= 10: break
+        title_px -= 2
     w, h = bbox[2] - bbox[0], bbox[3] - bbox[1]
     grad = hgradient((w + 4, h + 4), t[3], t[4])
     mask = Image.new("L", grad.size, 0)

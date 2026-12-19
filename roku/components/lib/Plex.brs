@@ -10,13 +10,13 @@ function plexHeaders(clientId as string, token = "" as string) as object
     di = CreateObject("roDeviceInfo")
     h = {
         "Accept": "application/json"
-        "X-Plex-Product": "FlixGoPlxy"
+        "X-Plex-Product": "StreamGo"
         "X-Plex-Version": appVersionString()
         "X-Plex-Client-Identifier": clientId
         "X-Plex-Platform": "Roku"
         "X-Plex-Platform-Version": di.GetOSVersion().major + "." + di.GetOSVersion().minor
         "X-Plex-Device": "Roku"
-        "X-Plex-Device-Name": "FlixGoPlxy (" + di.GetModelDisplayName() + ")"
+        "X-Plex-Device-Name": "StreamGo (" + di.GetModelDisplayName() + ")"
     }
     if token <> "" then h["X-Plex-Token"] = token
     return h
@@ -189,7 +189,7 @@ function transcodeUrl(server as object, clientId as string, ratingKey as string,
         ["maxVideoBitrate", numOr(opts.maxKbps, 200000)]
         ["session", CreateObject("roDeviceInfo").GetRandomUUID()]
         ["X-Plex-Client-Identifier", clientId]
-        ["X-Plex-Product", "FlixGoPlxy"]
+        ["X-Plex-Product", "StreamGo"]
         ["X-Plex-Platform", "Roku"]
         ["X-Plex-Device", "Roku"]
         ["X-Plex-Token", server.token]

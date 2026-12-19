@@ -44,12 +44,12 @@ function addLabel(parent as object, text as string, x as integer, y as integer, 
     return l
 end function
 
-' "FlixGo" in the theme's accent, as on Android.
+' "StreamGo" in the theme's accent, as on Android.
 function addLogo(parent as object, x as integer, y as integer) as object
     g = CreateObject("roSGNode", "Group")
     g.translation = [x, y]
     t = currentTheme()
-    a = addLabel(g, "Flix", 0, 0, 52, t.primary, true)
+    a = addLabel(g, "Stream", 0, 0, 52, t.primary, true)
     b = addLabel(g, "Go", Int(a.boundingRect().width) + 2, 0, 52, t.secondary, true)
     parent.appendChild(g)
     return g

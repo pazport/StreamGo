@@ -1,4 +1,4 @@
-# FlixGoPlxy
+# StreamGo
 
 An Android client (phone and Android TV) for your own Plex Media Server, built with Kotlin,
 Jetpack Compose and Media3 ExoPlayer.
