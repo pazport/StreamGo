@@ -98,9 +98,11 @@ jobs:
             -PappVersionCode=${{ steps.version.outputs.code }} \
             -PupdateRepo=$UPDATE_REPO
           mkdir -p dist
-          apk="FlixGoPlxy-v${{ steps.version.outputs.name }}.apk"
+          apk="StreamGo-v${{ steps.version.outputs.name }}.apk"
           cp app/build/outputs/apk/release/app-release.apk "dist/$apk"
-          # Same file under a fixed name, so .../releases/latest/download/FlixGoPlxy.apk always works.
+          # Same file under a fixed name, so .../releases/latest/download/StreamGo.apk always works.
+          cp "dist/$apk" dist/StreamGo.apk
+          # And under the app's old name, for links and QR codes made before it was renamed.
           cp "dist/$apk" dist/FlixGoPlxy.apk
           # Fingerprint of the signing key: the app skips updates it couldn't install anyway.
           signer=""
@@ -121,7 +123,7 @@ jobs:
             --arg signer "$signer" \
             --arg release "https://github.com/$UPDATE_REPO/releases/tag/v${{ steps.version.outputs.name }}" \
             --arg notes "$(python3 -c 'import json,sys; c=json.load(open(sys.argv[1]))[0]["changes"]; print("; ".join(x["title"] for x in c))' app/src/main/assets/whats_new.json)" \
-            --arg rokuZip "https://github.com/$UPDATE_REPO/releases/latest/download/FlixGoPlxy-Roku.zip" \
+            --arg rokuZip "https://github.com/$UPDATE_REPO/releases/latest/download/StreamGo-Roku.zip" \
             --slurpfile rokuReleases "$RUNNER_TEMP/roku_whats_new.json" \
             '{versionCode: $code, versionName: $name, apkUrl: $url, sha256: $sha, signerSha256: $signer, releaseUrl: $release, notes: $notes, rokuZipUrl: $rokuZip, rokuReleases: $rokuReleases[0]}' > dist/version.json
           cat dist/version.json
@@ -149,9 +151,11 @@ jobs:
           # What's new after an update, as in the Android app.
           cp "$RUNNER_TEMP/roku_whats_new.json" "$stage/whats_new.json"
           mkdir -p dist
-          zip_name="FlixGoPlxy-Roku-v${{ steps.version.outputs.name }}.zip"
+          zip_name="StreamGo-Roku-v${{ steps.version.outputs.name }}.zip"
           (cd "$stage" && zip -qr -X "$GITHUB_WORKSPACE/dist/$zip_name" manifest whats_new.json source components images)
           unzip -l "dist/$zip_name" | tail -1
+          cp "dist/$zip_name" dist/StreamGo-Roku.zip
+          # Old name too: Roku updaters set up before the rename download this one.
           cp "dist/$zip_name" dist/FlixGoPlxy-Roku.zip
           # Start the channel in a Roku emulator for a while: fails on a crash at start-up.
           npm i -s --no-save --prefix "$RUNNER_TEMP/emu" brs-node@2.7.3
@@ -167,7 +171,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: FlixGoPlxy-v${{ steps.version.outputs.name }}
+          name: StreamGo-v${{ steps.version.outputs.name }}
           path: dist/*
 
       - name: Publish release

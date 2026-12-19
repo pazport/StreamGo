@@ -48,7 +48,7 @@ sub build(focusId as string)
     addSwitch("autoUpdate", "Check for updates automatically", "Checks while the channel is open. An update notice never interrupts a video.")
     addChips("updateEvery", "Check every", m.intervals, "")
     m.statusLabel = addInfo(updateStatusText(), t.text, 26)
-    addButton("checknow", "Check for updates now", "A Roku can't install updates by itself: run the Roku updater on your PC, or upload FlixGoPlxy-Roku.zip on the Roku's installer page.")
+    addButton("checknow", "Check for updates now", "A Roku can't install updates by itself: run the Roku updater on your PC, or upload StreamGo-Roku.zip on the Roku's installer page.")
     news = "What's new"
     if m.global.update <> invalid and m.global.update.version <> invalid then news = "Update available: v" + m.global.update.version
     addButton("news", news, "")

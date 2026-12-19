@@ -5,7 +5,7 @@ prints each request with its time.
     python3 roku/tools/fake_plex.py [seconds to wait before each image]
 
 Then point the channel at http://127.0.0.1:32400 (token "faketoken") in the emulator's
-registry (~/.local/share/brs-cli/registry.json) and run: brs-cli FlixGoPlxy-Roku.zip -y
+registry (~/.local/share/brs-cli/registry.json) and run: brs-cli StreamGo-Roku.zip -y
 """
 import io, json, sys, time
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler

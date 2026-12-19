@@ -60,7 +60,7 @@ sealed interface UpdateState {
  * open. With auto-install on it downloads, verifies and installs the update by itself; with it
  * off it shows an "Install update" button.
  *
- * On Android 12+ installs need no prompt once FlixGoPlxy installed the current version itself.
+ * On Android 12+ installs need no prompt once StreamGo installed the current version itself.
  * The first in-app update (and every update on Android 11 and older) shows Android's prompt.
  */
 class UpdateManager(private val app: FlixApp) {
@@ -173,7 +173,7 @@ class UpdateManager(private val app: FlixApp) {
     }
 
     private suspend fun download(info: UpdateInfo): File {
-        val target = File(dir, "FlixGoPlxy-${info.versionCode}.apk")
+        val target = File(dir, "StreamGo-${info.versionCode}.apk")
         if (target.exists() && sha256(target).equals(info.sha256, ignoreCase = true)) return target
         dir.listFiles()?.filter { it != target }?.forEach { it.delete() }
         _state.value = UpdateState.Downloading(info, 0f)
@@ -200,7 +200,7 @@ class UpdateManager(private val app: FlixApp) {
                 apk.inputStream().use { it.copyTo(out) }
                 session.fsync(out)
             }
-            // Installed while FlixGoPlxy is on screen: open it again once the new version is in.
+            // Installed while StreamGo is on screen: open it again once the new version is in.
             if (ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                 UpdatedReceiver.requestReopen(app)
             }

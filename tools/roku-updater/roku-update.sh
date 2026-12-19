@@ -1,5 +1,5 @@
 #!/bin/sh
-# Keeps the FlixGoPlxy channel on a Roku up to date, from a Linux (or macOS, Raspberry Pi, NAS)
+# Keeps the StreamGo channel on a Roku up to date, from a Linux (or macOS, Raspberry Pi, NAS)
 # computer on the same network as the Roku. Needs curl.
 #
 # Set up once (checks now, then every night at 04:00 with cron):
@@ -11,7 +11,7 @@
 # what each run did goes to ~/.config/flixgoplxy/roku-update.log. Remove: --uninstall.
 #
 # Each run asks the Roku which version it has and GitHub for the latest release. Only if that's
-# newer does it download FlixGoPlxy-Roku.zip and install it, the same way the browser installer
+# newer does it download StreamGo-Roku.zip and install it, the same way the browser installer
 # does. A Roku that's off or unreachable is skipped until the next run. Without --install it
 # runs once, using the saved settings or ROKU and ROKU_PASSWORD from the environment.
 set -eu
@@ -67,8 +67,8 @@ if [ "$(num "$installed")" -ge "$(num "$latest")" ]; then
 fi
 
 log "Updating $installed -> $latest"
-zip="${TMPDIR:-/tmp}/FlixGoPlxy-Roku-$latest.zip"
-curl -fsSL -m 300 -o "$zip" "https://github.com/$REPO/releases/latest/download/FlixGoPlxy-Roku.zip"
+zip="${TMPDIR:-/tmp}/StreamGo-Roku-$latest.zip"
+curl -fsSL -m 300 -o "$zip" "https://github.com/$REPO/releases/latest/download/StreamGo-Roku.zip"
 body="$zip.html"
 code=$(curl -sS -m 300 -o "$body" -w '%{http_code}' --digest -u "rokudev:$ROKU_PASSWORD" \
     -F "mysubmit=Install" -F "archive=@$zip;type=application/zip" "http://$ROKU/plugin_install") || code=000

@@ -1,5 +1,5 @@
 <#
-Keeps the FlixGoPlxy channel on a Roku up to date, from a Windows PC on the same network.
+Keeps the StreamGo channel on a Roku up to date, from a Windows PC on the same network.
 
 Set it up once (PowerShell, in the folder with this file):
     powershell -ExecutionPolicy Bypass -File .\roku-update.ps1 -Roku 192.168.1.50 -Password yourpassword -Schedule
@@ -9,7 +9,7 @@ you chose. -Schedule adds a Windows scheduled task that runs this every night at
 -At "02:30"), and as soon as the PC is next on if it was off then. It also runs once straight away.
 
 Each run asks the Roku which version it has and GitHub for the latest release. Only if that's
-newer does it download FlixGoPlxy-Roku.zip and install it, the same way the browser installer
+newer does it download StreamGo-Roku.zip and install it, the same way the browser installer
 does. A Roku that's off or unreachable is skipped until the next run. Runs are logged to
 roku-update.log next to this file. To stop: Task Scheduler > "FlixGoPlxy Roku update" > Delete.
 #>
@@ -67,9 +67,9 @@ if ((VersionNumber $installed) -ge (VersionNumber $latest)) {
 }
 
 Log "Updating $installed -> $latest"
-$zip = Join-Path ([IO.Path]::GetTempPath()) "FlixGoPlxy-Roku-$latest.zip"
+$zip = Join-Path ([IO.Path]::GetTempPath()) "StreamGo-Roku-$latest.zip"
 $body = "$zip.html"
-& $curl -fsSL -m 300 -o $zip "https://github.com/$Repo/releases/latest/download/FlixGoPlxy-Roku.zip"
+& $curl -fsSL -m 300 -o $zip "https://github.com/$Repo/releases/latest/download/StreamGo-Roku.zip"
 if ($LASTEXITCODE -ne 0) { Log "Couldn't download the Roku zip."; exit 1 }
 $code = & $curl -sS -m 300 -o $body -w '%{http_code}' --digest -u "rokudev:$Password" `
     -F "mysubmit=Install" -F "archive=@$zip;type=application/zip" "http://$Roku/plugin_install"

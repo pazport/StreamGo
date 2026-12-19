@@ -7,8 +7,8 @@ Jetpack Compose and Media3 ExoPlayer.
 
 Download links (always the newest release):
 
-- Android: **https://github.com/pazport/flixgoplxy/releases/latest/download/FlixGoPlxy.apk**
-- Roku: **https://github.com/pazport/flixgoplxy/releases/latest/download/FlixGoPlxy-Roku.zip**
+- Android: **https://github.com/pazport/flixgoplxy/releases/latest/download/StreamGo.apk**
+- Roku: **https://github.com/pazport/flixgoplxy/releases/latest/download/StreamGo-Roku.zip**
 
 | Android app | Roku channel |
 |:-:|:-:|
@@ -90,7 +90,7 @@ or tablet on the same home network.
    or scan the Roku QR code above with a phone.
 3. **Open the Roku's installer:** on the same computer or phone, type the Roku's address in a
    browser. Sign in with user name **rokudev** and the password you chose.
-4. Select **Upload**, pick `FlixGoPlxy-Roku.zip` (on a phone it's in Downloads), then select
+4. Select **Upload**, pick `StreamGo-Roku.zip` (on a phone it's in Downloads), then select
    **Install with zip**. The channel
    opens on the TV straight away and appears on the Roku home screen.
 
@@ -263,7 +263,7 @@ says so and links to the release page instead of trying to install it.
 
 ## Roku channel
 
-Each release also has the Roku channel as a zip (`FlixGoPlxy-Roku.zip`, and the same file
+Each release also has the Roku channel as a zip (`StreamGo-Roku.zip`, and the same file
 with its version number). See [Installing → Roku](#roku-roku-players-roku-streaming-sticks-roku-tvs-from-tcl-hisense-and-others)
 for how to put it on a Roku.
 
