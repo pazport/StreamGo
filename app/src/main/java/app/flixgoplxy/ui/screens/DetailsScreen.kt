@@ -1,8 +1,11 @@
 package app.flixgoplxy.ui.screens
 
+import androidx.compose.runtime.collectAsState
 import app.flixgoplxy.data.MediaInfo
 import app.flixgoplxy.data.Stream
 import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.RemoveDone
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -113,8 +116,10 @@ fun DetailsScreen(
     var more by remember(ratingKey) { mutableStateOf<MoreRows?>(null) }
     var kidsError by remember(ratingKey) { mutableStateOf<String?>(null) }
     var kidsTry by remember(ratingKey) { mutableStateOf(0) }
+    // Watched states changed (back from the player, marked watched): load the page again.
+    val watch by app.watchVersion.collectAsState()
 
-    LaunchedEffect(ratingKey) {
+    LaunchedEffect(ratingKey, watch) {
         // Not loaded yet this session: show the page as saved last time while it loads.
         val savedKey = app.savedKey("details-$ratingKey")
         val savedKidsKey = app.savedKey("children-$ratingKey")
@@ -146,7 +151,7 @@ fun DetailsScreen(
     // Seasons (for a show) or episodes (for a season): as soon as we know which this is, so
     // they load alongside the rest. A show without seasons lists its episodes instead.
     val itemType = item?.type
-    LaunchedEffect(ratingKey, itemType, kidsTry) {
+    LaunchedEffect(ratingKey, itemType, kidsTry, watch) {
         if (itemType != "show" && itemType != "season") return@LaunchedEffect
         val server = app.server() ?: return@LaunchedEffect
         kidsError = null
@@ -376,6 +381,7 @@ private fun ShowPlay(item: Metadata) {
         if (p.resume) OutlinedButton(onClick = {
             context.startActivity(PlayerActivity.intent(context, ep.ratingKey, fromStart = true, localFile = app.downloads.completedFile(ep.ratingKey)))
         }) { Icon(Icons.Filled.Replay, "Play episode from start") }
+        WatchedButton(ep.ratingKey, watched = false, label = "episode ")
         FileInfo(epFull ?: ep, showKey = if (item.type == "show") item.ratingKey else item.parentRatingKey ?: ep.grandparentRatingKey)
     }
     Spacer(Modifier.height(6.dp))
@@ -417,7 +423,32 @@ private fun Actions(item: Metadata) {
         }) {
             Icon(if (downloaded) Icons.Filled.DownloadDone else Icons.Filled.Download, "Download")
         }
+        WatchedButton(item.ratingKey, watched = (item.viewCount ?: 0) > 0 && item.progress == null)
         FileInfo(item, showKey = item.grandparentRatingKey)
+    }
+}
+
+/** Marks the item watched (or, when it is, unwatched) on the server; the page then reloads. */
+@Composable
+private fun WatchedButton(ratingKey: String, watched: Boolean, label: String = "") {
+    val app = app()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember(ratingKey) { mutableStateOf(false) }
+    OutlinedButton(enabled = !busy, onClick = {
+        busy = true
+        scope.launch {
+            val server = app.server()
+            val ok = server != null && runCatching { app.plex.scrobble(server, ratingKey, !watched) }.isSuccess
+            busy = false
+            Toast.makeText(context, when {
+                !ok -> "Couldn't reach the server"
+                watched -> "Marked ${label}unwatched"
+                else -> "Marked ${label}watched"
+            }, Toast.LENGTH_SHORT).show()
+        }
+    }) {
+        Icon(if (watched) Icons.Filled.RemoveDone else Icons.Filled.DoneAll, if (watched) "Mark ${label}unwatched" else "Mark ${label}watched")
     }
 }
 

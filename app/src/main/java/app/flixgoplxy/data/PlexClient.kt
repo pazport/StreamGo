@@ -646,6 +646,9 @@ class PlexClient(val http: OkHttpClient) {
         "${server.uri}$key".toHttpUrl().newBuilder().addQueryParameter("X-Plex-Token", server.token).build().toString()
 
     /** Reports playback position so "continue watching" stays in sync. */
+    /** Told when something's watched state or progress changed on the server, so lists reload. */
+    @Volatile var onWatchChanged: (() -> Unit)? = null
+
     suspend fun reportTimeline(server: Server, item: Metadata, state: String, timeMs: Long, durationMs: Long) {
         runCatching {
             call(
@@ -656,6 +659,23 @@ class PlexClient(val http: OkHttpClient) {
                 ).build()
             )
         }
+        if (state == "stopped") {
+            // Stopped in the last 10%: make sure Plex counts it as watched (and in its history).
+            if (Watch.finished(timeMs, durationMs)) runCatching { scrobble(server, item.ratingKey, true) }
+            onWatchChanged?.invoke()
+        }
+    }
+
+    /** Marks an item (a movie, episode, season or whole show) watched or unwatched on the server. */
+    suspend fun scrobble(server: Server, ratingKey: String, watched: Boolean) {
+        val path = if (watched) "/:/scrobble" else "/:/unscrobble"
+        call(
+            request(
+                "${server.uri}$path?identifier=com.plexapp.plugins.library&key=${Uri.encode(ratingKey)}",
+                plexHeaders(server.clientId, server.token)
+            ).build()
+        )
+        onWatchChanged?.invoke()
     }
 
     // ---- URLs -------------------------------------------------------------------------------

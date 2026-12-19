@@ -94,7 +94,19 @@ class FlixApp : Application(), ImageLoaderFactory {
         }
     }
 
-    val plex by lazy { PlexClient(http) }
+    val plex by lazy { PlexClient(http).also { it.onWatchChanged = { watchChanged() } } }
+
+    /**
+     * Goes up whenever watched states may have changed (a video stopped, something marked
+     * watched, the app came back to the screen): lists and pages showing them reload.
+     */
+    private val _watchVersion = MutableStateFlow(0)
+    val watchVersion: StateFlow<Int> = _watchVersion
+
+    fun watchChanged() {
+        app.flixgoplxy.data.MetadataCache.clear()
+        _watchVersion.value++
+    }
     val settings by lazy { SettingsStore(this) }
     val downloads by lazy { DownloadRepository(this) }
     val updates by lazy { app.flixgoplxy.update.UpdateManager(this) }

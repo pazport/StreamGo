@@ -483,7 +483,12 @@ end sub
 sub report(state as string)
     if m.item = invalid then return
     dur = numOr(m.item.duration, 0)
-    startRequest({ url: timelineUrl(currentServer(), m.ratingKey, state, Int(m.position * 1000), dur), headers: serverHeaders() }, "ignore")
+    atMs = Int(m.position * 1000)
+    startRequest({ url: timelineUrl(currentServer(), m.ratingKey, state, atMs, dur), headers: serverHeaders() }, "ignore")
+    ' Stopped in the last 10% (or played to the end): make sure Plex counts it as watched.
+    if state = "stopped" and (m.video.state = "finished" or watchFinished(atMs, dur))
+        startRequest(serverRequest("/:/scrobble", [["identifier", "com.plexapp.plugins.library"], ["key", m.ratingKey]]), "ignore")
+    end if
 end sub
 
 sub ignore()

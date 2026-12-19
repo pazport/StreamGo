@@ -207,6 +207,12 @@ function transcodeUrl(server as object, clientId as string, ratingKey as string,
     return withQuery(server.uri + "/video/:/transcode/universal/start.m3u8", params)
 end function
 
+' Stopped in the last 10% of the video: counts as watched, as Plex itself does.
+function watchFinished(timeMs as dynamic, durationMs as dynamic) as boolean
+    if timeMs = invalid or durationMs = invalid or durationMs <= 0 then return false
+    return timeMs >= durationMs * 0.9
+end function
+
 function timelineUrl(server as object, ratingKey as string, state as string, timeMs as integer, durationMs as integer) as string
     return withQuery(server.uri + "/:/timeline", [
         ["ratingKey", ratingKey], ["key", "/library/metadata/" + ratingKey], ["state", state],

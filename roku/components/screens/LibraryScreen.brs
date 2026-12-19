@@ -598,6 +598,14 @@ sub setStatus(which as integer, text as string)
     if m.tab = which then m.status.text = text
 end sub
 
+' Back on this screen (from a title or the player): the Recommended rows again, for what's
+' been watched since (Continue watching, progress bars).
+sub refreshScreen()
+    if m.loaded <> invalid and m.loaded.rec = true and m.section <> invalid
+        startRequest(serverRequest("/hubs/sections/" + m.section.key, [["count", 20], ["includeLibraryPlaylists", 1]]), "onRecHubs")
+    end if
+end sub
+
 ' ---- Recommended --------------------------------------------------------------------------------
 
 sub loadRecommended()

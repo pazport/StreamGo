@@ -67,7 +67,8 @@ sealed interface Load<out T> {
 fun <T> rememberServerLoad(vararg keys: Any?, block: suspend (FlixApp, PlexClient.Server) -> T): Load<T> {
     val app = app()
     var state by remember(*keys) { mutableStateOf<Load<T>>(Load.Loading) }
-    LaunchedEffect(*keys) {
+    val watch by app.watchVersion.collectAsState()
+    LaunchedEffect(*keys, watch) {
         state = try {
             val server = app.server() ?: throw IllegalStateException("No server selected")
             Load.Ready(block(app, server))
@@ -93,9 +94,12 @@ fun <T> rememberSavedLoad(
 ): Load<T> {
     val app = app()
     var state by remember(*keys) { mutableStateOf<Load<T>>(Load.Loading) }
-    LaunchedEffect(*keys) {
+    // Reloaded when watched states change; what's shown stays until the new answer is in.
+    val watch by app.watchVersion.collectAsState()
+    LaunchedEffect(*keys, watch) {
         val key = app.savedKey(name)
-        val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        // The saved copy only on first showing; on a reload, what's on screen is newer.
+        val saved = if (state !is Load.Loading) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             SavedLists.read(key, serializer)
         }
         if (saved != null) { seed(saved); state = Load.Ready(saved) }
@@ -110,7 +114,7 @@ fun <T> rememberSavedLoad(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (saved == null) state = Load.Failed(e.message ?: e.javaClass.simpleName)
+            if (state is Load.Loading) state = Load.Failed(e.message ?: e.javaClass.simpleName)
         }
     }
     return state

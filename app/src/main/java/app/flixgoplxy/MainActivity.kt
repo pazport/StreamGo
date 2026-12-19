@@ -70,6 +70,12 @@ import app.flixgoplxy.ui.screens.UpdateActions
 import app.flixgoplxy.ui.screens.updateStatusText
 
 class MainActivity : ComponentActivity() {
+    /** Back from the player, or from another app: what's watched may have changed meanwhile. */
+    override fun onRestart() {
+        super.onRestart()
+        (application as app.flixgoplxy.FlixApp).watchChanged()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
