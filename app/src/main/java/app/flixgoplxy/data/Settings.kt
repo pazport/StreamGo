@@ -54,6 +54,8 @@ data class AppSettings(
     val lastSeenVersion: String? = null,
     /** Look of the app: one of [app.flixgoplxy.ui.theme.Themes]. */
     val theme: String = "glass",
+    /** Which player plays videos: [app.flixgoplxy.player.ExternalPlayers.AUTO], built-in mpv, or another app's id. */
+    val player: String = "auto",
 ) {
     val isSignedIn get() = !userToken.isNullOrBlank()
     val hasServer get() = !serverUri.isNullOrBlank() && !serverToken.isNullOrBlank()
@@ -82,6 +84,7 @@ class SettingsStore(private val context: Context) {
         val localStreaming = androidx.datastore.preferences.core.booleanPreferencesKey("local_streaming")
         val posterInfo = androidx.datastore.preferences.core.booleanPreferencesKey("poster_info")
         val theme = stringPreferencesKey("theme")
+        val player = stringPreferencesKey("player")
         val useMpv = androidx.datastore.preferences.core.booleanPreferencesKey("use_mpv")
         val lastSeenVersion = stringPreferencesKey("last_seen_version")
     }
@@ -112,6 +115,7 @@ class SettingsStore(private val context: Context) {
             audioPassthrough = p[Keys.audioPassthrough] ?: true,
             autoFallback = p[Keys.autoFallback] ?: true,
             theme = p[Keys.theme] ?: "glass",
+            player = p[Keys.player] ?: "auto",
             useMpv = p[Keys.useMpv] ?: true,
             forceOriginal = p[Keys.forceOriginal] ?: false,
             keepAudio = p[Keys.keepAudio] ?: false,
@@ -183,5 +187,6 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setUseMpv(on: Boolean) = context.dataStore.edit { it[Keys.useMpv] = on }
     suspend fun setTheme(id: String) = context.dataStore.edit { it[Keys.theme] = id }
+    suspend fun setPlayer(id: String) = context.dataStore.edit { it[Keys.player] = id }
     suspend fun setMaxBitrate(kbps: Int) = context.dataStore.edit { it[Keys.maxBitrate] = kbps.coerceAtLeast(0) }
 }

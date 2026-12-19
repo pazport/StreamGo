@@ -95,6 +95,12 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
     @Volatile private var videoDecoder: String? = null
     private val stall = StallDetector()
 
+    /** The other player app this video was handed to (Settings > Video player), while it plays. */
+    private var external: ExternalPlayers.App? = null
+    private val externalResult = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+        onExternalResult(r.data?.extras)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -158,6 +164,11 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
         controls.qualityLabel = PlayerChoices.qualityLabel(sessionKbps)
         controls.autoPlay = app.settings.autoPlayNext()
         refreshLabels()
+        // Settings > Video player: another player for this video, when this is a fresh start.
+        if (localFile == null && srv != null && meta != null && !intent.hasExtra(EXTRA_MODE) && !intent.hasExtra(EXTRA_KBPS)) {
+            val startMs = if (fromStart) 0L else meta.viewOffset ?: 0L
+            if (handToChosenPlayer(app, settings, srv, meta, ratingKey, startMs)) return
+        }
         lifecycleScope.launch {
             around = PlayerMenus.around(app, srv, meta)
             controls.hasPrevious = around.previous != null
@@ -646,6 +657,71 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
     private fun showError(text: String) {
         stats.visibility = android.view.View.VISIBLE
         stats.text = text
+    }
+
+    /**
+     * Plays the video in the player chosen in Settings, when that isn't StreamGo's own.
+     * Returns false to play it here (the chosen app was uninstalled, or mpv can't run here).
+     */
+    private fun handToChosenPlayer(app: FlixApp, s: AppSettings, srv: PlexClient.Server, meta: Metadata, ratingKey: String, startMs: Long): Boolean {
+        if (s.player == ExternalPlayers.AUTO) return false
+        val part = meta.media.firstOrNull()?.parts?.firstOrNull() ?: return false
+        if (s.player == ExternalPlayers.BUILT_IN_MPV) {
+            if (!MpvConfig.isSupported()) return false
+            val video = part.streams.firstOrNull { it.streamType == 1 }
+            val dolbyVision = video?.doviPresent == true
+            val mime = when (video?.codec?.lowercase()) {
+                "hevc", "h265" -> MimeTypes.VIDEO_H265
+                "h264", "avc" -> MimeTypes.VIDEO_H264
+                "av1" -> MimeTypes.VIDEO_AV1
+                "vp9" -> MimeTypes.VIDEO_VP9
+                "mpeg2video" -> MimeTypes.VIDEO_MPEG2
+                else -> null
+            }
+            val direct = !dolbyVision && mime != null && MpvConfig.hasHardwareDecoder(mime)
+            handedToMpv = true
+            startActivity(MpvPlayerActivity.intent(this, ratingKey, startMs, "chosen in Settings", null, dolbyVision, direct))
+            finish()
+            return true
+        }
+        val other = ExternalPlayers.byId(s.player) ?: return false
+        if (!ExternalPlayers.isInstalled(this, other.pkg)) {
+            Diagnostics.record("Video player", "${other.name} isn't installed; playing in StreamGo")
+            return false
+        }
+        // The other app can't send StreamGo's headers, so the address carries the token.
+        val base = localStream ?: srv
+        val url = app.plex.directUrl(base, part)
+        val title = PlayerMenus.titles(meta).let { (t, sub) -> listOfNotNull(t, sub?.takeIf { it.isNotBlank() }).joinToString(" – ") }
+        external = other
+        controls.loadingPercent = null
+        stats.visibility = android.view.View.VISIBLE
+        stats.text = "Playing in ${other.name}"
+        try {
+            externalResult.launch(ExternalPlayers.playIntent(other, url, title, startMs))
+        } catch (e: Exception) {
+            external = null
+            stats.visibility = android.view.View.GONE
+            Diagnostics.record("Video player", "${other.name} didn't open: ${e.message}")
+            return false
+        }
+        app.appScope.launch { runCatching { app.plex.reportTimeline(srv, meta, "playing", startMs, meta.duration ?: 0) } }
+        return true
+    }
+
+    /** Back from the other player: tell the server where it got to, for resume and watched. */
+    private fun onExternalResult(extras: android.os.Bundle?) {
+        val srv = server
+        val meta = item
+        val got = ExternalPlayers.resultPosition(extras)
+        if (srv != null && meta != null && got != null) {
+            val dur = got.second?.takeIf { it > 0 } ?: meta.duration ?: 0L
+            val pos = if (ExternalPlayers.finished(extras) && dur > 0) dur else got.first
+            val app = application as FlixApp
+            app.appScope.launch { runCatching { app.plex.reportTimeline(srv, meta, "stopped", pos, dur) } }
+        }
+        handedToMpv = true // nothing more to report from here
+        finish()
     }
 
     /**

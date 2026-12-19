@@ -60,6 +60,9 @@
         <receiver
             android:name=".update.InstallResultReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".player.PlayerInstallReceiver"
+            android:exported="false" />
         <!-- Opens the app again after an update that was installed while it was on screen. -->
         <receiver
             android:name=".update.UpdatedReceiver"
@@ -69,4 +72,13 @@
             </intent-filter>
         </receiver>
     </application>
+
+    <!-- Video player apps StreamGo can hand videos to (Settings > Video player), and Google Play. -->
+    <queries>
+        <package android:name="org.videolan.vlc" />
+        <package android:name="is.xyz.mpv" />
+        <package android:name="com.brouken.player" />
+        <package android:name="com.mxtech.videoplayer.ad" />
+        <package android:name="com.android.vending" />
+    </queries>
 </manifest>

@@ -1,5 +1,9 @@
 package app.flixgoplxy.ui.screens
 
+import app.flixgoplxy.player.ExternalPlayers
+import app.flixgoplxy.player.PlayerInstaller
+import app.flixgoplxy.player.MpvConfig
+import kotlinx.coroutines.launch
 import app.flixgoplxy.ui.components.WhatsNewDialog
 import app.flixgoplxy.data.WhatsNew
 import androidx.compose.foundation.layout.Arrangement
@@ -76,6 +80,7 @@ fun SettingsScreen(onChangeServer: () -> Unit, onSignOut: () -> Unit) {
 
         Spacer(Modifier.height(16.dp))
         Text("Playback", style = MaterialTheme.typography.titleLarge)
+        PlayerPicker(settings.player)
 
         SettingSlider(
             title = "Buffer ahead",
@@ -362,6 +367,70 @@ fun ThemePicker(selected: String, onPick: (String) -> Unit) {
 
 private fun Modifier.androidx_selectable(selected: Boolean, interaction: androidx.compose.foundation.interaction.MutableInteractionSource, onClick: () -> Unit) =
     this.selectable(selected = selected, interactionSource = interaction, indication = androidx.compose.material3.ripple(), role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onClick)
+
+/**
+ * Settings > Video player: StreamGo's own player, the built-in mpv, or another player app.
+ * Choosing an app that isn't on this device downloads it and asks Android to install it.
+ */
+@Composable
+private fun PlayerPicker(chosen: String) {
+    val app = app()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val installing by PlayerInstaller.status.collectAsState()
+    // Checked again whenever this screen comes back (e.g. from Android's install screen).
+    var checks by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        checks++
+        onPauseOrDispose { }
+    }
+    val installed = remember(checks, installing) {
+        ExternalPlayers.APPS.associate { it.id to ExternalPlayers.isInstalled(context, it.pkg) }
+    }
+    Spacer(Modifier.height(8.dp))
+    Text("Video player", style = MaterialTheme.typography.titleMedium)
+    Text("Which player plays your videos. If you choose an app that isn't on this device, StreamGo downloads it from its makers and Android asks you to confirm the install.",
+        style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+    val options = buildList {
+        add(Triple(ExternalPlayers.AUTO, "StreamGo (recommended)",
+            "StreamGo's own player. Files it can't play go to mpv or are converted by the server, and you get its controls, quality and audio choices."))
+        if (MpvConfig.isSupported())
+            add(Triple(ExternalPlayers.BUILT_IN_MPV, "mpv (built in)", "Every video plays in the mpv player inside StreamGo. Nothing to install."))
+        ExternalPlayers.APPS.forEach { p ->
+            val state = installing[p.id] ?: if (installed[p.id] == true) "Installed" else "Not installed. Choose it to install."
+            add(Triple(p.id, p.name, "${p.about} $state"))
+        }
+    }
+    options.forEach { (id, name, about) ->
+        val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                .androidx_selectable(chosen == id, interaction) {
+                    scope.launch { app.settings.setPlayer(id) }
+                    val ext = ExternalPlayers.byId(id)
+                    if (ext != null && installed[id] != true) PlayerInstaller.install(context, ext)
+                }
+                .padding(vertical = 6.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            androidx.compose.material3.RadioButton(selected = chosen == id, onClick = null)
+            Column(Modifier.padding(start = 8.dp).weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleMedium)
+                Text(about, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+            }
+        }
+    }
+    val ext = ExternalPlayers.byId(chosen)
+    if (ext != null) {
+        Text(
+            "Videos open in ${ext.name}, starting where you left off, and StreamGo saves where you stop when you come back. " +
+                "StreamGo's player settings below (quality, buffering, mpv, conversion) don't apply, and downloaded videos still play in StreamGo." +
+                if (installed[ext.id] != true) " Until ${ext.name} is installed, videos play in StreamGo." else "",
+            style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary,
+        )
+    }
+    Spacer(Modifier.height(8.dp))
+}
 
 /** Settings > Library order: move libraries up and down; the Library tab follows it. */
 @Composable
