@@ -48,7 +48,7 @@ Fire TV needs **Fire OS 7 or newer** (Settings → My Fire TV → About shows th
    Sources": turn it on.)
 4. Open Downloader, select the address box on the Home tab, and type the Android download
    link above. Select **Go**.
-5. When it finishes downloading, select **Install**, then **Open** (or **Done**: FlixGoPlxy is
+5. When it finishes downloading, select **Install**, then **Open** (or **Done**: StreamGo is
    then under Apps on the home screen; you can move it to the front row).
 6. Back in Downloader you can **Delete** the downloaded file to free up space.
 
@@ -106,7 +106,7 @@ newer release on GitHub it installs it, exactly as you would in the browser. If 
 computer is off, it tries again next time.
 
 **Windows:** download [`roku-update.ps1`](tools/roku-updater/roku-update.ps1) (on that page,
-**Download raw file**) to a folder you'll keep, e.g. `Documents\FlixGoPlxy`. Open PowerShell in
+**Download raw file**) to a folder you'll keep, e.g. `Documents\StreamGo`. Open PowerShell in
 that folder (in File Explorer: File → Open Windows PowerShell, or type `powershell` in the
 address bar) and run, with your Roku's address and developer password:
 
@@ -140,7 +140,7 @@ fixed address in your router's settings stops the address changing after a resta
 
 ### First start (all devices)
 
-1. Open FlixGoPlxy. It shows a code.
+1. Open StreamGo. It shows a code.
 2. On a phone or computer, go to **plex.tv/link**, sign in to Plex and enter the code.
 3. Pick your server. On a TV, use the remote's arrows and select; Back goes back.
 
@@ -255,7 +255,7 @@ download against the SHA-256 and waits until nothing is playing.
 
 - Android 12 and newer: the first in-app update asks you to confirm. Later updates install without a prompt.
 - Android 11 and older: Android always asks you to confirm.
-- The first time, Android asks you to let FlixGoPlxy "install unknown apps".
+- The first time, Android asks you to let StreamGo "install unknown apps".
 
 Android only installs an update signed with the same key as the installed app. If a release is
 signed with a different key, the app
@@ -304,11 +304,11 @@ The APK is ARM only (arm64-v8a and armeabi-v7a), which covers Android TVs, boxes
 
 ## License
 
-FlixGoPlxy (the Android app and the Roku channel) is licensed under the
+StreamGo (the Android app and the Roku channel) is licensed under the
 [GNU General Public License v3.0](LICENSE). The APK includes GPL-3.0 libraries, so it is
 distributed under the same license.
 
 ## Not affiliated
 
-FlixGoPlxy is an independent app. It is not made, endorsed or supported by Plex, Inc.
+StreamGo is an independent app. It is not made, endorsed or supported by Plex, Inc.
 "Plex" is a trademark of Plex, Inc. and is used here only to describe compatibility.
