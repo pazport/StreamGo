@@ -10,7 +10,7 @@ sub start()
     ini.color = t.text
     th = strOr(p.thumb, "")
     if th <> ""
-        if Left(th, 4) <> "http" then th = plexImageUrl(currentServer(), th, 200, 200)
+        if Left(th, 4) <> "http" then th = plexImageUrl(mediaServer(), th, 200, 200)
         photo = m.top.findNode("photo")
         allowHttps(photo)
         photo.uri = th

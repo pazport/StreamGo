@@ -64,7 +64,7 @@ sub finish(msg as object)
     resp = { code: msg.GetResponseCode(), ok: false, text: msg.GetString(), id: a.req.id }
     resp.ok = resp.code >= 200 and resp.code < 300
     if resp.code < 0 then resp.text = msg.GetFailureReason()
-    a.node.response = finishResponse(a.req, resp)
+    answer(a, resp)
 end sub
 
 ' Requests past their time limit: cancelled and answered "timed out".
@@ -78,6 +78,25 @@ sub expire()
         a = m.active[id]
         m.active.Delete(id)
         a.xfer.AsyncCancel()
-        a.node.response = finishResponse(a.req, { code: -1, ok: false, text: "timed out", id: a.req.id })
+        answer(a, { code: -1, ok: false, text: "timed out", id: a.req.id })
     end for
+end sub
+
+' Answers a request, unless it went to the local-network address and got no answer: then
+' the local address is dropped for everything and the request goes to the usual address.
+sub answer(a as object, resp as object)
+    fallback = strOr(a.req.fallbackUrl, "")
+    if noAnswer(resp.code) and fallback <> ""
+        if strOr(m.global.localBase, "") <> ""
+            m.global.localBase = ""
+            recordError("Connection", "The server's local address didn't answer (" + strOr(resp.text, "") + "); using " + errorHostOf(fallback))
+        end if
+        req = a.req
+        req.url = fallback
+        req.Delete("fallbackUrl")
+        a.node.request = req
+        m.queue.Unshift(a.node)
+        return
+    end if
+    a.node.response = finishResponse(a.req, resp)
 end sub

@@ -11,6 +11,21 @@ sub go()
         return
     end if
 
+    resp = fetchOnce(req)
+    ' Sent to the local-network address and no answer: the usual address instead.
+    fallback = strOr(req.fallbackUrl, "")
+    if noAnswer(resp.code) and fallback <> ""
+        if strOr(m.global.localBase, "") <> ""
+            m.global.localBase = ""
+            recordError("Connection", "The server's local address didn't answer (" + strOr(resp.text, "") + "); using " + errorHostOf(fallback))
+        end if
+        req.url = fallback
+        resp = fetchOnce(req)
+    end if
+    m.top.response = finishResponse(req, resp)
+end sub
+
+function fetchOnce(req as object) as object
     xfer = newTransfer(req.url, req.headers)
     port = CreateObject("roMessagePort")
     xfer.SetMessagePort(port)
@@ -38,8 +53,8 @@ sub go()
         resp.text = "timed out"
     end if
 
-    m.top.response = finishResponse(req, resp)
-end sub
+    return resp
+end function
 
 ' Tries every connection of a server at once; keeps the best that answers (see connectionRank:
 ' HTTPS before plain HTTP, local before remote, relay last). Doesn't wait for the slow ones:

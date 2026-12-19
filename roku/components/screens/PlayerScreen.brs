@@ -228,8 +228,8 @@ end function
 ' setting is on), as it's much faster than going out to your domain and back in; else the usual one.
 function streamServer() as object
     srv = currentServer()
-    addr = strOr(srv.localUri, "")
-    if addr = "" or addr = srv.uri or isTrue(m.localFailed) or regRead("localStream", "1") <> "1" then return srv
+    addr = strOr(m.global.localBase, "")
+    if addr = "" or addr = srv.uri or isTrue(m.localFailed) then return srv
     m.streamingLocal = true
     return { uri: addr, token: srv.token, name: srv.name, id: srv.id }
 end function

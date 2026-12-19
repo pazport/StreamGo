@@ -159,7 +159,7 @@ sub startImage(path as string)
     m.urlIndex = 0
     m.onlineAsked = false
     m.saveAs = invalid
-    srv = currentServer()
+    srv = mediaServer()
     if path <> "" and srv.uri <> invalid
         if Left(path, 4) = "http"
             first = path
@@ -180,7 +180,12 @@ sub startImage(path as string)
             m.saveAs = { url: first, file: saved }
         end if
         m.urls.Push(first)
-        if Left(path, 4) <> "http" then m.urls.Push(plexDirectImageUrl(srv, path))
+        if Left(path, 4) <> "http"
+            ' Over the local network didn't work: the usual address.
+            main = currentServer()
+            if main.uri <> srv.uri then m.urls.Push(plexImageUrl(main, path, Int(m.artW * 1.25), Int(m.artH * 1.25)))
+            m.urls.Push(plexDirectImageUrl(srv, path))
+        end if
     end if
     ' The server keeps answering 404: go online first when the item has a Plex ID.
     if m.global.artFails >= 3 and Left(m.guid, 7) = "plex://"

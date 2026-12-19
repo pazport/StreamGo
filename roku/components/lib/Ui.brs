@@ -92,7 +92,7 @@ function itemNode(item as object, kind as string) as object
         backdrop: art.backdrop
         progress: progressOf(item)
         subtitle: subText
-        raw: item
+        raw: trimItem(item)
     })
     n.title = displayTitle(item)
     return n

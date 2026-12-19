@@ -322,7 +322,9 @@ sub loadMore()
     ' The first page a little over a screenful, so it's in quickly; then bigger pages.
     size = 120
     if m.count = 0 then size = 35
-    startRequest(serverRequest(m.path, [["X-Plex-Container-Start", m.count], ["X-Plex-Container-Size", size]]), "onPage")
+    ' Only what a poster needs: leaves out each title's files, cast and tags, so the answer is a
+    ' fraction of the size and much quicker for the Roku to read.
+    startRequest(serverRequest(m.path, [["X-Plex-Container-Start", m.count], ["X-Plex-Container-Size", size], ["excludeElements", "Media,Genre,Country,Director,Writer,Role,Producer,Collection,Label,Guid,Image,UltraBlurColors,Field,Mood,Similar"], ["excludeFields", "file"]]), "onPage")
 end sub
 
 sub onPage(event as object)
@@ -799,7 +801,7 @@ end sub
 sub showGenres(list as object)
     m.genres = list
     root = CreateObject("roSGNode", "ContentNode")
-    srv = currentServer()
+    srv = mediaServer()
     for i = 0 to list.Count() - 1
         n = root.createChild("ContentNode")
         n.title = strOr(list[i].title, "")
@@ -831,7 +833,7 @@ sub onGenreArt(event as object)
         n = m.catGrid.content.getChild(i)
         if path <> ""
             m.genres[i].artPath = path
-            url = plexImageUrl(currentServer(), path, 324, 182)
+            url = plexImageUrl(mediaServer(), path, 324, 182)
             if n <> invalid and n.artUrl <> url then n.artUrl = url
         end if
     end if

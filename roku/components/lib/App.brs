@@ -39,6 +39,27 @@ function currentServer() as object
     return m.global.server
 end function
 
+' The server as pictures and information are fetched from: its local-network address when this
+' Roku found one that answers and "Use your local network" is on (see refreshLocalBase), as
+' that's much quicker than going out to your domain and back; otherwise the usual address.
+function mediaServer() as object
+    s = m.global.server
+    base = m.global.localBase
+    if base = invalid or base = "" then return s
+    return { uri: base, token: s.token, name: s.name, id: s.id }
+end function
+
+' Works out localBase from the server and the setting. Called when either changes.
+sub refreshLocalBase()
+    s = m.global.server
+    base = ""
+    if s <> invalid and regRead("localStream", "1") = "1"
+        addr = strOr(s.localUri, "")
+        if addr <> "" and addr <> strOr(s.uri, "") then base = addr
+    end if
+    m.global.localBase = base
+end sub
+
 function serverHeaders() as object
     return plexHeaders(appClientId(), m.global.server.token)
 end function
@@ -48,7 +69,14 @@ function serverRequest(path as string, extra = invalid as dynamic) as object
     s = m.global.server
     url = s.uri + path
     if extra <> invalid then url = withQuery(url, extra)
-    return { url: url, headers: plexHeaders(appClientId(), s.token), parse: "json" }
+    req = { url: url, headers: plexHeaders(appClientId(), s.token), parse: "json" }
+    ' Over the local network when possible; the usual address if that doesn't answer.
+    base = m.global.localBase
+    if base <> invalid and base <> ""
+        req.fallbackUrl = url
+        req.url = base + Mid(url, Len(s.uri) + 1)
+    end if
+    return req
 end function
 
 ' Starts an HttpTask for [req] and calls [callback] (a function name in this component)
@@ -198,7 +226,7 @@ end function
 ' background, so they're there when scrolled to.
 sub prefetchPosters(items as object, w as integer, h as integer)
     if m.global.imgCache = invalid then return
-    srv = currentServer()
+    srv = mediaServer()
     if srv.uri = invalid then return
     for each it in items
         p = strOr(posterOf(it).path, "")
@@ -209,7 +237,7 @@ end sub
 ' Only what lists and the details page need, so saved answers stay small.
 function trimItem(it as object) as object
     out = {}
-    for each k in ["ratingKey", "key", "type", "title", "titleSort", "year", "thumb", "art", "guid", "summary", "duration", "viewOffset", "viewCount", "leafCount", "viewedLeafCount", "childCount", "index", "parentIndex", "parentTitle", "parentThumb", "parentRatingKey", "parentGuid", "grandparentTitle", "grandparentThumb", "grandparentArt", "grandparentRatingKey", "grandparentGuid", "contentRating", "originallyAvailableAt", "librarySectionID", "lastViewedAt"]
+    for each k in ["ratingKey", "key", "type", "title", "titleSort", "year", "thumb", "art", "guid", "summary", "duration", "viewOffset", "viewCount", "leafCount", "viewedLeafCount", "childCount", "index", "parentIndex", "parentTitle", "parentThumb", "parentRatingKey", "parentGuid", "grandparentTitle", "grandparentThumb", "grandparentArt", "grandparentRatingKey", "grandparentGuid", "contentRating", "originallyAvailableAt", "librarySectionID", "lastViewedAt", "composite", "addedAt", "rating", "audienceRating", "studio", "tagline", "originalTitle"]
         if it[k] <> invalid then out[k] = it[k]
     end for
     return out

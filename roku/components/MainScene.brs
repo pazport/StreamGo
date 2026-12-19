@@ -10,6 +10,7 @@ sub init()
         artFails: 0
         update: {}
         updateStatus: ""
+        localBase: ""
         errors: []
         knownServers: {}
         searchModes: {}
@@ -19,6 +20,8 @@ sub init()
         s = ParseJson(saved)
         if s <> invalid then m.global.server = s
     end if
+    refreshLocalBase()
+    m.global.observeField("server", "refreshLocalBase")
 
     http = CreateObject("roSGNode", "HttpPool")
     http.control = "RUN"

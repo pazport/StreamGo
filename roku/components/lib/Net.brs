@@ -39,3 +39,8 @@ function finishResponse(req as object, resp as object) as object
     end if
     return resp
 end function
+
+' The server wasn't reached: no connection, a time-out, or a gateway saying it couldn't get there.
+function noAnswer(code as integer) as boolean
+    return code < 0 or code = 502 or code = 503 or code = 504
+end function
