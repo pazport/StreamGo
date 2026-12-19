@@ -46,7 +46,52 @@ class FlixApp : Application(), ImageLoaderFactory {
             // Room for several parallel connections per host.
             .connectionPool(ConnectionPool(32, 5, TimeUnit.MINUTES))
             .dispatcher(Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 32 })
+            .addInterceptor { chain -> viaLocal(chain) }
             .build()
+    }
+
+    /** Whether "Use your local network" is on; kept current from the settings. */
+    @Volatile private var useLocal = true
+
+    /** The local address to use in place of [main], or null to use [main] itself. */
+    private fun localFor(main: PlexClient.Server?): okhttp3.HttpUrl? {
+        if (!useLocal || main == null) return null
+        val local = localAddress?.takeIf { it.first == main.id && it.second != main.uri }?.second ?: return null
+        return local.toHttpUrlOrNull()
+    }
+
+    private val localRoute = app.flixgoplxy.data.LocalRoute(
+        main = { _serverState.value },
+        local = { localFor(_serverState.value) },
+        onFailed = { host, why ->
+            if (localAddress?.second?.toHttpUrlOrNull()?.host == host) {
+                localAddress = null
+                Diagnostics.record("Local network", "$host didn't answer ($why); using your usual address")
+            }
+        },
+    )
+
+    private fun viaLocal(chain: okhttp3.Interceptor.Chain) = localRoute.intercept(chain)
+
+    /** When the phone changes network (left home, Wi-Fi back), looks for the local address again. */
+    private fun watchNetwork() {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        var current: android.net.Network? = null
+        runCatching {
+            cm.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    val before = current
+                    current = network
+                    if (before != null && before != network) {
+                        localAddress = null
+                        appScope.launch { kotlinx.coroutines.delay(1_500); refreshConnection() }
+                    }
+                }
+                override fun onLost(network: android.net.Network) {
+                    if (network == current) localAddress = null
+                }
+            })
+        }
     }
 
     val plex by lazy { PlexClient(http) }
@@ -223,6 +268,7 @@ class FlixApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         appScope.launch { refreshConnection() }
+        watchNetwork()
         plex.attachArtCache(java.io.File(filesDir, "online-artwork.json"))
         plex.attachConnectionStore(java.io.File(filesDir, "custom-connections.json"))
         appScope.launch { app.flixgoplxy.data.SavedLists.attach(java.io.File(cacheDir, "lists")) }
@@ -236,6 +282,7 @@ class FlixApp : Application(), ImageLoaderFactory {
                     }
                 }
                 userToken = s.userToken
+                useLocal = s.localStreaming
                 if (s.serverUri != _serverState.value?.uri) app.flixgoplxy.data.MetadataCache.clear()
                 _serverState.value = if (!s.serverUri.isNullOrBlank() && !s.serverToken.isNullOrBlank())
                     PlexClient.Server(s.serverUri!!, s.serverToken!!, s.clientId, s.serverId ?: "") else null
@@ -253,7 +300,8 @@ class FlixApp : Application(), ImageLoaderFactory {
                 http.newBuilder().readTimeout(10, TimeUnit.SECONDS).callTimeout(15, TimeUnit.SECONDS).addInterceptor { chain ->
                     val req = chain.request()
                     val server = _serverState.value
-                    val sameHost = server != null && req.url.host == server.uri.toHttpUrlOrNull()?.host
+                    val sameHost = server != null && (req.url.host == server.uri.toHttpUrlOrNull()?.host ||
+                        req.url.host == localFor(server)?.host)
                     chain.proceed(
                         if (sameHost) req.newBuilder().apply {
                             plex.plexHeaders(server!!.clientId, server.token).forEach { (k, v) -> header(k, v) }
@@ -273,7 +321,7 @@ class FlixApp : Application(), ImageLoaderFactory {
 
     /**
      * Where videos stream from: the server's local-network address when it has one and
-     * "Stream over your local network" is on; otherwise the same as [server].
+     * "Use your local network" is on; otherwise the same as [server].
      */
     suspend fun streamServer(): PlexClient.Server? {
         val srv = server() ?: return null
