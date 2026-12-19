@@ -662,9 +662,12 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
         val dolbyVision = video?.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION
         val pos = p.currentPosition.takeIf { it > 0 }
             ?: if (intent.getBooleanExtra(EXTRA_FROM_START, false)) 0L else item?.viewOffset ?: 0L
-        Diagnostics.record("Playback in mpv", reason)
+        // A video the hardware decoder can handle is drawn by it straight to the screen, which keeps
+        // the colours right (and HDR) whatever made the main player give up.
+        val useDirect = direct || (!dolbyVision && video?.sampleMimeType?.let { MpvConfig.hasHardwareDecoder(it) } == true)
+        Diagnostics.record("Playback in mpv", reason + if (useDirect) " (hardware decoder)" else " (mpv decodes)")
         p.stop()
-        startActivity(MpvPlayerActivity.intent(this, ratingKey, pos, reason, localFile, dolbyVision, direct))
+        startActivity(MpvPlayerActivity.intent(this, ratingKey, pos, reason, localFile, dolbyVision, useDirect))
         handedToMpv = true
         finish()
         return true

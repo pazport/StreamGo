@@ -37,7 +37,10 @@ object MpvConfig {
         } else {
             add("gpu-context" to "android")
             add("opengl-es" to "yes")
-            add("hwdec" to if (dolbyVision) "no" else "mediacodec-copy")
+            // mpv decodes the video itself. Copying frames out of the hardware decoder gives wrong
+            // colours (a purple or green screen) with 10-bit 4K on many devices, so it isn't used:
+            // video the hardware decoder can handle goes the direct way instead.
+            add("hwdec" to "no")
         }
         add("hwdec-codecs" to "all")
         add("vd-lavc-threads" to "0")
@@ -69,6 +72,15 @@ object MpvConfig {
      */
     fun videoOutput(dolbyVision: Boolean, direct: Boolean) =
         if (direct && !dolbyVision) "mediacodec_embed" else "gpu-next,gpu"
+
+    /** Whether this device has a hardware decoder for video of type [mime]. */
+    fun hasHardwareDecoder(mime: String): Boolean = runCatching {
+        android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
+            !info.isEncoder && info.supportedTypes.any { it.equals(mime, ignoreCase = true) } &&
+                if (Build.VERSION.SDK_INT >= 29) info.isHardwareAccelerated
+                else !info.name.startsWith("OMX.google.", true) && !info.name.startsWith("c2.android.", true)
+        }
+    }.getOrDefault(false)
 
     /** mpv's names for the codecs this output takes as bitstreams. */
     fun passthroughCodecs(canPass: (String) -> Boolean): List<String> = buildList {

@@ -46,9 +46,10 @@ class DecodersTest {
         assertFalse(MpvConfig.isSupported(arrayOf("x86_64")))
     }
 
-    @Test fun mpvUsesHardwareDecodingExceptForDolbyVision() {
+    @Test fun mpvDecodesItselfWhenItDrawsThePicture() {
         fun opts(dv: Boolean) = MpvConfig.options(dv, false, 120, 512, emptyList(), emptyMap()).toMap()
-        assertEquals("mediacodec-copy", opts(false)["hwdec"])
+        // Frames copied out of hardware decoders come out purple/green with 10-bit 4K on many devices.
+        assertEquals("no", opts(false)["hwdec"])
         // Hardware decoders drop the Dolby Vision data mpv needs for correct colours.
         assertEquals("no", opts(true)["hwdec"])
         assertEquals("gpu-next,gpu", opts(true)["vo"])

@@ -239,10 +239,30 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
             var n = 0
             while (isActive) {
                 updateUi()
+                checkHardwareDecoder()
                 if (++n % 10 == 0 && !paused && loaded) report("playing")
                 delay(1000)
             }
         }
+    }
+
+    /**
+     * In direct mode only the hardware decoder can draw the picture. If it didn't start (the
+     * video is playing but mpv fell back to decoding it itself), open the file again with mpv
+     * drawing it, from the same place.
+     */
+    private fun checkHardwareDecoder() {
+        if (finishing || !intent.getBooleanExtra(EXTRA_DIRECT, false)) return
+        if (!fileLoaded || videoCodec.isEmpty() || timePos < 2.0) return
+        if (hwdec.isNotEmpty() && hwdec != "no") return
+        val ratingKey = intent.getStringExtra(EXTRA_RATING_KEY) ?: return
+        finishing = true
+        Diagnostics.record("mpv", "Hardware decoder didn't start for $videoCodec; mpv decodes it instead")
+        report("stopped")
+        handedOn = true
+        startActivity(intent(this, ratingKey, (timePos * 1000).toLong(), reason,
+            intent.getStringExtra(EXTRA_LOCAL_FILE)?.let(::File), intent.getBooleanExtra(EXTRA_DOLBY_VISION, false), direct = false))
+        finish()
     }
 
     /** How far loading has got while mpv waits to start (or to carry on); null otherwise. */
