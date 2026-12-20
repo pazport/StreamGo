@@ -5,10 +5,15 @@ Jetpack Compose and Media3 ExoPlayer.
 
 ## Installing
 
-Download links (always the newest release):
+Download links (always the newest release). The short ones are easiest to type on a TV:
 
-- Android: **https://github.com/pazport/StreamGo/releases/latest/download/StreamGo.apk**
-- Roku: **https://github.com/pazport/StreamGo/releases/latest/download/StreamGo-Roku.zip**
+- Android: **pazport.github.io/StreamGo/a.apk**
+- Roku: **pazport.github.io/StreamGo/r.zip**
+
+The same files on the releases page, if the short links ever don't work:
+
+- Android: https://github.com/pazport/StreamGo/releases/latest/download/StreamGo.apk
+- Roku: https://github.com/pazport/StreamGo/releases/latest/download/StreamGo-Roku.zip
 
 | Android app | Roku channel |
 |:-:|:-:|
@@ -50,8 +55,8 @@ version from before 1.0.79, which needed Fire OS 7: download it again.
 3. **Allow Downloader to install apps.** Settings → My Fire TV → **Developer Options** →
    **Install unknown apps** → turn **Downloader** on. (Some versions call this "Apps from Unknown
    Sources": turn it on.)
-4. Open Downloader, select the address box on the Home tab, and type the Android download
-   link above. Select **Go**.
+4. Open Downloader, select the address box on the Home tab, and type
+   **pazport.github.io/StreamGo/a.apk** (Downloader adds the `https://`). Select **Go**.
 5. When it finishes downloading, select **Install**, then **Open** (or **Done**: StreamGo is
    then under Apps on the home screen; you can move it to the front row).
 6. Back in Downloader you can **Delete** the downloaded file to free up space.
@@ -59,7 +64,7 @@ version from before 1.0.79, which needed Fire OS 7: download it again.
 ### NVIDIA Shield / Shield Pro and other Android TV boxes
 
 1. In the Google Play Store on the Shield, install **Downloader** (by AFTVnews).
-2. Open Downloader, type the Android download link above in the address box, and select **Go**.
+2. Open Downloader, type **pazport.github.io/StreamGo/a.apk** in the address box, and select **Go**.
 3. The first time, Android TV asks to allow installs from Downloader: open **Settings**, turn on
    **Downloader**, then go back.
    (Or set it beforehand: Settings → Device Preferences → Security & restrictions →

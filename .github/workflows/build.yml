@@ -189,3 +189,37 @@ jobs:
             --title "StreamGo v${{ steps.version.outputs.name }}" \
             --notes-file "$RUNNER_TEMP/notes.md"
 
+      - name: Publish short links (GitHub Pages)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          # The gh-pages branch holds only the newest APK and Roku zip, replaced on every release,
+          # so https://<owner>.github.io/<repo>/a.apk is a short link that always gives the latest.
+          owner="${GITHUB_REPOSITORY%%/*}"; repo="${GITHUB_REPOSITORY#*/}"
+          site="$(echo "$owner" | tr '[:upper:]' '[:lower:]').github.io/$repo"
+          pages="$RUNNER_TEMP/pages"
+          rm -rf "$pages"; mkdir -p "$pages"
+          cp dist/StreamGo.apk "$pages/a.apk"
+          cp dist/StreamGo-Roku.zip "$pages/r.zip"
+          touch "$pages/.nojekyll"
+          name="${{ steps.version.outputs.name }}"
+          cat > "$pages/index.html" <<HTML
+          <!DOCTYPE html>
+          <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>StreamGo downloads</title>
+          <style>body{font-family:sans-serif;background:#111;color:#eee;max-width:40em;margin:3em auto;padding:0 1em}a{color:#7cf}</style>
+          </head><body>
+          <h1>StreamGo v$name</h1>
+          <p><a href="a.apk">Android and Fire TV app (APK)</a>: $site/a.apk</p>
+          <p><a href="r.zip">Roku channel (zip)</a>: $site/r.zip</p>
+          <p><a href="https://github.com/$GITHUB_REPOSITORY">Project page and install instructions</a></p>
+          </body></html>
+          HTML
+          cd "$pages"
+          git init -q -b gh-pages
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "StreamGo v$name"
+          # One commit, force-pushed: old APKs don't pile up in the repository.
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" gh-pages
+          echo "Short links: https://$site/a.apk and https://$site/r.zip"
+
