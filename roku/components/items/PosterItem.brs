@@ -25,6 +25,8 @@ sub init()
     m.hasInfo = false
     m.title = m.top.findNode("title")
     m.subtitle = m.top.findNode("subtitle")
+    ' Which library it's in (search results only), under the subtitle.
+    m.library = m.top.findNode("library")
 
     t = currentTheme()
     m.placeholder.color = t.surfaceHigh
@@ -35,6 +37,10 @@ sub init()
     setFont(m.title, "font", 24, true)
     m.subtitle.color = t.muted
     setFont(m.subtitle, "font", 20)
+    m.library.color = t.muted
+    m.library.opacity = 0.75
+    setFont(m.library, "font", 18)
+    m.libH = 0
     m.menuLabel.color = t.text
     setFont(m.menuLabel, "font", 28, true)
     m.progressBg.color = "0x00000099"
@@ -63,6 +69,13 @@ sub showContent()
     m.menuLabel.visible = m.isMenu
     m.title.visible = not m.isMenu and not m.isArt
     m.subtitle.visible = m.title.visible
+    lib = ""
+    if c.library <> invalid then lib = c.library
+    m.library.text = lib
+    m.library.visible = m.title.visible and lib <> ""
+    ' Room for the line whenever the list has one (search), so posters stay the same size.
+    m.libH = 0
+    if c.library <> invalid and m.title.visible and not m.isPerson then m.libH = 26
     m.art.visible = not m.isMenu
     m.gloss.visible = not m.isMenu and not m.isPerson and not (m.isArt and isTrue(c.backdrop))
     if m.isMenu
@@ -103,7 +116,7 @@ sub layout()
     if w <= 0 or h <= 0 then return
     t = currentTheme()
     artH = h
-    if not m.isMenu and not m.isArt then artH = h - 68
+    if not m.isMenu and not m.isArt then artH = h - 68 - m.libH
     if m.isPerson then artH = w
     m.artW = w
     m.artH = artH
@@ -146,6 +159,8 @@ sub layout()
     m.title.width = w
     m.subtitle.translation = [0, artH + 40]
     m.subtitle.width = w
+    m.library.translation = [0, artH + 66]
+    m.library.width = w
     if m.isPerson
         setFont(m.placeholderText, "font", Int(w / 3), true)
         m.placeholderText.color = t.text
@@ -169,6 +184,7 @@ sub onFocusPercent()
     m.dim.visible = d < 1
     m.title.opacity = d
     m.subtitle.opacity = d
+    m.library.opacity = 0.75 * d
 end sub
 
 ' The description shows once the poster has stayed selected for a moment, and goes as soon as

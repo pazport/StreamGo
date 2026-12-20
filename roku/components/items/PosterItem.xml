@@ -40,5 +40,6 @@
         </Group>
         <Label id="title" />
         <Label id="subtitle" />
+        <Label id="library" />
     </children>
 </component>

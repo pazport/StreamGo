@@ -200,6 +200,10 @@ sub testSearch()
     got = searchItemsOf(dirs)
     check("collections as Directory", got.Count() = 2 and got[1].ratingKey = "41")
     merged = mergeCollections([{ ratingKey: "41", type: "collection" }], [{ ratingKey: "1", type: "movie" }, { ratingKey: "42", type: "collection" }, { ratingKey: "41", type: "collection" }])
+    names = { "1": "Movies", "2": "4K Movies" }
+    check("library from server", libraryNameOf({ librarySectionTitle: "Kids", librarySectionID: 1 }, names) = "Kids")
+    check("library from section ID", libraryNameOf({ librarySectionID: 2 }, names) = "4K Movies" and libraryNameOf({ librarySectionID: "1" }, names) = "Movies")
+    check("library unknown", libraryNameOf({ librarySectionID: 9 }, names) = "" and libraryNameOf({}, invalid) = "")
     check("collections first", merged.Count() = 3 and merged[0].ratingKey = "41" and merged[1].ratingKey = "42" and merged[2].ratingKey = "1")
 end sub
 

@@ -64,6 +64,18 @@ object SearchResults {
     fun merge(collections: List<Metadata>, items: List<Metadata>): List<Metadata> =
         (collections + items.sortedBy { it.type != "collection" }).distinctBy { it.ratingKey }
 
+    /**
+     * Gives each title the name of the library it's in, from [libraries] by its section ID,
+     * when the server's answer didn't include the name.
+     */
+    fun withLibraryNames(items: List<Metadata>, libraries: List<Directory>): List<Metadata> {
+        val names = libraries.associate { it.key to it.title }
+        return items.map { m ->
+            if (!m.librarySectionTitle.isNullOrBlank()) m
+            else names[m.librarySectionID?.toString()]?.let { m.copy(librarySectionTitle = it) } ?: m
+        }
+    }
+
     /** Which of Plex's two searches gave a server's answer; asked first next time. */
     enum class Mode { HUB, LIBRARY }
 

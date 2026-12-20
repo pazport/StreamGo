@@ -4,6 +4,6 @@
     <children>
         <MiniKeyboard id="keyboard" translation="[90, 180]" />
         <MarkupGrid id="grid" translation="[700, 180]" itemComponentName="PosterItem" numColumns="5"
-            numRows="2" itemSize="[200, 368]" itemSpacing="[24, 36]" drawFocusFeedback="false" />
+            numRows="2" itemSize="[200, 394]" itemSpacing="[24, 30]" drawFocusFeedback="false" />
     </children>
 </component>

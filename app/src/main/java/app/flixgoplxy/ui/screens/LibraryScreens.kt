@@ -588,7 +588,7 @@ private fun SearchHits(all: List<SearchResults.ServerHits>, query: String, onOpe
                     }
                 }
             }
-            items(hits.items, key = { "${hits.id}-${it.ratingKey}" }) { m -> PosterCard(m, { onOpen(hits, m) }, width = null) }
+            items(hits.items, key = { "${hits.id}-${it.ratingKey}" }) { m -> PosterCard(m, { onOpen(hits, m) }, width = null, library = m.librarySectionTitle) }
         }
     }
 }

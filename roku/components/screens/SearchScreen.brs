@@ -184,6 +184,7 @@ sub findCollections(i as integer)
         id = "c" + m.seq.ToStr()
         m.reqs[id] = { q: m.gen, i: i }
         col.pending = col.pending + 1
+        m.reqs[id].section = key
         url = withQuery(srv.uri + "/library/sections/" + key + "/all", [["type", 18], ["title", m.query]])
         startRequest({ url: url, headers: plexHeaders(appClientId(), srv.token), parse: "json", id: id }, "onCollections")
     end for
@@ -196,13 +197,21 @@ sub onLibraries(event as object)
     if info = invalid then return
     m.reqs.Delete(r.id)
     libs = []
+    names = {}
     if r.ok and r.json <> invalid and r.json.MediaContainer <> invalid and r.json.MediaContainer.Directory <> invalid
         for each d in r.json.MediaContainer.Directory
             t = strOr(d.type, "")
-            if t = "movie" or t = "show" then libs.Push(strOr(d.key, ""))
+            if t = "movie" or t = "show"
+                libs.Push(strOr(d.key, ""))
+                names[strOr(d.key, "")] = strOr(d.title, "")
+            end if
         end for
     end if
-    if r.ok then m.libs[m.servers[info.i].uri] = libs
+    if m.libNames = invalid then m.libNames = {}
+    if r.ok
+        m.libs[m.servers[info.i].uri] = libs
+        m.libNames[m.servers[info.i].uri] = names
+    end if
     if info.q <> m.gen then return
     if r.ok
         findCollections(info.i)
@@ -220,7 +229,10 @@ sub onCollections(event as object)
     col = m.cols[info.i]
     if r.ok
         for each it in searchItemsOf(r.json)
-            if strOr(it.type, "") = "collection" then col.items.Push(it)
+            if strOr(it.type, "") = "collection"
+                if it.librarySectionID = invalid then it.librarySectionID = info.section
+                col.items.Push(it)
+            end if
         end for
     end if
     col.pending = col.pending - 1
@@ -253,7 +265,9 @@ sub showResults()
                     n.subtitle = "on " + srv.name
                     if strOr(it.type, "") = "collection" then n.subtitle = "Collection · on " + srv.name
                 end if
-                n.addFields({ serverIndex: i })
+                names = invalid
+                if m.libNames <> invalid then names = m.libNames[srv.uri]
+                n.addFields({ serverIndex: i, library: libraryNameOf(it, names) })
                 root.appendChild(n)
             end for
         end if

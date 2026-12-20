@@ -929,6 +929,17 @@ sub addSearchItems(found as object, v as dynamic)
     end if
 end sub
 
+' The library a search result is in: the server's own name for it, or else its section ID
+' looked up in [names] (section key -> library title). "" when neither is known.
+function libraryNameOf(it as object, names as dynamic) as string
+    n = strOr(it.librarySectionTitle, "")
+    if n <> "" then return n
+    if names = invalid or it.librarySectionID = invalid then return ""
+    key = it.librarySectionID
+    if type(key) <> "roString" and type(key) <> "String" then key = Int(numOr(key, 0)).ToStr()
+    return strOr(names[key], "")
+end function
+
 ' Collections first (they're few and easy to miss among episodes), then the rest, each once.
 function mergeCollections(cols as object, items as object) as object
     out = []

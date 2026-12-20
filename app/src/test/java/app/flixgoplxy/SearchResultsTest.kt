@@ -1,5 +1,6 @@
 package app.flixgoplxy
 
+import app.flixgoplxy.data.Directory
 import app.flixgoplxy.data.PlexClient
 import app.flixgoplxy.data.Metadata
 import app.flixgoplxy.data.SearchResults
@@ -82,5 +83,16 @@ class SearchResultsTest {
         val col = Metadata(ratingKey = "41", type = "collection")
         val other = Metadata(ratingKey = "42", type = "collection")
         assertEquals(listOf("41", "42", "1"), SearchResults.merge(listOf(col), listOf(movie, other, col)).map { it.ratingKey })
+    }
+
+    @Test
+    fun libraryNames() {
+        val body = """{"MediaContainer":{"Hub":[{"type":"movie","Metadata":[
+            {"ratingKey":"1","type":"movie","title":"The Grinch","librarySectionID":1,"librarySectionTitle":"Kids Movies"},
+            {"ratingKey":"2","type":"movie","title":"How the Grinch Stole Christmas","librarySectionID":2}]}]}}"""
+        val libs = listOf(Directory(key = "1", title = "Movies"), Directory(key = "2", title = "4K Movies"))
+        val named = SearchResults.withLibraryNames(SearchResults.parse(json, body) + Metadata(ratingKey = "3", type = "episode"), libs)
+        // The server's own name wins; a missing one comes from the section ID; none stays none.
+        assertEquals(listOf("Kids Movies", "4K Movies", null), named.map { it.librarySectionTitle })
     }
 }

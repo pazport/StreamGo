@@ -109,6 +109,8 @@ data class Metadata(
     /** Release date, "1975-12-17". */
     val originallyAvailableAt: String? = null,
     val librarySectionID: Int? = null,
+    /** The library it's in, e.g. "Movies" (search results fill it in when the server leaves it out). */
+    val librarySectionTitle: String? = null,
     /** Where [rating] / [audienceRating] come from, e.g. "rottentomatoes://image.rating.ripe". */
     val ratingImage: String? = null,
     val audienceRatingImage: String? = null,

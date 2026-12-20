@@ -335,7 +335,7 @@ fun PrefetchPosters(items: List<Metadata>) {
 }
 
 @Composable
-fun PosterCard(item: Metadata, onClick: () -> Unit, width: Dp? = 116.dp, modifier: Modifier = Modifier, subtitle: String? = item.subtitle) {
+fun PosterCard(item: Metadata, onClick: () -> Unit, width: Dp? = 116.dp, modifier: Modifier = Modifier, subtitle: String? = item.subtitle, library: String? = null) {
     Column(if (width != null) modifier.width(width) else modifier.fillMaxWidth()) {
         val info = rememberPosterInfo(item)
         FocusCard(onClick, onLongClick = info.onLongClick, onFocus = info.onFocus) {
@@ -354,6 +354,9 @@ fun PosterCard(item: Metadata, onClick: () -> Unit, width: Dp? = 116.dp, modifie
         Text(item.displayTitle, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         subtitle?.let {
             Text(it, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        library?.let {
+            Text(it, style = MaterialTheme.typography.labelSmall, color = Flix.TextSecondary.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

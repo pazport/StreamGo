@@ -598,8 +598,14 @@ class PlexClient(val http: OkHttpClient) {
         val cols = collections.await()
         // A server whose searches both failed but whose collections answered still counts as found.
         val found = if (answer.isFailure && cols.isNotEmpty()) SearchResults.Answer(emptyList(), null) else answer.getOrThrow()
-        found.copy(items = SearchResults.merge(cols, found.items))
+        val libs = runCatching { cachedSections(server) }.getOrDefault(emptyList())
+        found.copy(items = SearchResults.withLibraryNames(SearchResults.merge(cols, found.items), libs))
     }
+
+    /** The server's movie and TV libraries, remembered for 10 minutes. */
+    private suspend fun cachedSections(server: Server): List<Directory> =
+        sectionsCache[server.uri]?.takeIf { System.currentTimeMillis() - it.first < 10 * 60_000 }?.second
+            ?: sections(server).also { sectionsCache[server.uri] = System.currentTimeMillis() to it }
 
     /**
      * Collections whose title contains [query], from every movie and TV library on [server]
@@ -608,13 +614,13 @@ class PlexClient(val http: OkHttpClient) {
     suspend fun searchCollections(server: Server, query: String): List<Metadata> = coroutineScope {
         val q = Uri.encode(query)
         val headers = plexHeaders(server.clientId, server.token)
-        val libs = sectionsCache[server.uri]?.takeIf { System.currentTimeMillis() - it.first < 10 * 60_000 }?.second
-            ?: sections(server).also { sectionsCache[server.uri] = System.currentTimeMillis() to it }
+        val libs = cachedSections(server)
         libs.map { section ->
             async {
                 runCatching {
                     SearchResults.parse(json, call(request("${server.uri}/library/sections/${section.key}/all?type=18&title=$q", headers).build()))
                         .filter { it.type == "collection" }
+                        .map { it.copy(librarySectionTitle = it.librarySectionTitle ?: section.title) }
                 }.getOrDefault(emptyList())
             }
         }.awaitAll().flatten()
