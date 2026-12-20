@@ -65,7 +65,7 @@ fun Modifier.cardFinish(focused: Boolean): Modifier {
     val p = Flix.palette
     val shape = RoundedCornerShape(p.cardRadius)
     return this
-        .then(if (focused && p.glow) Modifier.shadow(14.dp, shape, ambientColor = p.primary, spotColor = p.primary) else Modifier)
+        .then(if (focused && p.glow && !Flix.lowEnd) Modifier.shadow(14.dp, shape, ambientColor = p.primary, spotColor = p.primary) else Modifier)
         .clip(shape)
         .drawWithContent {
             drawContent()

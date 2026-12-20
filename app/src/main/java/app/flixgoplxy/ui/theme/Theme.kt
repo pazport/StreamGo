@@ -126,6 +126,12 @@ object Themes {
 object Flix {
     var palette by mutableStateOf(Themes.MidnightGlass)
 
+    /**
+     * A device with little memory (Fire TV Stick, Stick Lite, older boxes): heavier effects
+     * (focus glow shadows, image fades) are left out so scrolling stays smooth. Set on start.
+     */
+    var lowEnd = false
+
     val Background get() = palette.background
     val Surface get() = palette.surface
     val SurfaceHigh get() = palette.surfaceHigh

@@ -280,6 +280,7 @@ class FlixApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        app.flixgoplxy.ui.theme.Flix.lowEnd = isLowEndDevice()
         appScope.launch { refreshConnection() }
         watchNetwork()
         plex.attachArtCache(java.io.File(filesDir, "online-artwork.json"))
@@ -323,11 +324,20 @@ class FlixApp : Application(), ImageLoaderFactory {
                     )
                 }.build()
             }
-            .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.2).build() }
+            .memoryCache { MemoryCache.Builder(this).maxSizePercent(if (isLowEndDevice()) 0.15 else 0.2).build() }
             .diskCache { DiskCache.Builder().directory(cacheDir.resolve("images")).maxSizeBytes(256L * 1024 * 1024).build() }
             .respectCacheHeaders(false)
-            .crossfade(true)
+            // Slower devices: no fade-in, and posters in 16-bit colour (half the memory, faster to draw).
+            .crossfade(!isLowEndDevice())
+            .allowRgb565(isLowEndDevice())
             .build()
+
+    /** Under about 1.8 GB of memory, or Android's own low-memory flag: see [app.flixgoplxy.ui.theme.Flix.lowEnd]. */
+    fun isLowEndDevice(): Boolean = runCatching {
+        val am = getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val info = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+        am.isLowRamDevice || info.totalMem < 1_800L * 1024 * 1024
+    }.getOrDefault(false)
 
     /** (server id, its local-network address), found on start; see [streamServer]. */
     @Volatile var localAddress: Pair<String, String>? = null

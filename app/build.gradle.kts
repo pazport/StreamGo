@@ -62,7 +62,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Optimised: Compose runs far smoother on slower TV sticks with R8 on.
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             val release = signingConfigs.getByName("release")
             signingConfig = if (release.storeFile != null) release else signingConfigs.getByName("debug")
         }
