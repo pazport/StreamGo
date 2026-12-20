@@ -58,6 +58,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import app.flixgoplxy.ui.theme.Flix
 import app.flixgoplxy.ui.components.PrimaryButton
@@ -308,14 +316,47 @@ private fun SettingSlider(
     onCommit: (Float) -> Unit,
 ) {
     var local by remember(value) { mutableFloatStateOf(value) }
-    Column(Modifier.padding(vertical = 6.dp)) {
+    // TV remotes: the whole row takes focus (with a highlight), and left/right move it a step.
+    // The slider itself only handles touch, so focus never gets stuck inside it.
+    val step = (range.endInclusive - range.start) / (steps + 1)
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+    Column(
+        Modifier
+            .padding(vertical = 4.dp)
+            .clip(shape)
+            .then(if (focused) Modifier.border(2.dp, Flix.Accent, shape).background(Flix.Primary.copy(alpha = 0.08f)) else Modifier)
+            .onPreviewKeyEvent { e ->
+                val dir = when (e.key) {
+                    Key.DirectionLeft -> -1
+                    Key.DirectionRight -> 1
+                    else -> 0
+                }
+                if (dir == 0) return@onPreviewKeyEvent false
+                if (e.type == KeyEventType.KeyDown) {
+                    val next = (local + dir * step).coerceIn(range.start, range.endInclusive)
+                    if (next != local) {
+                        local = next
+                        onCommit(next)
+                    }
+                }
+                true
+            }
+            .focusable(interactionSource = interaction)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
         Text("$title: ${valueLabel(local)}", style = MaterialTheme.typography.titleMedium)
         Slider(
             value = local, onValueChange = { local = it }, onValueChangeFinished = { onCommit(local) },
             valueRange = range, steps = steps,
             colors = SliderDefaults.colors(thumbColor = Flix.Primary, activeTrackColor = Flix.Primary),
+            modifier = Modifier.focusProperties { canFocus = false },
         )
-        Text(help, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+        Text(
+            if (focused) "$help  ◀ ▶ to change" else help,
+            style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary,
+        )
     }
 }
 
