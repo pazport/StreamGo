@@ -141,6 +141,9 @@ fun SettingsScreen(onChangeServer: () -> Unit, onSignOut: () -> Unit) {
         SwitchRow("Always play the original file", settings.forceOriginal) { scope.launch { app.settings.setForceOriginal(it) } }
         Text("Never ask the server to convert, even if this device has trouble with the file. If it can't be played here (and mpv can't either), you get a message instead.",
             style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+        SwitchRow("4K this device can't play: convert to 1080p", settings.convertTooBig) { scope.launch { app.settings.setConvertTooBig(it) } }
+        Text("When this device has no hardware decoder for a 4K file, the server sends it in 1080p so it plays smoothly, even with \"Always play the original file\" on. Everything else still plays as the original.",
+            style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
         SwitchRow("Keep original audio", settings.keepAudio) { scope.launch { app.settings.setKeepAudio(it) } }
         Text("When the server converts the video (a lower quality, or a file this device can't play), the audio is copied exactly as it is, so Dolby, DTS and Atmos stay intact. Audio this device can't play goes to mpv instead of being converted.",
             style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)

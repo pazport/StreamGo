@@ -261,10 +261,11 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
         if (hwdec.isNotEmpty() && hwdec != "no") return
         val ratingKey = intent.getStringExtra(EXTRA_RATING_KEY) ?: return
         val s = settings
-        val serverMayConvert = s != null && !s.forceOriginal && s.autoFallback && intent.getStringExtra(EXTRA_LOCAL_FILE) == null
+        val serverMayConvert = s != null && intent.getStringExtra(EXTRA_LOCAL_FILE) == null &&
+            ((!s.forceOriginal && s.autoFallback) || s.convertTooBig)
         if (!intent.getBooleanExtra(EXTRA_SOFTWARE_OK, true) && serverMayConvert) {
             // Too big to decode on the processor without stuttering: let the server convert it.
-            handOver("no hardware decoder for this video")
+            handOver("no hardware decoder for this 4K video", tooBig = true)
             return
         }
         // Otherwise (the original file is wanted, or it's small enough) mpv decodes it on the
@@ -532,14 +533,14 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
     }
 
     /** mpv can't play it: carry on in the main player with the server converting. */
-    private fun handOver(why: String) {
+    private fun handOver(why: String, tooBig: Boolean = false) {
         if (finishing) return
         finishing = true
         Diagnostics.record("mpv fallback", why)
         val ratingKey = intent.getStringExtra(EXTRA_RATING_KEY) ?: return finish()
         val pos = (timePos * 1000).toLong().takeIf { it > 0 } ?: intent.getLongExtra(EXTRA_POSITION, 0L)
         val s = settings
-        if (s != null && (s.forceOriginal || !s.autoFallback) && intent.getStringExtra(EXTRA_LOCAL_FILE) == null) {
+        if (s != null && (s.forceOriginal || !s.autoFallback) && !(tooBig && s.convertTooBig) && intent.getStringExtra(EXTRA_LOCAL_FILE) == null) {
             stats.visibility = View.VISIBLE
             controls.infoShown = true
             gaveUp = true

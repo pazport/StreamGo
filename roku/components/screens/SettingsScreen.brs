@@ -32,6 +32,7 @@ sub build(focusId as string)
     addHeading("Playback")
     addChips("quality", "Quality", m.qualities, "Original plays the file directly. Lower settings ask the server to convert it to that bitrate. You can still change it for one video from the player's settings.")
     addSwitch("forceOriginal", "Always play the original file", "Never ask the server to convert, even if this Roku has trouble with the file. If it can't be played here, you get a message instead.")
+    addSwitch("convertTooBig", "4K this Roku can't play: convert to 1080p", "When this Roku can't play a 4K file, the server sends it in 1080p, even with ""Always play the original file"" on. Everything else still plays as the original.")
     addSwitch("keepAudio", "Keep original audio", "When the server converts the video (a lower quality, or a file this Roku can't play), the audio is copied exactly as it is, so Dolby, DTS and Atmos stay intact.")
     addSwitch("localStream", "Use your local network", "When this Roku is on the same network as the server, videos, pictures and information come straight from the server's local address instead of going out to your domain and back, so everything loads and starts much faster. If that address doesn't work, the usual one is used.")
 
@@ -236,7 +237,7 @@ end sub
 
 function settingOn(key as string) as boolean
     def = "0"
-    if key = "localStream" or key = "autoUpdate" or key = "posterInfo" then def = "1"
+    if key = "localStream" or key = "autoUpdate" or key = "posterInfo" or key = "convertTooBig" then def = "1"
     return regRead(key, def) = "1"
 end function
 

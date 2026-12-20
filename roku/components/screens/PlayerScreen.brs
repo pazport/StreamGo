@@ -96,6 +96,8 @@ sub start()
     m.keepAudio = regRead("keepAudio", "0") = "1"
     m.quality = m.global.quality
     if m.forceOriginal then m.quality = 0
+    ' 4K this Roku can't play: 1080p from the server, even with the original file forced.
+    m.convertTooBig = regRead("convertTooBig", "1") = "1"
     m.autoPlay = regRead("autoPlay", "1") = "1"
     loadItem(m.top.params.ratingKey, isTrue(m.top.params.fromStart))
 end sub
@@ -204,6 +206,10 @@ function chooseMode() as string
     m.why = ""
     if fmt <> "" and videoOk and audioOk then return "direct"
     if m.forceOriginal
+        if not videoOk and m.convertTooBig and isAbove1080(m.media)
+            m.why = "4K this Roku can't play, so 1080p from the server"
+            return "all"
+        end if
         m.why = "original file kept by your settings"
         return "direct"
     end if
@@ -312,6 +318,7 @@ sub onWatch()
     else if m.mode = "audio" and not m.forceOriginal
         nextMode = "all"
     end if
+    if tooBigToKeep() then nextMode = "all"
     pct = m.lastPct
     if pct < 0 then pct = 0
     recordError("Playback " + displayTitle(m.item), "Loading stopped at " + pct.ToStr() + "% (" + m.mode + ")")
@@ -356,6 +363,12 @@ sub checkRebuffering()
     m.loadingText.text = "Lowering quality"
     play(Int(m.position))
 end sub
+
+' The original file is forced, but it's 4K this Roku isn't managing: 1080p from the server
+' is allowed (Settings: "4K this Roku can't play: convert to 1080p").
+function tooBigToKeep() as boolean
+    return m.forceOriginal and m.convertTooBig = true and (m.mode = "direct" or m.mode = "copy") and isAbove1080(m.media)
+end function
 
 ' Roku counts the buffer up to the start (and after running dry) in bufferingStatus.
 sub onBuffering()
@@ -410,6 +423,7 @@ sub onState()
         else if m.mode = "audio"
             nextMode = "all"
         end if
+        if tooBigToKeep() then nextMode = "all"
         if nextMode <> ""
             m.why = "playback failed (" + strOr(m.video.errorMsg, "error") + ")"
             m.mode = nextMode

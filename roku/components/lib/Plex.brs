@@ -1725,3 +1725,12 @@ function rebufferedTooOften(stops as object, nowS as integer, times = 3 as integ
     end while
     return stops.Count() >= times
 end function
+
+' Whether the video is bigger than 1080p (4K), from Plex's media info.
+function isAbove1080(media as dynamic) as boolean
+    if media = invalid then return false
+    h = Int(numOr(media.height, 0))
+    if h > 1088 then return true
+    r = LCase(strOr(media.videoResolution, ""))
+    return r = "4k" or r = "2160" or r = "1440"
+end function

@@ -46,6 +46,8 @@ data class AppSettings(
     val useMpv: Boolean = true,
     /** Always play the original file: the server never converts, whatever the quality setting. */
     val forceOriginal: Boolean = false,
+    /** 4K (above 1080p) this device can't decode in hardware: the server sends 1080p, even with [forceOriginal]. */
+    val convertTooBig: Boolean = true,
     /** When the server converts the video, copy the audio exactly as it is (Dolby, DTS, Atmos). */
     val keepAudio: Boolean = false,
     /** Stream videos from the server's local-network address when it has one that answers. */
@@ -83,6 +85,7 @@ class SettingsStore(private val context: Context) {
         val audioPassthrough = androidx.datastore.preferences.core.booleanPreferencesKey("audio_passthrough")
         val autoFallback = androidx.datastore.preferences.core.booleanPreferencesKey("auto_fallback")
         val forceOriginal = androidx.datastore.preferences.core.booleanPreferencesKey("force_original")
+        val convertTooBig = androidx.datastore.preferences.core.booleanPreferencesKey("convert_too_big")
         val keepAudio = androidx.datastore.preferences.core.booleanPreferencesKey("keep_original_audio")
         val localStreaming = androidx.datastore.preferences.core.booleanPreferencesKey("local_streaming")
         val posterInfo = androidx.datastore.preferences.core.booleanPreferencesKey("poster_info")
@@ -122,6 +125,7 @@ class SettingsStore(private val context: Context) {
             player = p[Keys.player] ?: "auto",
             useMpv = p[Keys.useMpv] ?: true,
             forceOriginal = p[Keys.forceOriginal] ?: false,
+            convertTooBig = p[Keys.convertTooBig] ?: true,
             keepAudio = p[Keys.keepAudio] ?: false,
             localStreaming = p[Keys.localStreaming] ?: true,
             posterInfo = p[Keys.posterInfo] ?: true,
@@ -174,6 +178,7 @@ class SettingsStore(private val context: Context) {
     suspend fun resetLibraryOrder(serverId: String?) = context.dataStore.edit { it.remove(libraryOrderKey(serverId)) }
 
     suspend fun setForceOriginal(on: Boolean) = context.dataStore.edit { it[Keys.forceOriginal] = on }
+    suspend fun setConvertTooBig(on: Boolean) = context.dataStore.edit { it[Keys.convertTooBig] = on }
     suspend fun setKeepAudio(on: Boolean) = context.dataStore.edit { it[Keys.keepAudio] = on }
     suspend fun setLocalStreaming(on: Boolean) = context.dataStore.edit { it[Keys.localStreaming] = on }
     suspend fun setPosterInfo(on: Boolean) = context.dataStore.edit { it[Keys.posterInfo] = on }

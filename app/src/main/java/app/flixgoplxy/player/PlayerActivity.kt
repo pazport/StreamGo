@@ -95,6 +95,8 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
     @Volatile private var videoDecoder: String? = null
     private val stall = StallDetector()
     private val rebuffers = RebufferWatch()
+    /** The video is above 1080p and this device has no hardware decoder for it. */
+    private var tooBig = false
     /** Where to start the disk buffer from once the first frame shows; null when not waiting. */
     private var readAheadFrom: Long? = null
 
@@ -283,6 +285,7 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
                 if (VideoDecoders.isSoftware(decoderName) && v != null && mode == PlaybackMode.DIRECT &&
                     !MpvConfig.worthTrying(hardwareDecoder = false, width = v.width, height = v.height)) {
                     val why = "no hardware decoder for ${v.width}x${v.height} here ($decoderName decodes on the processor)"
+                    tooBig = true
                     playerView.post { if (mode == PlaybackMode.DIRECT) fallBack(PlaybackMode.CONVERT_ALL to why) }
                 }
             }
@@ -696,6 +699,8 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
      */
     private fun canConvert(next: PlaybackMode): Boolean {
         val s = settings ?: return false
+        // 4K this device can't decode: converting to 1080p is allowed even with the original forced.
+        if (tooBig && s.convertTooBig && next == PlaybackMode.CONVERT_ALL && intent.getStringExtra(EXTRA_LOCAL_FILE) == null) return true
         if (!s.autoFallback || s.forceOriginal || intent.getStringExtra(EXTRA_LOCAL_FILE) != null) return false
         return !(next == PlaybackMode.CONVERT_AUDIO && s.keepAudio)
     }
@@ -728,6 +733,7 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
             val h = meta.media.firstOrNull()?.height ?: 0
             // A hardware decoder that can take this size (many only go up to 1080p).
             val direct = !dolbyVision && mime != null && MpvConfig.hasHardwareDecoder(mime, w, h)
+            if (!direct && !MpvConfig.worthTrying(false, w, h)) tooBig = true
             if (!direct && !MpvConfig.worthTrying(false, w, h) && canConvert(PlaybackMode.CONVERT_ALL)) {
                 // mpv would decode 4K on the processor (slow): the built-in player and the server do better.
                 Diagnostics.record("Video player", "mpv has no hardware decoder for ${w}x$h here; playing in StreamGo")
@@ -799,6 +805,7 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
         val h = video?.height ?: 0
         val hardware = video?.sampleMimeType?.let { MpvConfig.hasHardwareDecoder(it, w, h) } == true
         if (!direct && !MpvConfig.worthTrying(hardware, w, h)) {
+            tooBig = true
             // e.g. 4K on a 1080p-only Fire TV Stick: the server's 1080p version plays smoothly.
             Diagnostics.record("Playback", "No hardware decoder for ${w}x$h here; the server converts it instead of mpv")
             return false
