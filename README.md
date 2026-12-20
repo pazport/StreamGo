@@ -79,24 +79,66 @@ Google TV hides the setting until developer mode is on:
 ### Roku (Roku players, Roku Streaming Sticks, Roku TVs from TCL, Hisense and others)
 
 Roku has no APKs; the Roku channel is installed as a developer channel from a computer, phone
-or tablet on the same home network.
+or tablet on the same home network. You need two things first: the Roku's **IP address** and
+**developer mode** turned on.
 
-1. **Turn on developer mode.** On the Roku remote press:
-   **Home ×3, Up ×2, Right, Left, Right, Left, Right**.
-   A Developer Settings screen appears. Note the address it shows (for example
-   `http://192.168.1.50`), select **Enable installer and restart**, accept the agreement, choose a
-   **password** and let the Roku restart.
-2. **Download the Roku zip** (don't unzip it): use the Roku download link above on a computer,
+#### Find your Roku's IP address
+
+On the Roku, go to **Settings → Network → About**. The **IP address** is listed there, for
+example `192.168.1.50`. Write it down; you'll use it below.
+
+The address can change when the Roku or your router restarts. To stop that, give the Roku a fixed
+(reserved) address in your router's settings, usually under DHCP or LAN.
+
+#### Turn on developer mode
+
+1. On the Roku remote, press, in order:
+   **Home** 3 times, **Up** 2 times, then **Right, Left, Right, Left, Right**.
+   Press them steadily, not too fast. If nothing happens, press Home and try again.
+2. The **Developer Settings** screen opens. It also shows the Roku's address (for example
+   `http://192.168.1.50`).
+3. Select **Enable installer and restart**.
+4. Scroll through the developer agreement and select **I Agree**.
+5. Choose a **developer password** and write it down. The user name is always **rokudev**.
+6. The Roku restarts. Developer mode stays on after restarts; you only do this once.
+
+Forgot the password? Do the button sequence again and choose **Change password**.
+
+#### Install the channel from a browser
+
+1. **Download the Roku zip** (don't unzip it): use the Roku download link above on a computer,
    or scan the Roku QR code above with a phone.
-3. **Open the Roku's installer:** on the same computer or phone, type the Roku's address in a
-   browser. Sign in with user name **rokudev** and the password you chose.
-4. Select **Upload**, pick `StreamGo-Roku.zip` (on a phone it's in Downloads), then select
-   **Install with zip**. The channel
-   opens on the TV straight away and appears on the Roku home screen.
+2. **Open the Roku's installer:** on the same computer or phone, type the Roku's address in a
+   browser, e.g. `http://192.168.1.50`. Sign in with user name **rokudev** and your developer
+   password.
+3. Select **Upload**, pick `StreamGo-Roku.zip` (on a phone it's in Downloads), then select
+   **Install with zip**. The channel opens on the TV straight away and appears on the Roku home
+   screen.
 
-To update, download the newer zip and do steps 3–4 again (the button says **Replace with
+To update, download the newer zip and do steps 2–3 again (the button says **Replace with
 zip**). A Roku keeps one developer channel at a time; it stays after restarts but is removed by
-a factory reset. If you forget the Roku's address: Settings → Network → About.
+a factory reset.
+
+#### Install or update from a Windows PC with one command
+
+This downloads the newest Roku zip and installs it on the Roku in one go. Open **PowerShell**
+(Start menu → type `powershell`), paste the line below, change `192.168.1.50` to your Roku's IP
+address and `yourpassword` to your developer password, then press Enter:
+
+```powershell
+$ip = "192.168.1.50"; $pw = "yourpassword"; $zip = "$env:TEMP\StreamGo-Roku.zip"; curl.exe -fL -o $zip "https://github.com/pazport/StreamGo/releases/latest/download/StreamGo-Roku.zip"; curl.exe -sS --digest -u "rokudev:$pw" -F "mysubmit=Install" -F "archive=@$zip;type=application/zip" "http://$ip/plugin_install" | Select-String -Pattern "Install Success|Identical|Failure|Error"; Remove-Item $zip
+```
+
+What it prints:
+
+- **Install Success**: installed; the channel opens on the TV.
+- **Identical**: the Roku already has this version; nothing to do.
+- **Failure** or **Error**: it didn't install; the line says why.
+- Nothing at all: the install didn't happen. Check the IP address, the developer password, that
+  the Roku is on with developer mode enabled, and that the PC is on the same network.
+
+Run the same line again any time to update. To have it done automatically every night, use the
+updater below.
 
 #### Automatic Roku updates
 
