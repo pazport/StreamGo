@@ -47,9 +47,11 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
         private const val EXTRA_LOCAL_FILE = "localFile"
         private const val EXTRA_DOLBY_VISION = "dolbyVision"
         private const val EXTRA_DIRECT = "direct"
+        private const val EXTRA_SOFTWARE_OK = "softwareOk"
 
         /** [direct]: the video has a hardware decoder; see [MpvConfig.videoOutput]. */
-        fun intent(context: Context, ratingKey: String, positionMs: Long, reason: String, localFile: File?, dolbyVision: Boolean, direct: Boolean) =
+        /** [softwareOk]: false when the video is too big for mpv to decode smoothly on the CPU. */
+        fun intent(context: Context, ratingKey: String, positionMs: Long, reason: String, localFile: File?, dolbyVision: Boolean, direct: Boolean, softwareOk: Boolean = true) =
             Intent(context, MpvPlayerActivity::class.java)
                 .putExtra(EXTRA_RATING_KEY, ratingKey)
                 .putExtra(EXTRA_POSITION, positionMs)
@@ -57,6 +59,7 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
                 .putExtra(EXTRA_LOCAL_FILE, localFile?.absolutePath)
                 .putExtra(EXTRA_DOLBY_VISION, dolbyVision)
                 .putExtra(EXTRA_DIRECT, direct)
+                .putExtra(EXTRA_SOFTWARE_OK, softwareOk)
     }
 
     private var mpv: MPVLib? = null
@@ -256,6 +259,11 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
         if (!fileLoaded || videoCodec.isEmpty() || timePos < 2.0) return
         if (hwdec.isNotEmpty() && hwdec != "no") return
         val ratingKey = intent.getStringExtra(EXTRA_RATING_KEY) ?: return
+        if (!intent.getBooleanExtra(EXTRA_SOFTWARE_OK, true)) {
+            // Too big to decode on the CPU without stuttering: let the server convert it.
+            handOver("no hardware decoder for this video")
+            return
+        }
         finishing = true
         Diagnostics.record("mpv", "Hardware decoder didn't start for $videoCodec; mpv decodes it instead")
         report("stopped")
