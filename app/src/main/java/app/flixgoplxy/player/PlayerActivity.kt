@@ -277,6 +277,14 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
             }
             override fun onVideoDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
                 videoDecoder = decoderName
+                // Video above 1080p on a software decoder can't keep up on a TV device: the
+                // server's 1080p version plays smoothly instead.
+                val v = p.videoFormat
+                if (VideoDecoders.isSoftware(decoderName) && v != null && mode == PlaybackMode.DIRECT &&
+                    !MpvConfig.worthTrying(hardwareDecoder = false, width = v.width, height = v.height)) {
+                    val why = "no hardware decoder for ${v.width}x${v.height} here ($decoderName decodes on the processor)"
+                    playerView.post { if (mode == PlaybackMode.DIRECT) fallBack(PlaybackMode.CONVERT_ALL to why) }
+                }
             }
             override fun onAudioDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
                 audioDecoder = decoderName

@@ -49,6 +49,10 @@ class StallDetectorTest {
         assertTrue(VideoDecoders.isSoftware("c2.android.hevc.decoder"))
         assertTrue(VideoDecoders.isSoftware("OMX.google.h264.decoder"))
         assertFalse(VideoDecoders.isSoftware("c2.amlogic.hevc.decoder"))
+        assertTrue(VideoDecoders.isSoftware("OMX.ffmpeg.hevc.decoder"))
+        assertTrue(VideoDecoders.isSoftware("c2.ffmpeg.hevc.decoder"))
+        assertFalse(VideoDecoders.isSoftware("OMX.MTK.VIDEO.DECODER.HEVC"))
+        assertFalse(VideoDecoders.isSoftware("OMX.amlogic.hevc.decoder.awesome2"))
         assertFalse(VideoDecoders.isSoftware("OMX.MTK.VIDEO.DECODER.HEVC"))
     }
 

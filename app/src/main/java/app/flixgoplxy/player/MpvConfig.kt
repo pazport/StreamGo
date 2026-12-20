@@ -81,8 +81,7 @@ object MpvConfig {
     fun hasHardwareDecoder(mime: String, width: Int = 0, height: Int = 0): Boolean = runCatching {
         android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
             !info.isEncoder && info.supportedTypes.any { it.equals(mime, ignoreCase = true) } &&
-                (if (Build.VERSION.SDK_INT >= 29) info.isHardwareAccelerated
-                else !info.name.startsWith("OMX.google.", true) && !info.name.startsWith("c2.android.", true)) &&
+                (Build.VERSION.SDK_INT < 29 || info.isHardwareAccelerated) && !VideoDecoders.isSoftware(info.name) &&
                 (width <= 0 || height <= 0 || runCatching {
                     val caps = info.getCapabilitiesForType(info.supportedTypes.first { it.equals(mime, ignoreCase = true) }).videoCapabilities
                     caps == null || caps.isSizeSupported(width, height) || caps.isSizeSupported(height, width)

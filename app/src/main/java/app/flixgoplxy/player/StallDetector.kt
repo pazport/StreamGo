@@ -43,8 +43,11 @@ object VideoDecoders {
     /** Names Android gives its software (CPU) video decoders. */
     fun isSoftware(name: String): Boolean {
         val n = name.lowercase()
+        // "OMX.ffmpeg.*" / "c2.ffmpeg.*": FFmpeg on the CPU, which some TV boxes list among
+        // their system decoders (and may even flag as hardware).
         return n.startsWith("omx.google.") || n.startsWith("c2.android.") || n.contains(".sw.") ||
-            n.startsWith("ffmpeg") || n.startsWith("libvpx") || n.startsWith("libgav1")
+            n.contains("ffmpeg") || n.startsWith("libvpx") || n.startsWith("libgav1") ||
+            n.startsWith("omx.sw.") || n.contains("avcodec")
     }
 }
 
