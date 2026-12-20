@@ -114,6 +114,9 @@ fun SettingsScreen(onChangeServer: () -> Unit, onSignOut: () -> Unit) {
         SwitchRow("Disk buffer for 4K", settings.diskBuffer) { scope.launch { app.settings.setDiskBuffer(it) } }
         Text("Downloads the buffer-ahead target to storage, so high-bitrate 4K still gets the full time ahead.",
             style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+        SwitchRow("Match frame rate", settings.matchFrameRate) { scope.launch { app.settings.setMatchFrameRate(it) } }
+        Text("Switches the TV to the video's frame rate while playing (films at 24 Hz), so motion is smooth instead of juddering. On Fire TV, also turn on Settings → Display & Sounds → Display → Match Original Frame Rate. The screen may go dark for a moment as it switches.",
+            style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
         SwitchRow("Audio passthrough", settings.audioPassthrough) { scope.launch { app.settings.setAudioPassthrough(it) } }
         Text("Sends Dolby (incl. Atmos, TrueHD) and DTS undecoded to a TV, soundbar or receiver that supports them.",
             style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)

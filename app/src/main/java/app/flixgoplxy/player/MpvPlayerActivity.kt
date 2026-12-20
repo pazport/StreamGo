@@ -205,6 +205,7 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
         listOf(
             "time-pos" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE,
             "duration" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE,
+            "container-fps" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE,
             "demuxer-cache-duration" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE,
             "pause" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
             "paused-for-cache" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
@@ -329,6 +330,10 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
             "time-pos" -> timePos = value
             "duration" -> duration = value
             "demuxer-cache-duration" -> cacheSecs = value
+            "container-fps" -> if (settings?.matchFrameRate == true && value > 0) {
+                val fps = value.toFloat()
+                runOnUiThread { FrameRateMatch.apply(this, fps) }
+            }
         }
     }
 

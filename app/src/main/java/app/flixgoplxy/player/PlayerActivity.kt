@@ -269,6 +269,9 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
             }
         })
         p.addAnalyticsListener(object : AnalyticsListener {
+            override fun onVideoInputFormatChanged(eventTime: AnalyticsListener.EventTime, format: Format, decoderReuseEvaluation: DecoderReuseEvaluation?) {
+                if (settings?.matchFrameRate == true && format.frameRate > 0f) FrameRateMatch.apply(this@PlayerActivity, format.frameRate)
+            }
             override fun onAudioInputFormatChanged(eventTime: AnalyticsListener.EventTime, format: Format, decoderReuseEvaluation: DecoderReuseEvaluation?) {
                 audioDecoder = null
             }

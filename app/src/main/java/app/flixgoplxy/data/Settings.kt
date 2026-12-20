@@ -36,6 +36,8 @@ data class AppSettings(
     val autoInstall: Boolean,
     /** Keep the buffer-ahead target on disk too, so high-bitrate 4K reaches it. */
     val diskBuffer: Boolean = true,
+    /** Switch the TV's refresh rate to the video's frame rate while playing (no judder). */
+    val matchFrameRate: Boolean = true,
     /** Send Dolby/DTS audio undecoded to a TV, soundbar or receiver that accepts it. */
     val audioPassthrough: Boolean = true,
     /** Switch to server conversion when this device can't play a file. */
@@ -77,6 +79,7 @@ class SettingsStore(private val context: Context) {
         val updateInterval = androidx.datastore.preferences.core.longPreferencesKey("update_interval_s")
         val autoInstall = androidx.datastore.preferences.core.booleanPreferencesKey("auto_install")
         val diskBuffer = androidx.datastore.preferences.core.booleanPreferencesKey("disk_buffer")
+        val matchFrameRate = androidx.datastore.preferences.core.booleanPreferencesKey("match_frame_rate")
         val audioPassthrough = androidx.datastore.preferences.core.booleanPreferencesKey("audio_passthrough")
         val autoFallback = androidx.datastore.preferences.core.booleanPreferencesKey("auto_fallback")
         val forceOriginal = androidx.datastore.preferences.core.booleanPreferencesKey("force_original")
@@ -112,6 +115,7 @@ class SettingsStore(private val context: Context) {
             updateIntervalSeconds = p[Keys.updateInterval] ?: DEFAULT_UPDATE_INTERVAL_S,
             autoInstall = p[Keys.autoInstall] ?: true,
             diskBuffer = p[Keys.diskBuffer] ?: true,
+            matchFrameRate = p[Keys.matchFrameRate] ?: true,
             audioPassthrough = p[Keys.audioPassthrough] ?: true,
             autoFallback = p[Keys.autoFallback] ?: true,
             theme = p[Keys.theme] ?: "glass",
@@ -155,6 +159,7 @@ class SettingsStore(private val context: Context) {
     suspend fun setUpdateInterval(seconds: Long) = context.dataStore.edit { it[Keys.updateInterval] = seconds.coerceAtLeast(10) }
     suspend fun setAutoInstall(on: Boolean) = context.dataStore.edit { it[Keys.autoInstall] = on }
     suspend fun setDiskBuffer(on: Boolean) = context.dataStore.edit { it[Keys.diskBuffer] = on }
+    suspend fun setMatchFrameRate(on: Boolean) = context.dataStore.edit { it[Keys.matchFrameRate] = on }
     suspend fun setAudioPassthrough(on: Boolean) = context.dataStore.edit { it[Keys.audioPassthrough] = on }
     suspend fun setAutoFallback(on: Boolean) = context.dataStore.edit { it[Keys.autoFallback] = on }
     private fun libraryOrderKey(serverId: String?) = stringPreferencesKey("library_order_${serverId ?: ""}")
