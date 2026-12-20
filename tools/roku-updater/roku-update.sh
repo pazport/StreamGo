@@ -7,17 +7,20 @@
 # Change the time with ROKU_UPDATE_AT="30 2" (minute hour) before --install.
 #
 # The Roku's address is in Settings > Network > About; the password is the developer mode one
-# you chose. They're saved in ~/.config/flixgoplxy/roku-update.env (readable only by you), and
-# what each run did goes to ~/.config/flixgoplxy/roku-update.log. Remove: --uninstall.
+# you chose. They're saved in ~/.config/streamgo/roku-update.env (readable only by you), and
+# what each run did goes to ~/.config/streamgo/roku-update.log. Remove: --uninstall.
 #
 # Each run asks the Roku which version it has and GitHub for the latest release. Only if that's
 # newer does it download StreamGo-Roku.zip and install it, the same way the browser installer
 # does. A Roku that's off or unreachable is skipped until the next run. Without --install it
 # runs once, using the saved settings or ROKU and ROKU_PASSWORD from the environment.
 set -eu
-CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/flixgoplxy"
+CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/streamgo"
 CONF="$CONF_DIR/roku-update.env"
-TAG="# flixgoplxy-roku-update"
+TAG="# streamgo-roku-update"
+# Where it lived before the app was renamed from FlixGoPlxy.
+OLD_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/flixgoplxy"
+OLD_TAG="# flixgoplxy-roku-update"
 
 if [ "${1:-}" = "--install" ]; then
     [ $# -eq 3 ] || { echo "Usage: sh $0 --install ROKU_ADDRESS DEVELOPER_PASSWORD"; exit 2; }
@@ -29,22 +32,25 @@ if [ "${1:-}" = "--install" ]; then
     { printf 'ROKU=%s\n' "$2"; printf "ROKU_PASSWORD='%s'\n" "$(printf '%s' "$3" | sed "s/'/'\\\\''/g")"; } > "$CONF"
     when="${ROKU_UPDATE_AT:-0 4}"
     # Read the current jobs first, then write them back with ours (replacing an older one).
-    others=$(crontab -l 2>/dev/null | grep -v "$TAG" || true)
+    others=$(crontab -l 2>/dev/null | grep -v "$TAG" | grep -v "$OLD_TAG" || true)
     { [ -n "$others" ] && printf '%s\n' "$others"
       echo "$when * * * /bin/sh $script >> $CONF_DIR/roku-update.log 2>&1 $TAG"; } | crontab -
+    # An older setup under the FlixGoPlxy name: its job was just replaced; remove its files too.
+    [ -d "$OLD_DIR" ] && rm -f "$OLD_DIR/roku-update.env" "$OLD_DIR/roku-update.sh" && rmdir "$OLD_DIR" 2>/dev/null
     echo "Installed. Cron runs $script at $when (minute hour) every day; log: $CONF_DIR/roku-update.log"
     echo "Checking now:"
     exec /bin/sh "$script"
 fi
 if [ "${1:-}" = "--uninstall" ]; then
-    others=$(crontab -l 2>/dev/null | grep -v "$TAG" || true)
+    others=$(crontab -l 2>/dev/null | grep -v "$TAG" | grep -v "$OLD_TAG" || true)
     if [ -n "$others" ]; then printf '%s\n' "$others" | crontab -; else crontab -r 2>/dev/null || true; fi
-    rm -f "$CONF"
+    rm -f "$CONF" "$OLD_DIR/roku-update.env"
     echo "Removed the cron job and saved settings."
     exit 0
 fi
 
 if [ -z "${ROKU:-}" ] && [ -f "$CONF" ]; then . "$CONF"; fi
+if [ -z "${ROKU:-}" ] && [ -f "$OLD_DIR/roku-update.env" ]; then . "$OLD_DIR/roku-update.env"; fi
 : "${ROKU:?Set ROKU to the Roku's IP address, or run: sh $0 --install ADDRESS PASSWORD}"
 : "${ROKU_PASSWORD:?Set ROKU_PASSWORD to the Roku's developer mode password}"
 REPO="${REPO:-pazport/StreamGo}"

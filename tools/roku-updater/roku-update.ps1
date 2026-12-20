@@ -11,7 +11,7 @@ you chose. -Schedule adds a Windows scheduled task that runs this every night at
 Each run asks the Roku which version it has and GitHub for the latest release. Only if that's
 newer does it download StreamGo-Roku.zip and install it, the same way the browser installer
 does. A Roku that's off or unreachable is skipped until the next run. Runs are logged to
-roku-update.log next to this file. To stop: Task Scheduler > "FlixGoPlxy Roku update" > Delete.
+roku-update.log next to this file. To stop: Task Scheduler > "StreamGo Roku update" > Delete.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Roku,
@@ -44,7 +44,9 @@ if ($Schedule) {
     $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $arguments
     $trigger = New-ScheduledTaskTrigger -Daily -At $At
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-    Register-ScheduledTask -TaskName "FlixGoPlxy Roku update" -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
+    Register-ScheduledTask -TaskName "StreamGo Roku update" -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
+    # The same task from before the app was renamed (FlixGoPlxy): replaced by the one above.
+    Unregister-ScheduledTask -TaskName "FlixGoPlxy Roku update" -Confirm:$false -ErrorAction SilentlyContinue
     Log "Scheduled: checks every night at $At. Checking now as well."
 }
 

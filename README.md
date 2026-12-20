@@ -116,7 +116,7 @@ powershell -ExecutionPolicy Bypass -File .\roku-update.ps1 -Roku 192.168.1.50 -P
 
 That checks straight away and then every night at 04:00 (add `-At "02:30"` for another time).
 If the PC is off at that time, it checks when it's next on. What it did is written to
-`roku-update.log` in the same folder. To stop it: Task Scheduler → **FlixGoPlxy Roku update** →
+`roku-update.log` in the same folder. To stop it: Task Scheduler → **StreamGo Roku update** (called **FlixGoPlxy Roku update** if you set it up before the rename) →
 Delete.
 
 **Linux, macOS, Raspberry Pi or a NAS** (needs `curl` and `cron`): download the script and set
@@ -132,8 +132,10 @@ sh roku-update.sh --install 192.168.1.50 yourpassword
 
 That checks straight away and adds a cron job for 04:00 every night (for another time, put
 `ROKU_UPDATE_AT="30 2"`, minute then hour, in front of the command). The settings are kept in
-`~/.config/flixgoplxy/roku-update.env`, readable only by you, and each run is logged to
-`~/.config/flixgoplxy/roku-update.log`. To remove it: `sh ~/.config/flixgoplxy/roku-update.sh --uninstall`.
+`~/.config/streamgo/roku-update.env`, readable only by you, and each run is logged to
+`~/.config/streamgo/roku-update.log`. To remove it: `sh ~/.config/streamgo/roku-update.sh --uninstall`.
+
+Set up an updater before the app was renamed from FlixGoPlxy? It keeps working as it is. To move it to the new name, run the setup command above again with the new script: it replaces the old task or cron job.
 
 On Windows the password is stored in the scheduled task; on Linux in the settings file. Giving the Roku a
 fixed address in your router's settings stops the address changing after a restart.
