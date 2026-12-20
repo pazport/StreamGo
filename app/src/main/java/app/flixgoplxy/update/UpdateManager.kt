@@ -135,7 +135,7 @@ class UpdateManager(private val app: FlixApp) {
             return@withLock
         }
 
-        if (!app.packageManager.canRequestPackageInstalls()) {
+        if (Build.VERSION.SDK_INT >= 26 && !app.packageManager.canRequestPackageInstalls()) {
             _state.value = UpdateState.NeedsPermission(info)
             return@withLock
         }

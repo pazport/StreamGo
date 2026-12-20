@@ -9,7 +9,8 @@ object MpvConfig {
     private val ABIS = setOf("arm64-v8a", "armeabi-v7a")
 
     /** Whether this device can run the bundled mpv. */
-    fun isSupported(abis: Array<String> = Build.SUPPORTED_ABIS): Boolean = abis.any { it in ABIS }
+    fun isSupported(abis: Array<String> = Build.SUPPORTED_ABIS, sdk: Int = Build.VERSION.SDK_INT): Boolean =
+        sdk >= 26 && abis.any { it in ABIS }
 
     /**
      * Options set before mpv starts.

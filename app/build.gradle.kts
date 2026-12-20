@@ -13,7 +13,7 @@ android {
 
     defaultConfig {
         applicationId = "app.flixgoplxy"
-        minSdk = 26
+        minSdk = 22
         targetSdk = 35
         // CI passes -PappVersionName=1.0.7 -PappVersionCode=1000007 for each release.
         versionName = (findProperty("appVersionName") as String?) ?: "1.0.1"

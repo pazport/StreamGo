@@ -41,9 +41,11 @@ class DecodersTest {
     }
 
     @Test fun mpvRunsOnArmOnly() {
-        assertTrue(MpvConfig.isSupported(arrayOf("arm64-v8a", "armeabi-v7a")))
-        assertTrue(MpvConfig.isSupported(arrayOf("armeabi-v7a")))
-        assertFalse(MpvConfig.isSupported(arrayOf("x86_64")))
+        assertTrue(MpvConfig.isSupported(arrayOf("arm64-v8a", "armeabi-v7a"), 30))
+        // Fire OS 5 and 6 (Android 7 and earlier): the bundled mpv needs Android 8.
+        assertFalse(MpvConfig.isSupported(arrayOf("arm64-v8a", "armeabi-v7a"), 25))
+        assertTrue(MpvConfig.isSupported(arrayOf("armeabi-v7a"), 26))
+        assertFalse(MpvConfig.isSupported(arrayOf("x86_64"), 30))
     }
 
     @Test fun mpvDecodesItselfWhenItDrawsThePicture() {

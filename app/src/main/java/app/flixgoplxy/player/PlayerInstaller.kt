@@ -38,7 +38,7 @@ object PlayerInstaller {
             openStore(context, player.pkg)
             return
         }
-        if (!context.packageManager.canRequestPackageInstalls()) {
+        if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
             say(player.id, "Allow StreamGo to install apps, then choose ${player.name} again.")
             context.startActivity(
                 Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))

@@ -75,7 +75,8 @@ class FlixApp : Application(), ImageLoaderFactory {
 
     /** When the phone changes network (left home, Wi-Fi back), looks for the local address again. */
     private fun watchNetwork() {
-        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        if (android.os.Build.VERSION.SDK_INT < 24) return
+        val cm = androidx.core.content.ContextCompat.getSystemService(this, android.net.ConnectivityManager::class.java) ?: return
         var current: android.net.Network? = null
         runCatching {
             cm.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {

@@ -26,7 +26,7 @@ class UpdatedReceiver : BroadcastReceiver() {
     }
 
     private fun notifyUpdated(context: Context, launch: Intent) {
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val nm = androidx.core.content.ContextCompat.getSystemService(context, NotificationManager::class.java) ?: return
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "App updates", NotificationManager.IMPORTANCE_HIGH))
         }
@@ -70,7 +70,7 @@ class UpdatedReceiver : BroadcastReceiver() {
 
         /** The app has opened: the "tap to open" notification is no longer needed. */
         fun clearNotification(context: Context) {
-            runCatching { context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID) }
+            runCatching { androidx.core.content.ContextCompat.getSystemService(context, NotificationManager::class.java)?.cancel(NOTIFICATION_ID) }
         }
     }
 }

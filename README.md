@@ -18,8 +18,10 @@ Scan with a phone camera to download the newest version.
 
 All releases, with version numbers and notes: https://github.com/pazport/StreamGo/releases
 
-The Android app needs **Android 8.0 or newer** on an ARM device. That covers almost every
-phone, tablet, Fire TV and Android TV box from the last several years. After the first install
+The Android app needs **Android 5.1 or newer** on an ARM device. That covers almost every
+phone, tablet, Fire TV and Android TV box still in use. On Android 7 and earlier (including Fire
+OS 5 and 6) everything works except the built-in mpv player, which needs Android 8; files only mpv
+could play are converted by the server instead. After the first install
 it updates itself (see [In-app updates](#in-app-updates)).
 
 ### Android phones and tablets
@@ -36,7 +38,9 @@ also ask to scan the app; either choice lets you install it.
 
 ### Amazon Fire TV (Fire TV Stick, Stick 4K / 4K Max, Fire TV Cube, Fire TV smart TVs)
 
-Fire TV needs **Fire OS 7 or newer** (Settings → My Fire TV → About shows the version).
+Works on Fire OS 5, 6, 7 and 8 (Settings → My Fire TV → About shows the version). If installing
+says **"There was a problem parsing the package"**, the download didn't finish or you have a
+version from before 1.0.79, which needed Fire OS 7: download it again.
 
 1. **Turn on developer options.** Settings → My Fire TV → **About**, then press the select
    button on the first item (your device's name) **7 times** until it says you're a developer.

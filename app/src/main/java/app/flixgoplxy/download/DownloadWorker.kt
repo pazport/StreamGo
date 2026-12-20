@@ -57,7 +57,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     override suspend fun getForegroundInfo(): ForegroundInfo = foregroundInfo(0f)
 
     private fun notify(progress: Float) {
-        val nm = applicationContext.getSystemService(NotificationManager::class.java)
+        val nm = androidx.core.content.ContextCompat.getSystemService(applicationContext, NotificationManager::class.java)!!
         runCatching { nm.notify(notificationId, notification(progress)) }
     }
 
@@ -67,7 +67,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         else ForegroundInfo(notificationId, notification(progress))
 
     private fun notification(progress: Float): android.app.Notification {
-        val nm = applicationContext.getSystemService(NotificationManager::class.java)
+        val nm = androidx.core.content.ContextCompat.getSystemService(applicationContext, NotificationManager::class.java)!!
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW))
         }

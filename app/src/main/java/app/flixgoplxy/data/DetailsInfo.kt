@@ -1,7 +1,5 @@
 package app.flixgoplxy.data
 
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** Turns an item's metadata into what the details screen shows. */
@@ -96,6 +94,10 @@ object DetailsInfo {
 
     /** "17 December 1975" from "1975-12-17". */
     fun releaseDate(iso: String?): String? = iso?.let {
-        runCatching { LocalDate.parse(it.take(10)).format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.UK)) }.getOrNull()
+        // SimpleDateFormat rather than java.time, which older Fire OS (Android 7 and earlier) lacks.
+        runCatching {
+            val parse = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.UK).apply { isLenient = false }
+            java.text.SimpleDateFormat("d MMMM yyyy", Locale.UK).format(parse.parse(it.take(10))!!)
+        }.getOrNull()
     }
 }
