@@ -207,6 +207,20 @@ function transcodeUrl(server as object, clientId as string, ratingKey as string,
     return withQuery(server.uri + "/video/:/transcode/universal/start.m3u8", params)
 end function
 
+' Watched, for the tick on its tile: a movie or episode played to the end (and not part-way
+' through again), or a show or season with every episode watched.
+function isWatched(item as object) as boolean
+    t = strOr(item.type, "")
+    if t = "show" or t = "season"
+        leaves = numOr(item.leafCount, 0)
+        return leaves > 0 and numOr(item.viewedLeafCount, -1) = leaves
+    end if
+    if t = "movie" or t = "episode" or t = "clip"
+        return numOr(item.viewCount, 0) > 0 and numOr(item.viewOffset, 0) <= 0
+    end if
+    return false
+end function
+
 ' Stopped in the last 10% of the video: counts as watched, as Plex itself does.
 function watchFinished(timeMs as dynamic, durationMs as dynamic) as boolean
     if timeMs = invalid or durationMs = invalid or durationMs <= 0 then return false

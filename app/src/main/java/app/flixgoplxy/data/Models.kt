@@ -163,6 +163,17 @@ data class Metadata(
             val o = viewOffset ?: return null
             return if (d > 0 && o > 0) (o.toFloat() / d).coerceIn(0f, 1f) else null
         }
+
+    /**
+     * Watched, for the tick on its card: a movie or episode played to the end (and not part-way
+     * through again), or a show or season with every episode watched.
+     */
+    val isWatched: Boolean
+        get() = when (type) {
+            "show", "season" -> (leafCount ?: 0) > 0 && viewedLeafCount == leafCount
+            "movie", "episode", "clip", "video" -> (viewCount ?: 0) > 0 && progress == null
+            else -> false
+        }
 }
 
 @Serializable

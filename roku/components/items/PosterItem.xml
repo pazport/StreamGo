@@ -27,6 +27,7 @@
                 <Rectangle id="progressBg" visible="false" />
                 <Rectangle id="progress" visible="false" />
                 <!-- Darkens the cards that aren't picked while their list has focus. -->
+                <Poster id="tick" uri="pkg:/images/tick.png" width="40" height="40" visible="false" />
                 <Rectangle id="dim" color="0x000000FF" opacity="0" />
                 <!-- Year, rating, length and plot, over the poster that stays selected. -->
                 <Group id="info" visible="false">

@@ -84,6 +84,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.layout.size
+import app.flixgoplxy.ui.components.WatchedTick
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import app.flixgoplxy.player.PlayerActivity
@@ -646,6 +647,7 @@ private fun EpisodeRow(ep: Metadata, onClick: () -> Unit) {
             Box(Modifier.width(150.dp).aspectRatio(16f / 9f)) {
                 PlexImage(ep.thumb, 320, 180, Modifier.fillMaxSize(), guid = ep.guid)
                 ep.progress?.let { ProgressBar(it, Modifier.align(Alignment.BottomCenter)) }
+                if (ep.isWatched) WatchedTick(Modifier.align(Alignment.TopEnd).padding(4.dp))
             }
             Column(Modifier.padding(10.dp)) {
                 Text("${ep.index ?: ""}. ${ep.title}", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -25,6 +25,7 @@ sub showContent()
     m.summary.text = strOr(it.summary, "")
     n = itemNode(it, "wide")
     n.kind = "art"
+    n.addFields({ showTick: true })
     m.thumb.itemContent = n
 end sub
 

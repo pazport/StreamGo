@@ -188,6 +188,12 @@ for y in range(256):
     a = 0.15 + (0.7 - 0.15) * min(f / 0.35, 1) + (0.92 - 0.7) * max((f - 0.35) / 0.65, 0)
     for x in range(8): fade.putpixel((x, y), (0, 0, 0, int(a * 255)))
 save(fade, "fade_bottom.png")
+# Tick on watched tiles: a white check on a dark circle.
+S = 4  # drawn large, then shrunk, for smooth edges
+tk = Image.new("RGBA", (40 * S, 40 * S), (0, 0, 0, 0)); d = ImageDraw.Draw(tk)
+d.ellipse([0, 0, 40 * S - 1, 40 * S - 1], fill=(0, 0, 0, 170))
+d.line([(11 * S, 21 * S), (17 * S, 27 * S), (29 * S, 14 * S)], fill=(255, 255, 255, 255), width=4 * S, joint="curve")
+save(tk.resize((40, 40), Image.LANCZOS), "tick.png")
 # White pixel, tinted by blendColor for bars and fills.
 save(Image.new("RGBA", (4, 4), (255, 255, 255, 255)), "white.png")
 

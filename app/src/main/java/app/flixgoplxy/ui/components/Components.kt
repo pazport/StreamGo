@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -344,6 +346,7 @@ fun PosterCard(item: Metadata, onClick: () -> Unit, width: Dp? = 116.dp, modifie
                     val left = item.leafCount - item.viewedLeafCount
                     if (left > 0) Badge("$left", Modifier.align(Alignment.TopEnd).padding(6.dp))
                 }
+                if (item.isWatched) WatchedTick(Modifier.align(Alignment.TopEnd).padding(6.dp))
                 PosterInfoOverlay(item, info.shown, wide = false, modifier = Modifier.matchParentSize())
             }
         }
@@ -363,6 +366,7 @@ fun WideCard(item: Metadata, onClick: () -> Unit, modifier: Modifier = Modifier)
             Box {
                 PlexImage(item.backdropPath ?: item.thumb, ImageSize.BACKDROP_W, ImageSize.BACKDROP_H, Modifier.fillMaxWidth().aspectRatio(16f / 9f), guid = item.backdropGuid, backdrop = true)
                 item.progress?.let { ProgressBar(it, Modifier.align(Alignment.BottomCenter)) }
+                if (item.isWatched) WatchedTick(Modifier.align(Alignment.TopEnd).padding(6.dp))
                 PosterInfoOverlay(item, info.shown, wide = true, modifier = Modifier.matchParentSize())
             }
         }
@@ -384,6 +388,19 @@ fun ProgressBar(value: Float, modifier: Modifier = Modifier) =
         drawStopIndicator = {},
         gapSize = 0.dp,
     )
+
+/** The tick on a watched movie, episode, season or show. */
+@Composable
+fun WatchedTick(modifier: Modifier = Modifier) =
+    Box(
+        modifier.size(26.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.65f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.material3.Icon(
+            androidx.compose.material.icons.Icons.Filled.Check, "Watched",
+            tint = Color.White, modifier = Modifier.size(18.dp),
+        )
+    }
 
 @Composable
 fun Badge(text: String, modifier: Modifier = Modifier) =

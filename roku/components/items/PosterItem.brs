@@ -12,6 +12,7 @@ sub init()
     m.progress = m.top.findNode("progress")
     m.dim = m.top.findNode("dim")
     m.menuLabel = m.top.findNode("menuLabel")
+    m.tick = m.top.findNode("tick")
     m.info = m.top.findNode("info")
     m.infoShade = m.top.findNode("infoShade")
     m.infoFacts = m.top.findNode("infoFacts")
@@ -77,6 +78,9 @@ sub showContent()
         m.backdrop = isTrue(c.backdrop)
         startImage(c.artPath)
     end if
+    ' The tick on something watched (posters, wide tiles and episode stills).
+    raw0 = c.raw
+    m.tick.visible = type(raw0) = "roAssociativeArray" and (kind = "poster" or kind = "wide" or isTrue(c.showTick)) and isWatched(raw0)
     ' The description for the overlay.
     m.hasInfo = false
     m.info.visible = false
@@ -137,6 +141,7 @@ sub layout()
     ' Lines are 30 pixels apart at this size.
     m.infoText.maxLines = Int((artH - top - factsH - 10) / 30)
     if m.infoText.maxLines < 1 then m.infoText.maxLines = 1
+    m.tick.translation = [w - 50, 10]
     m.title.translation = [0, artH + 10]
     m.title.width = w
     m.subtitle.translation = [0, artH + 40]
