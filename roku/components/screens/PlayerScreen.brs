@@ -235,6 +235,8 @@ function streamServer() as object
 end function
 
 sub play(startSeconds as integer)
+    m.hasPlayed = false
+    m.stops = []
     m.streamingLocal = false
     srv = streamServer()
     c = CreateObject("roSGNode", "ContentNode")
@@ -334,6 +336,27 @@ sub hideLoading()
     m.loadingText.text = "Loading"
 end sub
 
+' Playback that keeps running dry (3 times in 2 minutes, not counting skips): the connection
+' is slower than the video, so the server sends a lower quality from the same place.
+sub checkRebuffering()
+    if m.hasPlayed <> true or m.item = invalid then return
+    now = m.clock.TotalSeconds()
+    if m.seekAt <> invalid and now - m.seekAt < 5 then return
+    if m.stops = invalid then m.stops = []
+    if not rebufferedTooOften(m.stops, now) then return
+    m.stops = []
+    fileKbps = 0
+    if m.media <> invalid then fileKbps = Int(numOr(m.media.bitrate, 0))
+    kbps = lowerQualityFor(m.quality, fileKbps)
+    recordError("Playback " + displayTitle(m.item), "Kept buffering (" + m.mode + "), lowered to " + qualityName(kbps))
+    if kbps = 0 or m.forceOriginal then return
+    m.quality = kbps
+    m.mode = chooseMode()
+    m.why = "kept buffering"
+    m.loadingText.text = "Lowering quality"
+    play(Int(m.position))
+end sub
+
 ' Roku counts the buffer up to the start (and after running dry) in bufferingStatus.
 sub onBuffering()
     b = m.video.bufferingStatus
@@ -352,10 +375,12 @@ sub onState()
     if st = "buffering"
         showLoading(0)
         onBuffering()
+        checkRebuffering()
     else if st = "playing" or st = "paused" or st = "error" or st = "finished"
         hideLoading()
     end if
     if st = "playing"
+        m.hasPlayed = true
         report("playing")
     else if st = "paused"
         report("paused")
@@ -710,6 +735,8 @@ sub seekBy(seconds as integer)
     if d > 0 and target > d - 1 then target = d - 1
     m.position = target
     m.video.seek = target
+    ' Loading after a skip is expected: not the connection falling behind.
+    m.seekAt = m.clock.TotalSeconds()
     updateProgress()
 end sub
 

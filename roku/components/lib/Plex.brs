@@ -1697,3 +1697,31 @@ function errorHostOf(url as string) as string
     if j > 0 then p = Left(p, j - 1)
     return p
 end function
+
+' Playback keeps running dry: the quality to drop to. [currentKbps] is the quality now (0 = the
+' original file), [fileKbps] the file's own bitrate (0 if unknown). One step down from a picked
+' quality; from the original, the highest that's at most half the file's bitrate. 0 when there's
+' nothing lower.
+function lowerQualityFor(currentKbps as integer, fileKbps as integer) as integer
+    ladder = [20000, 12000, 8000, 4000, 2000]
+    if currentKbps > 0
+        for each q in ladder
+            if q < currentKbps then return q
+        end for
+        return 0
+    end if
+    if fileKbps <= 0 then return 8000
+    for each q in ladder
+        if q <= fileKbps / 2 then return q
+    end for
+    return 2000
+end function
+
+' Counts playback running dry; true once it has happened [times] times within [windowS] seconds.
+function rebufferedTooOften(stops as object, nowS as integer, times = 3 as integer, windowS = 120 as integer) as boolean
+    stops.Push(nowS)
+    while stops.Count() > 0 and nowS - stops[0] > windowS
+        stops.Shift()
+    end while
+    return stops.Count() >= times
+end function

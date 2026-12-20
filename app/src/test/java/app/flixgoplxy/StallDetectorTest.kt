@@ -1,5 +1,7 @@
 package app.flixgoplxy
 
+import app.flixgoplxy.player.MpvConfig
+import app.flixgoplxy.player.RebufferWatch
 import app.flixgoplxy.player.StallDetector
 import app.flixgoplxy.player.VideoDecoders
 import org.junit.Assert.assertEquals
@@ -48,5 +50,46 @@ class StallDetectorTest {
         assertTrue(VideoDecoders.isSoftware("OMX.google.h264.decoder"))
         assertFalse(VideoDecoders.isSoftware("c2.amlogic.hevc.decoder"))
         assertFalse(VideoDecoders.isSoftware("OMX.MTK.VIDEO.DECODER.HEVC"))
+    }
+
+    @Test
+    fun rebufferingLowersQuality() {
+        val w = RebufferWatch()
+        var bytes = 0L
+        var got: Int? = null
+        // 15 Mbps download; runs dry for a second every 10 s.
+        for (sec in 0 until 60) {
+            bytes += 15_000_000L / 8
+            val r = w.update(sec * 1000L, buffering = sec % 10 == 9, bytes = bytes, currentKbps = 0)
+            if (r != null) { assertNull(got); got = r }
+        }
+        // 60% of 15 Mbps = 9 Mbps: 8 Mbps fits.
+        assertEquals(8_000, got)
+    }
+
+    @Test
+    fun rebufferingNeedsSeveralStops() {
+        val w = RebufferWatch()
+        var bytes = 0L
+        for (sec in 0 until 120) {
+            bytes += 1_000_000
+            assertNull(w.update(sec * 1000L, buffering = sec == 30 || sec == 80, bytes = bytes, currentKbps = 0))
+        }
+    }
+
+    @Test
+    fun qualityLadder() {
+        assertEquals(20_000, RebufferWatch.qualityFor(50_000, 0))
+        assertEquals(12_000, RebufferWatch.qualityFor(50_000, 20_000))
+        assertEquals(2_000, RebufferWatch.qualityFor(1_000, 0))
+        assertNull(RebufferWatch.qualityFor(50_000, 2_000))
+    }
+
+    @Test
+    fun mpvOnlyWhenItCanKeepUp() {
+        assertTrue(MpvConfig.worthTrying(hardwareDecoder = false, width = 1920, height = 1080))
+        assertFalse(MpvConfig.worthTrying(hardwareDecoder = false, width = 3840, height = 2160))
+        assertTrue(MpvConfig.worthTrying(hardwareDecoder = true, width = 3840, height = 2160))
+        assertTrue(MpvConfig.worthTrying(hardwareDecoder = false, width = 0, height = 0))
     }
 }

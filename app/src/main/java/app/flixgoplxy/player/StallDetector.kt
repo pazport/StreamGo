@@ -47,3 +47,55 @@ object VideoDecoders {
             n.startsWith("ffmpeg") || n.startsWith("libvpx") || n.startsWith("libgav1")
     }
 }
+
+/**
+ * Spots a connection too slow for the video: playback keeps running dry (say, buffering every
+ * few seconds on a Fire TV Stick's Wi-Fi with a large 4K file). After [times] stops within
+ * [windowMs], [update] returns, once, a quality the measured download speed can keep up with.
+ * Call it about once a second.
+ */
+class RebufferWatch(private val times: Int = 3, private val windowMs: Long = 120_000) {
+    private val stops = ArrayDeque<Long>()
+    private val samples = ArrayDeque<Pair<Long, Long>>()
+    private var wasBuffering = false
+    private var reported = false
+
+    /**
+     * [buffering]: playback started and has now run dry. [bytes]: all bytes downloaded so far.
+     * [currentKbps]: the quality now (0 = the original file). Returns the quality to switch to.
+     */
+    fun update(nowMs: Long, buffering: Boolean, bytes: Long, currentKbps: Int): Int? {
+        samples.addLast(nowMs to bytes)
+        while (samples.size > 1 && nowMs - samples.first().first > windowMs) samples.removeFirst()
+        if (buffering && !wasBuffering) stops.addLast(nowMs)
+        wasBuffering = buffering
+        while (stops.isNotEmpty() && nowMs - stops.first() > windowMs) stops.removeFirst()
+        if (reported || stops.size < times) return null
+        val first = samples.first()
+        val ms = nowMs - first.first
+        if (ms < 10_000) return null
+        val kbps = (bytes - first.second) * 8 / ms // bits per millisecond = kbps
+        val pick = qualityFor(kbps, currentKbps) ?: return null
+        reported = true
+        return pick
+    }
+
+    fun reset() {
+        // Loading straight after (a skip, a restart) is not counted as running dry.
+        stops.clear(); samples.clear(); wasBuffering = true; reported = false
+    }
+
+    companion object {
+        private val LADDER = listOf(20_000, 12_000, 8_000, 4_000, 2_000)
+
+        /**
+         * The highest quality that fits in 60% of [speedKbps] (room for Wi-Fi dips), below
+         * [currentKbps] when that's set; null when already at the lowest.
+         */
+        fun qualityFor(speedKbps: Long, currentKbps: Int): Int? {
+            val lower = LADDER.filter { currentKbps <= 0 || it < currentKbps }
+            if (lower.isEmpty()) return null
+            return lower.firstOrNull { it <= speedKbps * 6 / 10 } ?: lower.last()
+        }
+    }
+}

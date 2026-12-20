@@ -94,6 +94,7 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
     private var diskAheadMs = 0L
     @Volatile private var videoDecoder: String? = null
     private val stall = StallDetector()
+    private val rebuffers = RebufferWatch()
 
     /** The other player app this video was handed to (Settings > Video player), while it plays. */
     private var external: ExternalPlayers.App? = null
@@ -215,6 +216,10 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
                 }
             }
             override fun onRenderedFirstFrame() { started = true }
+            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                // Loading after a skip is expected: it doesn't count as the connection falling behind.
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) rebuffers.reset()
+            }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) started = true
                 controls.playing = isPlaying
@@ -285,6 +290,7 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
             while (isActive) {
                 readAhead?.onPlayhead(p.currentPosition)
                 checkStall(p)
+                checkRebuffering(p)
                 updateStats(settings.bufferAheadSeconds, settings.connections)
                 updateNetAndDecision()
                 if (++n % 10 == 0 && p.isPlaying) report("playing")
@@ -437,6 +443,7 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
         subtitlePicked = false
         videoDecoder = null
         started = false
+        rebuffers.reset()
         p.setMediaItem(mediaItemFor(newMode, srv, meta), pos)
         p.prepare()
         p.playWhenReady = true
@@ -634,6 +641,23 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
         }
     }
 
+    /**
+     * Playback that keeps running dry: the connection is slower than the video, so the server
+     * sends a lower quality that fits, carrying on from the same place.
+     */
+    private fun checkRebuffering(p: ExoPlayer) {
+        val buffering = started && p.playWhenReady && p.playbackState == Player.STATE_BUFFERING
+        val kbps = rebuffers.update(System.currentTimeMillis(), buffering, NetStats.bytes.get(), sessionKbps) ?: return
+        val why = "kept buffering; lowered to ${PlayerChoices.qualityLabel(kbps)}"
+        Diagnostics.record("Playback", why)
+        if (!canConvert(PlaybackMode.USER_QUALITY)) return
+        sessionKbps = kbps
+        controls.qualityKbps = kbps
+        controls.qualityLabel = PlayerChoices.qualityLabel(kbps)
+        restart(PlaybackMode.USER_QUALITY)
+        fallbackNote = "Lower quality (the connection $why)"
+    }
+
     /** Moves on from a file this device can't play; false when nothing was done or said. */
     private fun fallBack(next: Pair<PlaybackMode, String>): Boolean {
         val s = settings ?: return false
@@ -744,10 +768,19 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
             ?: if (intent.getBooleanExtra(EXTRA_FROM_START, false)) 0L else item?.viewOffset ?: 0L
         // A video the hardware decoder can handle is drawn by it straight to the screen, which keeps
         // the colours right (and HDR) whatever made the main player give up.
-        val useDirect = direct || (!dolbyVision && video?.sampleMimeType?.let { MpvConfig.hasHardwareDecoder(it) } == true)
+        val w = video?.width ?: 0
+        val h = video?.height ?: 0
+        val hardware = video?.sampleMimeType?.let { MpvConfig.hasHardwareDecoder(it, w, h) } == true
+        if (!direct && !MpvConfig.worthTrying(hardware, w, h)) {
+            // e.g. 4K on a 1080p-only Fire TV Stick: the server's 1080p version plays smoothly.
+            Diagnostics.record("Playback", "No hardware decoder for ${w}x$h here; the server converts it instead of mpv")
+            return false
+        }
+        val useDirect = direct || (!dolbyVision && hardware)
         Diagnostics.record("Playback in mpv", reason + if (useDirect) " (hardware decoder)" else " (mpv decodes)")
         p.stop()
-        startActivity(MpvPlayerActivity.intent(this, ratingKey, pos, reason, localFile, dolbyVision, useDirect))
+        startActivity(MpvPlayerActivity.intent(this, ratingKey, pos, reason, localFile, dolbyVision, useDirect,
+            softwareOk = MpvConfig.worthTrying(false, w, h)))
         handedToMpv = true
         finish()
         return true

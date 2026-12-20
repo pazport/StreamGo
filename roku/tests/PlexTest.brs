@@ -200,6 +200,15 @@ sub testSearch()
     got = searchItemsOf(dirs)
     check("collections as Directory", got.Count() = 2 and got[1].ratingKey = "41")
     merged = mergeCollections([{ ratingKey: "41", type: "collection" }], [{ ratingKey: "1", type: "movie" }, { ratingKey: "42", type: "collection" }, { ratingKey: "41", type: "collection" }])
+    check("lower from original", lowerQualityFor(0, 60000) = 20000 and lowerQualityFor(0, 18000) = 8000 and lowerQualityFor(0, 3000) = 2000 and lowerQualityFor(0, 0) = 8000)
+    check("lower from picked", lowerQualityFor(20000, 60000) = 12000 and lowerQualityFor(2000, 60000) = 0)
+    stops = []
+    first = rebufferedTooOften(stops, 10)
+    second = rebufferedTooOften(stops, 50)
+    check("two stops are fine", not first and not second)
+    check("third stop in 2 minutes", rebufferedTooOften(stops, 100))
+    old = [0, 10]
+    check("old stops forgotten", not rebufferedTooOften(old, 200))
     names = { "1": "Movies", "2": "4K Movies" }
     check("library from server", libraryNameOf({ librarySectionTitle: "Kids", librarySectionID: 1 }, names) = "Kids")
     check("library from section ID", libraryNameOf({ librarySectionID: 2 }, names) = "4K Movies" and libraryNameOf({ librarySectionID: "1" }, names) = "Movies")
