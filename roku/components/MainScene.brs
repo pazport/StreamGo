@@ -173,8 +173,7 @@ sub onUpdateInfo(event as object)
     list = notesSince(j.rokuReleases, current, latest)
     body = whatsNewText(list)
     if body = "" then body = "No changes to the Roku channel itself in this one: updating keeps it on the same version as the Android app."
-    repo = CreateObject("roAppInfo").GetValue("update_repo")
-    note = "You have v" + current + ". To update, download StreamGo-Roku.zip (scan the code, or go to github.com/" + repo + "/releases/latest) and upload it on your Roku's installer page, the same way you installed it."
+    note = "You have v" + current + ". To update, download the channel zip (scan the code, or go to pazport.github.io/StreamGo/r.zip) and upload it on your Roku's installer page, the same way you installed it."
     upd = { version: latest, heading: "Update available: v" + latest, note: note, body: body, showQr: true }
     m.global.update = upd
     if regRead("updateShown") <> latest and not playing()

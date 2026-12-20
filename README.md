@@ -19,7 +19,7 @@ The same files on the releases page, if the short links ever don't work:
 |:-:|:-:|
 | <img src="docs/qr-android.png" alt="QR code for the Android download link" width="180"> | <img src="docs/qr-roku.png" alt="QR code for the Roku download link" width="180"> |
 
-Scan with a phone camera to download the newest version.
+Scan with a phone camera to download the newest version (they open the short links above).
 
 All releases, with version numbers and notes: https://github.com/pazport/StreamGo/releases
 

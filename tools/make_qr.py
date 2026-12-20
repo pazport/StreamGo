@@ -1,12 +1,13 @@
 """Makes the README's download QR codes: python3 tools/make_qr.py (needs: pip install qrcode pillow)."""
 import qrcode
 
-BASE = "https://github.com/pazport/StreamGo/releases/latest/download/"
+# The short GitHub Pages links (always the newest release): smaller, easier-to-scan codes.
+BASE = "https://pazport.github.io/StreamGo/"
 CODES = {
-    "docs/qr-android.png": BASE + "StreamGo.apk",
-    "docs/qr-roku.png": BASE + "StreamGo-Roku.zip",
+    "docs/qr-android.png": BASE + "a.apk",
+    "docs/qr-roku.png": BASE + "r.zip",
     # Shown by the Roku channel when an update is out.
-    "roku/images/qr_roku.png": BASE + "StreamGo-Roku.zip",
+    "roku/images/qr_roku.png": BASE + "r.zip",
 }
 
 for path, url in CODES.items():
