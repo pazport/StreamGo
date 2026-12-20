@@ -95,6 +95,8 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
     @Volatile private var videoDecoder: String? = null
     private val stall = StallDetector()
     private val rebuffers = RebufferWatch()
+    /** Where to start the disk buffer from once the first frame shows; null when not waiting. */
+    private var readAheadFrom: Long? = null
 
     /** The other player app this video was handed to (Settings > Video player), while it plays. */
     private var external: ExternalPlayers.App? = null
@@ -206,7 +208,9 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
                 mediaItemFor(mode, srv, meta)
             }
         }
-        if (localFile == null && mode == PlaybackMode.DIRECT) startReadAhead(resumeMs)
+        // The disk buffer starts once the picture is up: before that, every connection goes to
+        // getting the first seconds, so playback starts sooner on slow Wi-Fi.
+        if (localFile == null && mode == PlaybackMode.DIRECT) readAheadFrom = resumeMs
 
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
@@ -215,7 +219,10 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
                     onEnded()
                 }
             }
-            override fun onRenderedFirstFrame() { started = true }
+            override fun onRenderedFirstFrame() {
+                started = true
+                readAheadFrom?.let { readAheadFrom = null; if (mode == PlaybackMode.DIRECT && readAhead == null) startReadAhead(p.currentPosition) }
+            }
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
                 // Loading after a skip is expected: it doesn't count as the connection falling behind.
                 if (reason == Player.DISCONTINUITY_REASON_SEEK) rebuffers.reset()
@@ -447,7 +454,7 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
         p.setMediaItem(mediaItemFor(newMode, srv, meta), pos)
         p.prepare()
         p.playWhenReady = true
-        if (newMode == PlaybackMode.DIRECT) startReadAhead(pos)
+        readAheadFrom = if (newMode == PlaybackMode.DIRECT) pos else null
     }
 
     /** The end of the title: the next episode when auto play is on, else back to where we were. */
