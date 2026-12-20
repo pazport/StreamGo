@@ -112,6 +112,9 @@ class FlixApp : Application(), ImageLoaderFactory {
     val downloads by lazy { DownloadRepository(this) }
     val updates by lazy { app.flixgoplxy.update.UpdateManager(this) }
 
+    /** Installed from a store (Amazon Appstore), which looks after updates and other apps. */
+    val isStoreBuild: Boolean get() = BuildConfig.STORE.isNotEmpty()
+
     /** Disk cache for streamed media (seek-back without re-downloading). */
     val mediaCache: SimpleCache by lazy {
         SimpleCache(
@@ -286,7 +289,8 @@ class FlixApp : Application(), ImageLoaderFactory {
         plex.attachArtCache(java.io.File(filesDir, "online-artwork.json"))
         plex.attachConnectionStore(java.io.File(filesDir, "custom-connections.json"))
         appScope.launch { app.flixgoplxy.data.SavedLists.attach(java.io.File(cacheDir, "lists")) }
-        updates.startPolling()
+        // Store builds are updated by the store.
+        if (!isStoreBuild) updates.startPolling()
         appScope.launch {
             settings.flow.collect { s ->
                 if (s.userToken != userToken) {

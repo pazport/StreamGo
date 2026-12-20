@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Amazon Appstore build: the store installs and updates the app, so StreamGo neither
+     installs updates itself nor installs other apps. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" tools:node="remove" />
+
+    <application>
+        <receiver android:name=".update.InstallResultReceiver" tools:node="remove" />
+        <receiver android:name=".player.PlayerInstallReceiver" tools:node="remove" />
+    </application>
+
+    <queries>
+        <!-- The Amazon Appstore, to open a player app's page there. -->
+        <package android:name="com.amazon.venezia" />
+    </queries>
+</manifest>

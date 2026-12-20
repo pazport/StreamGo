@@ -35,7 +35,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Test
-        run: ./gradlew testDebugUnitTest
+        run: ./gradlew testDirectDebugUnitTest
 
       - name: Work out the next version
         id: version
@@ -93,13 +93,15 @@ jobs:
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
-          ./gradlew assembleRelease \
+          ./gradlew assembleDirectRelease assembleAmazonRelease \
             -PappVersionName=${{ steps.version.outputs.name }} \
             -PappVersionCode=${{ steps.version.outputs.code }} \
             -PupdateRepo=$UPDATE_REPO
           mkdir -p dist
           apk="StreamGo-v${{ steps.version.outputs.name }}.apk"
-          cp app/build/outputs/apk/release/app-release.apk "dist/$apk"
+          cp app/build/outputs/apk/direct/release/app-direct-release.apk "dist/$apk"
+          # The Amazon Appstore build (no self-updater): for uploading to the Appstore, not for installing.
+          cp app/build/outputs/apk/amazon/release/app-amazon-release.apk "dist/StreamGo-Amazon-Appstore-v${{ steps.version.outputs.name }}.apk"
           # Same file under a fixed name, so .../releases/latest/download/StreamGo.apk always works.
           cp "dist/$apk" dist/StreamGo.apk
           # And under the app's old name, for links and QR codes made before it was renamed.
@@ -201,6 +203,8 @@ jobs:
           cp dist/StreamGo.apk "$pages/a.apk"
           cp dist/StreamGo-Roku.zip "$pages/r.zip"
           touch "$pages/.nojekyll"
+          # The privacy policy (linked from the Amazon Appstore listing).
+          cp docs/privacy.html "$pages/privacy.html"
           name="${{ steps.version.outputs.name }}"
           cat > "$pages/index.html" <<HTML
           <!DOCTYPE html>
@@ -212,6 +216,7 @@ jobs:
           <p><a href="a.apk">Android and Fire TV app (APK)</a>: $site/a.apk</p>
           <p><a href="r.zip">Roku channel (zip)</a>: $site/r.zip</p>
           <p><a href="https://github.com/$GITHUB_REPOSITORY">Project page and install instructions</a></p>
+          <p><a href="privacy.html">Privacy policy</a></p>
           </body></html>
           HTML
           cd "$pages"

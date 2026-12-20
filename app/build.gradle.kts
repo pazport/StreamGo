@@ -24,9 +24,27 @@ android {
         buildConfigField("String", "UPDATE_URL",
             "\"https://github.com/$updateRepo/releases/latest/download/version.json\"")
 
+        // Which store the build is for: "" for the GitHub release (updates itself, installs
+        // player apps), "amazon" for the Amazon Appstore (both left to the store).
+        buildConfigField("String", "STORE", "\"\"")
+
         // Android TVs, boxes and phones are ARM. Leaving out x86 keeps the FFmpeg and mpv
         // libraries from doubling the APK.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+    }
+
+    // "direct": the APK on GitHub and pazport.github.io/StreamGo. "amazon": the Amazon Appstore
+    // build (no self-updater, no installing other apps, no install permission).
+    flavorDimensions += "store"
+    productFlavors {
+        create("direct") {
+            dimension = "store"
+            isDefault = true
+        }
+        create("amazon") {
+            dimension = "store"
+            buildConfigField("String", "STORE", "\"amazon\"")
+        }
     }
 
     packaging {

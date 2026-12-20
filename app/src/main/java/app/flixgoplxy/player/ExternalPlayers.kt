@@ -37,6 +37,15 @@ object ExternalPlayers {
 
     fun byId(id: String?): App? = APPS.firstOrNull { it.id == id }
 
+    /** Store builds: opens [app]'s page in the Amazon Appstore (its website if the app store isn't there). */
+    fun openStorePage(context: Context, app: App) {
+        val store = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("amzn://apps/android?p=${app.pkg}"))
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        val web = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.amazon.com/gp/mas/dl/android?p=${app.pkg}"))
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(store) }.recoverCatching { context.startActivity(web) }
+    }
+
     fun isInstalled(context: Context, pkg: String): Boolean = runCatching {
         if (Build.VERSION.SDK_INT >= 33) context.packageManager.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
         else @Suppress("DEPRECATION") context.packageManager.getPackageInfo(pkg, 0)

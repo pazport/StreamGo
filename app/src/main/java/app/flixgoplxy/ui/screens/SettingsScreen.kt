@@ -193,6 +193,12 @@ private enum class IntervalUnit(val label: String, val seconds: Long) {
 @Composable
 private fun UpdatesSection(settings: AppSettings) {
     val app = app()
+    if (app.isStoreBuild) {
+        Text("Updates", style = MaterialTheme.typography.titleLarge)
+        Text("Version ${BuildConfig.VERSION_NAME}. Updates come from the Amazon Appstore.",
+            style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
+        return
+    }
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val state by app.updates.state.collectAsState()
@@ -436,7 +442,8 @@ private fun PlayerPicker(chosen: String) {
     }
     Spacer(Modifier.height(8.dp))
     Text("Video player", style = MaterialTheme.typography.titleMedium)
-    Text("Which player plays your videos. If you choose an app that isn't on this device, StreamGo downloads it from its makers and Android asks you to confirm the install.",
+    Text(if (app.isStoreBuild) "Which player plays your videos. If you choose an app that isn't on this device, its Appstore page opens so you can get it."
+        else "Which player plays your videos. If you choose an app that isn't on this device, StreamGo downloads it from its makers and Android asks you to confirm the install.",
         style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
     val options = buildList {
         add(Triple(ExternalPlayers.AUTO, "StreamGo (recommended)",
@@ -444,7 +451,8 @@ private fun PlayerPicker(chosen: String) {
         if (MpvConfig.isSupported())
             add(Triple(ExternalPlayers.BUILT_IN_MPV, "mpv (built in)", "Every video plays in the mpv player inside StreamGo. Nothing to install."))
         ExternalPlayers.APPS.forEach { p ->
-            val state = installing[p.id] ?: if (installed[p.id] == true) "Installed" else "Not installed. Choose it to install."
+            val state = installing[p.id] ?: if (installed[p.id] == true) "Installed"
+                else if (app.isStoreBuild) "Not installed. Choose it to get it from the Appstore." else "Not installed. Choose it to install."
             add(Triple(p.id, p.name, "${p.about} $state"))
         }
     }
@@ -455,7 +463,9 @@ private fun PlayerPicker(chosen: String) {
                 .androidx_selectable(chosen == id, interaction) {
                     scope.launch { app.settings.setPlayer(id) }
                     val ext = ExternalPlayers.byId(id)
-                    if (ext != null && installed[id] != true) PlayerInstaller.install(context, ext)
+                    if (ext != null && installed[id] != true) {
+                        if (app.isStoreBuild) ExternalPlayers.openStorePage(context, ext) else PlayerInstaller.install(context, ext)
+                    }
                 }
                 .padding(vertical = 6.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,

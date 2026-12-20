@@ -241,6 +241,7 @@ private fun Root() {
 @Composable
 private fun UpdateBanner() {
     val app = app()
+    if (app.isStoreBuild) return
     val state by app.updates.state.collectAsState()
     val show = state is UpdateState.Available ||
         state is UpdateState.NeedsPermission ||
