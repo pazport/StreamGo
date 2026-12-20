@@ -20,7 +20,7 @@ android {
         versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 1_000_001
 
         // Where the app looks for updates: a small version.json published with each release.
-        val updateRepo = (findProperty("updateRepo") as String?) ?: "pazport/flixgoplxy"
+        val updateRepo = (findProperty("updateRepo") as String?) ?: "pazport/StreamGo"
         buildConfigField("String", "UPDATE_URL",
             "\"https://github.com/$updateRepo/releases/latest/download/version.json\"")
 

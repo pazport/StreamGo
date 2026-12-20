@@ -47,7 +47,7 @@ fi
 if [ -z "${ROKU:-}" ] && [ -f "$CONF" ]; then . "$CONF"; fi
 : "${ROKU:?Set ROKU to the Roku's IP address, or run: sh $0 --install ADDRESS PASSWORD}"
 : "${ROKU_PASSWORD:?Set ROKU_PASSWORD to the Roku's developer mode password}"
-REPO="${REPO:-pazport/flixgoplxy}"
+REPO="${REPO:-pazport/StreamGo}"
 
 log() { echo "$(date '+%Y-%m-%d %H:%M') $*"; }
 

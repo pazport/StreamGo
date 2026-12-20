@@ -1,7 +1,7 @@
 """Makes the README's download QR codes: python3 tools/make_qr.py (needs: pip install qrcode pillow)."""
 import qrcode
 
-BASE = "https://github.com/pazport/flixgoplxy/releases/latest/download/"
+BASE = "https://github.com/pazport/StreamGo/releases/latest/download/"
 CODES = {
     "docs/qr-android.png": BASE + "StreamGo.apk",
     "docs/qr-roku.png": BASE + "StreamGo-Roku.zip",

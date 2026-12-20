@@ -7,8 +7,8 @@ Jetpack Compose and Media3 ExoPlayer.
 
 Download links (always the newest release):
 
-- Android: **https://github.com/pazport/flixgoplxy/releases/latest/download/StreamGo.apk**
-- Roku: **https://github.com/pazport/flixgoplxy/releases/latest/download/StreamGo-Roku.zip**
+- Android: **https://github.com/pazport/StreamGo/releases/latest/download/StreamGo.apk**
+- Roku: **https://github.com/pazport/StreamGo/releases/latest/download/StreamGo-Roku.zip**
 
 | Android app | Roku channel |
 |:-:|:-:|
@@ -16,7 +16,7 @@ Download links (always the newest release):
 
 Scan with a phone camera to download the newest version.
 
-All releases, with version numbers and notes: https://github.com/pazport/flixgoplxy/releases
+All releases, with version numbers and notes: https://github.com/pazport/StreamGo/releases
 
 The Android app needs **Android 8.0 or newer** on an ARM device. That covers almost every
 phone, tablet, Fire TV and Android TV box from the last several years. After the first install
@@ -123,7 +123,7 @@ Delete.
 it up with your Roku's address and developer password:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/pazport/flixgoplxy/main/tools/roku-updater/roku-update.sh
+curl -fsSLO https://raw.githubusercontent.com/pazport/StreamGo/main/tools/roku-updater/roku-update.sh
 ```
 
 ```bash

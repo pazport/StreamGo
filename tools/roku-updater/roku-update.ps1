@@ -16,7 +16,7 @@ roku-update.log next to this file. To stop: Task Scheduler > "FlixGoPlxy Roku up
 param(
     [Parameter(Mandatory = $true)][string]$Roku,
     [Parameter(Mandatory = $true)][string]$Password,
-    [string]$Repo = "pazport/flixgoplxy",
+    [string]$Repo = "pazport/StreamGo",
     [switch]$Schedule,
     [string]$At = "04:00"
 )
