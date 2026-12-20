@@ -724,9 +724,18 @@ class PlayerActivity : ComponentActivity(), ControlsHost {
                 "mpeg2video" -> MimeTypes.VIDEO_MPEG2
                 else -> null
             }
-            val direct = !dolbyVision && mime != null && MpvConfig.hasHardwareDecoder(mime)
+            val w = meta.media.firstOrNull()?.width ?: 0
+            val h = meta.media.firstOrNull()?.height ?: 0
+            // A hardware decoder that can take this size (many only go up to 1080p).
+            val direct = !dolbyVision && mime != null && MpvConfig.hasHardwareDecoder(mime, w, h)
+            if (!direct && !MpvConfig.worthTrying(false, w, h) && canConvert(PlaybackMode.CONVERT_ALL)) {
+                // mpv would decode 4K on the processor (slow): the built-in player and the server do better.
+                Diagnostics.record("Video player", "mpv has no hardware decoder for ${w}x$h here; playing in StreamGo")
+                return false
+            }
             handedToMpv = true
-            startActivity(MpvPlayerActivity.intent(this, ratingKey, startMs, "chosen in Settings", null, dolbyVision, direct))
+            startActivity(MpvPlayerActivity.intent(this, ratingKey, startMs, "chosen in Settings", null, dolbyVision, direct,
+                softwareOk = MpvConfig.worthTrying(false, w, h)))
             finish()
             return true
         }

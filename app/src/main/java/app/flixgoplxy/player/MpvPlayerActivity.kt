@@ -260,11 +260,15 @@ class MpvPlayerActivity : ComponentActivity(), SurfaceHolder.Callback, MPVLib.Ev
         if (!fileLoaded || videoCodec.isEmpty() || timePos < 2.0) return
         if (hwdec.isNotEmpty() && hwdec != "no") return
         val ratingKey = intent.getStringExtra(EXTRA_RATING_KEY) ?: return
-        if (!intent.getBooleanExtra(EXTRA_SOFTWARE_OK, true)) {
-            // Too big to decode on the CPU without stuttering: let the server convert it.
+        val s = settings
+        val serverMayConvert = s != null && !s.forceOriginal && s.autoFallback && intent.getStringExtra(EXTRA_LOCAL_FILE) == null
+        if (!intent.getBooleanExtra(EXTRA_SOFTWARE_OK, true) && serverMayConvert) {
+            // Too big to decode on the processor without stuttering: let the server convert it.
             handOver("no hardware decoder for this video")
             return
         }
+        // Otherwise (the original file is wanted, or it's small enough) mpv decodes it on the
+        // processor: maybe not perfectly smooth for 4K, but the picture shows.
         finishing = true
         Diagnostics.record("mpv", "Hardware decoder didn't start for $videoCodec; mpv decodes it instead")
         report("stopped")
