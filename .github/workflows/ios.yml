@@ -11,6 +11,10 @@ on:
     workflows: ["Build and release APK and Roku channel"]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "Which kind of Mac to build on"
+        default: macos-15
 
 permissions:
   contents: write
@@ -22,7 +26,8 @@ concurrency:
 jobs:
   ios:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
-    runs-on: macos-latest
+    # Started by hand, any kind of Mac can be picked (when one kind is short of machines).
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
