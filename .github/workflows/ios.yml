@@ -14,7 +14,7 @@ on:
     inputs:
       runner:
         description: "Which kind of Mac to build on"
-        default: macos-15
+        default: macos-15-intel
 
 permissions:
   contents: write
@@ -27,7 +27,7 @@ jobs:
   ios:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     # Started by hand, any kind of Mac can be picked (when one kind is short of machines).
-    runs-on: ${{ inputs.runner || 'macos-15' }}
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4

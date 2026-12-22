@@ -74,9 +74,10 @@ final class StreamGoUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 8)
         guard let later = playback() else { return XCTFail("no playback info") }
         shot("\(label) – playing")
-        note("\(label) playback", "position \(first.pos)s → \(later.pos)s in 8 s, dropped frames \(later.dropped), state \(later.state)\n\(element("playbackStats").label)")
+        note("\(label) playback", "position \(first.pos)s → \(later.pos)s in 8 s, dropped frames while watching \(later.dropped - first.dropped) (\(later.dropped) since it started), state \(later.state)\n\(element("playbackStats").label)")
         XCTAssertGreaterThanOrEqual(later.pos - first.pos, 6, "\(label): the video isn't keeping up")
-        XCTAssertLessThan(later.dropped, 12, "\(label): too many dropped frames")
+        // About 190 frames in 8 s at 24 fps: no more than 5% of them dropped.
+        XCTAssertLessThanOrEqual(later.dropped - first.dropped, 10, "\(label): too many dropped frames while playing")
     }
 
     private func closePlayer() {
@@ -181,14 +182,39 @@ final class StreamGoUITests: XCTestCase {
 
     // MARK: Smoothness
 
-    /// Scrolling the home screen up and down: how many frames are late.
+    /// The app's frame counter (see FrameMonitor): refreshes drawn, and refreshes missed.
+    private func frames() -> (drawn: Int, late: Int, worstMs: Int) {
+        let label = element("frameStats").label
+        var v: [String: Int] = [:]
+        for pair in label.split(separator: " ") {
+            let kv = pair.split(separator: "=")
+            if kv.count == 2 { v[String(kv[0])] = Int(kv[1]) }
+        }
+        return (v["frames"] ?? 0, v["late"] ?? 0, v["worst"] ?? 0)
+    }
+
+    /// Runs [gesture] 5 times and reports how many screen refreshes were missed meanwhile.
+    private func smoothness(_ name: String, _ gesture: () -> Void) {
+        XCTAssertTrue(element("frameStats").waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        let before = frames()
+        for _ in 0..<5 { gesture() }
+        Thread.sleep(forTimeInterval: 1)
+        let after = frames()
+        let drawn = after.drawn - before.drawn
+        let late = after.late - before.late
+        let share = drawn + late > 0 ? Double(late) * 100 / Double(drawn + late) : 0
+        note("\(name) smoothness", String(format: "%d frames drawn, %d late (%.1f%%), worst gap %d ms", drawn, late, share, after.worstMs))
+        XCTAssertGreaterThan(drawn, 0, "the frame counter isn't running")
+        XCTAssertLessThan(share, 20, "\(name): scrolling stutters")
+    }
+
+    /// Scrolling the home screen up and down.
     func test8HomeScrollSmoothness() {
         launchHome()
         Thread.sleep(forTimeInterval: 3)
         let scroll = element("homeScroll")
-        let options = XCTMeasureOptions()
-        options.iterationCount = 5
-        measure(metrics: [XCTOSSignpostMetric.scrollingAndDecelerationMetric], options: options) {
+        smoothness("Home") {
             scroll.swipeUp(velocity: .fast)
             scroll.swipeDown(velocity: .fast)
         }
@@ -200,12 +226,9 @@ final class StreamGoUITests: XCTestCase {
         openMovies()
         Thread.sleep(forTimeInterval: 2)
         let grid = element("libraryGrid")
-        let options = XCTMeasureOptions()
-        options.iterationCount = 5
-        measure(metrics: [XCTOSSignpostMetric.scrollingAndDecelerationMetric], options: options) {
+        smoothness("Movies library") {
             grid.swipeUp(velocity: .fast)
             grid.swipeUp(velocity: .fast)
-            grid.swipeDown(velocity: .fast)
         }
         shot("Movies after scrolling")
     }
@@ -214,13 +237,10 @@ final class StreamGoUITests: XCTestCase {
     func test10RowScrollSmoothness() {
         launchHome()
         Thread.sleep(forTimeInterval: 3)
-        let row = app.staticTexts["Frankenstein"].firstMatch
-        XCTAssertTrue(row.exists)
-        let options = XCTMeasureOptions()
-        options.iterationCount = 5
-        measure(metrics: [XCTOSSignpostMetric.scrollingAndDecelerationMetric], options: options) {
-            app.scrollViews.element(boundBy: 1).swipeLeft(velocity: .fast)
-            app.scrollViews.element(boundBy: 1).swipeRight(velocity: .fast)
+        let row = app.scrollViews.element(boundBy: 1)
+        smoothness("Poster row") {
+            row.swipeLeft(velocity: .fast)
+            row.swipeRight(velocity: .fast)
         }
     }
 

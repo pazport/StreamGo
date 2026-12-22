@@ -3,6 +3,7 @@ import AVFoundation
 
 @main
 struct StreamGoApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var app = AppModel()
 
     init() {
@@ -29,6 +30,7 @@ struct RootView: View {
             case .ready: MainTabView()
             }
         }
+        .overlay(alignment: .bottomLeading) { if app.isUITest { FrameStatsLabel() } }
         .preferredColorScheme(.dark)
         .tint(Theme.accent)
         .fullScreenCover(item: $app.playing) { request in
