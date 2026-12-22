@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// Counts screen refreshes the app was too busy to draw in time ("late frames": the stutter
-/// you see while scrolling). Only runs when the smoothness tests start the app with
+/// Counts screen refreshes the app was too busy to draw in time while scrolling ("late
+/// frames": the stutter you see). Only runs when the smoothness tests start the app with
 /// -StreamGoFrameMonitor; they read the counts through FrameProbe.
 final class FrameMonitor: NSObject {
     static let shared = FrameMonitor()
@@ -23,8 +23,12 @@ final class FrameMonitor: NSObject {
     }
 
     @objc private func step(_ link: CADisplayLink) {
-        defer { last = link.timestamp }
-        guard last > 0 else { return }
+        // Only while something is scrolling (the main run loop is in its tracking mode then):
+        // the pauses the test driver causes between gestures, while the app is idle, aren't
+        // counted.
+        let scrolling = RunLoop.current.currentMode == .tracking
+        defer { last = scrolling ? link.timestamp : 0 }
+        guard scrolling, last > 0 else { return }
         let gap = link.timestamp - last
         let expected = link.duration > 0 ? link.duration : 1.0 / 60
         frames += 1
