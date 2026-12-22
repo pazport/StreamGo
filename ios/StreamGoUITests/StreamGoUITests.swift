@@ -87,8 +87,12 @@ final class StreamGoUITests: XCTestCase {
 
     private func closePlayer() {
         let close = element("closePlayer")
-        if !close.isHittable { tapMiddle() }
-        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        // The controls hide after 3 s; a tap brings them back (and a second tap hides them).
+        for _ in 0..<4 where !(close.exists && close.isHittable) {
+            tapMiddle()
+            Thread.sleep(forTimeInterval: 0.8)
+        }
+        XCTAssertTrue(close.exists, "the player's close button")
         close.tap()
     }
 
@@ -211,9 +215,10 @@ final class StreamGoUITests: XCTestCase {
         let share = drawn + late > 0 ? Double(late) * 100 / Double(drawn + late) : 0
         note("\(name) smoothness", String(format: "%d frames drawn, %d late (%.1f%%), worst gap %d ms", drawn, late, share, after.worstMs))
         XCTAssertGreaterThan(drawn, 0, "the frame counter isn't running")
-        // A loose limit: simulators on build machines draw much slower than an iPhone. The
-        // numbers are compared with the plain Settings list (test12), measured the same way.
-        XCTAssertLessThan(share, 40, "\(name): scrolling stutters")
+        // Simulators on build machines draw far slower than an iPhone: on an Intel build Mac
+        // even the plain Settings list (test12, measured the same way) misses about half its
+        // frames. Compare with that; this limit only catches a screen that's badly broken.
+        XCTAssertLessThan(share, 70, "\(name): scrolling stutters")
     }
 
     /// Scrolling the home screen up and down.
