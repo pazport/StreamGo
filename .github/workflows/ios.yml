@@ -35,8 +35,11 @@ jobs:
       - name: Tools
         run: |
           xcodebuild -version
-          brew install xcodegen
-          xcodegen --version
+          # XcodeGen straight from its releases (quicker than Homebrew).
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" --version
 
       - name: Shared code tests (Plex, playback choices)
         run: |
@@ -71,21 +74,29 @@ jobs:
 
       - name: Build and test in the simulator
         run: |
-          set -o pipefail
-          xcodebuild test \
-            -project ios/StreamGo.xcodeproj -scheme StreamGo \
-            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
-            -resultBundlePath "$RUNNER_TEMP/StreamGo.xcresult" \
-            CODE_SIGNING_ALLOWED=NO \
-            2>&1 | tee "$RUNNER_TEMP/test.log" | grep -E "error:|warning: .*/ios/StreamGo|Test Case|measured|STREAMGO|TEST (SUCCEEDED|FAILED)|\*\* " || true
+          # A slow Mac can still be setting up a fresh simulator when the tests start ("Timed
+          # out waiting for AX loaded notification"): then the tests are run again, once.
+          for attempt in 1 2; do
+            rm -rf "$RUNNER_TEMP/StreamGo.xcresult"
+            xcodebuild test \
+              -project ios/StreamGo.xcodeproj -scheme StreamGo \
+              -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+              -resultBundlePath "$RUNNER_TEMP/StreamGo.xcresult" \
+              CODE_SIGNING_ALLOWED=NO \
+              > "$RUNNER_TEMP/test.log" 2>&1 || true
+            grep -E "error:|warning: .*/ios/StreamGo|Test Case|STREAMGO|TEST (SUCCEEDED|FAILED)|\*\* |failed to initialize" "$RUNNER_TEMP/test.log" || true
+            grep -q "failed to initialize for UI testing\|Timed out waiting for AX" "$RUNNER_TEMP/test.log" || break
+            echo "The simulator wasn't ready; trying again."
+            sleep 20
+          done
           grep -q "TEST SUCCEEDED" "$RUNNER_TEMP/test.log"
 
       - name: Results
         if: always()
         run: |
-          echo "== Smoothness and launch time"
+          echo "== Launch time"
           grep -E "measured \[" "$RUNNER_TEMP/test.log" | sed -E "s/.*-\[StreamGoUITests\.StreamGoUITests (test[^]]*)\]' measured \[([^]]*)\] average: ([0-9.]+).*/\1 | \2 | \3/" || true
-          echo "== Playback"
+          echo "== Playback and smoothness"
           grep "STREAMGO" "$RUNNER_TEMP/test.log" || true
           echo "== What the app asked the server for"
           tail -60 "$RUNNER_TEMP/server.log" || true
