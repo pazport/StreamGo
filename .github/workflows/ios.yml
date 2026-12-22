@@ -1,0 +1,126 @@
+name: iOS app
+
+# Builds the iPhone/iPad app on a Mac, runs its tests in the iOS simulator against a fake Plex
+# server (with screenshots and smoothness measurements), and puts StreamGo-iOS.ipa on the
+# latest release.
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_run:
+    workflows: ["Build and release APK and Roku channel"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen --version
+
+      - name: Shared code tests (Plex, playback choices)
+        run: |
+          python3 ios/TestServer/server.py 32400 > "$RUNNER_TEMP/server.log" 2>&1 &
+          sleep 2
+          cd ios/StreamGoKit && STREAMGO_TEST_SERVER=http://127.0.0.1:32400 swift test
+
+      - name: Generate the Xcode project
+        run: cd ios && xcodegen generate
+
+      - name: Pick a simulator
+        id: sim
+        run: |
+          xcrun simctl list runtimes
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          d = json.load(sys.stdin)["devices"]
+          def ver(rt): return [int(x) for x in re.findall(r"(\d+)", rt.split("iOS")[-1])] if "iOS" in rt else []
+          best = None
+          for rt, devs in d.items():
+              if "iOS" not in rt: continue
+              for dev in devs:
+                  name = dev["name"]
+                  if not name.startswith("iPhone") or "SE" in name: continue
+                  key = (ver(rt), "Pro" in name and "Max" not in name, name)
+                  if best is None or key > best[0]: best = (key, dev["udid"], name, rt)
+          print(best[1]); print(best[2], best[3], file=sys.stderr)
+          ')
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b
+
+      - name: Build and test in the simulator
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project ios/StreamGo.xcodeproj -scheme StreamGo \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -resultBundlePath "$RUNNER_TEMP/StreamGo.xcresult" \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee "$RUNNER_TEMP/test.log" | grep -E "error:|warning: .*/ios/StreamGo|Test Case|measured|STREAMGO|TEST (SUCCEEDED|FAILED)|\*\* " || true
+          grep -q "TEST SUCCEEDED" "$RUNNER_TEMP/test.log"
+
+      - name: Results
+        if: always()
+        run: |
+          echo "== Smoothness and launch time"
+          grep -E "measured \[" "$RUNNER_TEMP/test.log" | sed -E "s/.*-\[StreamGoUITests\.StreamGoUITests (test[^]]*)\]' measured \[([^]]*)\] average: ([0-9.]+).*/\1 | \2 | \3/" || true
+          echo "== Playback"
+          grep "STREAMGO" "$RUNNER_TEMP/test.log" || true
+          echo "== What the app asked the server for"
+          tail -60 "$RUNNER_TEMP/server.log" || true
+          mkdir -p "$RUNNER_TEMP/out/screenshots"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/StreamGo.xcresult" --output-path "$RUNNER_TEMP/out/screenshots" || true
+          cp "$RUNNER_TEMP/test.log" "$RUNNER_TEMP/server.log" "$RUNNER_TEMP/out/" || true
+          ls "$RUNNER_TEMP/out/screenshots" | head -50
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-test-results
+          path: ${{ runner.temp }}/out
+
+      - name: Build the app for iPhone (unsigned)
+        run: |
+          set -o pipefail
+          tag=$(gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name 2>/dev/null || echo v1.0.0)
+          version=${tag#v}
+          xcodebuild archive \
+            -project ios/StreamGo.xcodeproj -scheme StreamGo -configuration Release \
+            -destination "generic/platform=iOS" -archivePath "$RUNNER_TEMP/StreamGo.xcarchive" \
+            MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="${version##*.}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tail -5
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/StreamGo.xcarchive/Products/Applications/StreamGo.app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qr "$GITHUB_WORKSPACE/StreamGo-iOS.ipa" Payload)
+          ls -la StreamGo-iOS.ipa
+          echo "tag=$tag" >> "$GITHUB_ENV"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StreamGo-iOS
+          path: StreamGo-iOS.ipa
+
+      - name: Put it on the latest release
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$tag" StreamGo-iOS.ipa --clobber --repo "${{ github.repository }}"

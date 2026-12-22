@@ -1,0 +1,83 @@
+# The Xcode project, generated on the Mac build machine with XcodeGen: cd ios && xcodegen generate
+name: StreamGo
+options:
+  bundleIdPrefix: app.streamgo
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+packages:
+  StreamGoKit:
+    path: StreamGoKit
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+targets:
+  StreamGo:
+    type: application
+    platform: iOS
+    sources:
+      - path: StreamGo
+    dependencies:
+      - package: StreamGoKit
+    info:
+      path: StreamGo/Info.plist
+      properties:
+        CFBundleDisplayName: StreamGo
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen:
+          UIColorName: ""
+        UIApplicationSupportsIndirectInputEvents: true
+        UIRequiresFullScreen: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIBackgroundModes:
+          - audio
+        ITSAppUsesNonExemptEncryption: false
+        # Plex servers on the home network often answer over plain HTTP, by IP address.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: StreamGo connects to your Plex Media Server on your home network.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.streamgo.ios
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_PREVIEWS: false
+  StreamGoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: StreamGoUITests
+    dependencies:
+      - target: StreamGo
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.streamgo.ios.uitests
+        GENERATE_INFOPLIST_FILE: true
+schemes:
+  StreamGo:
+    build:
+      targets:
+        StreamGo: all
+        StreamGoUITests: [test]
+    test:
+      config: Release
+      gatherCoverageData: false
+      targets:
+        - StreamGoUITests

@@ -11,3 +11,6 @@ app/signing/
 # Made by CI from the commit history (tools/release_notes.py)
 app/src/main/assets/whats_new.json
 tools/roku-updater/roku-update.log
+ios/StreamGoKit/.build/
+ios/*.xcodeproj
+ios/build/

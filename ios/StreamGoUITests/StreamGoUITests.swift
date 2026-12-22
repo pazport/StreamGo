@@ -1,0 +1,234 @@
+import XCTest
+
+/// Runs the app against the fake server (ios/TestServer/server.py on port 32400), the way a
+/// person would: browsing, searching, playing. Screenshots are kept in the results, and the
+/// smoothness tests measure how often scrolling misses a frame ("hitches").
+final class StreamGoUITests: XCTestCase {
+    var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchArguments = ["-StreamGoTestServer", "http://127.0.0.1:32400"]
+    }
+
+    private func shot(_ name: String) {
+        let a = XCTAttachment(screenshot: app.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
+    private func note(_ name: String, _ text: String) {
+        let a = XCTAttachment(string: text)
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+        print("STREAMGO \(name): \(text)")
+    }
+
+    private func element(_ id: String) -> XCUIElement {
+        app.descendants(matching: .any)[id].firstMatch
+    }
+
+    private func launchHome() {
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Continue Watching"].waitForExistence(timeout: 30), "Home didn't load")
+    }
+
+    private func openMovies() {
+        app.tabBars.buttons["Library"].tap()
+        let movies = element("library-Movies")
+        XCTAssertTrue(movies.waitForExistence(timeout: 15))
+        movies.tap()
+        XCTAssertTrue(element("item-1").waitForExistence(timeout: 15), "Movies didn't load")
+    }
+
+    /// Numbers from the playback info overlay: position (s), dropped frames, state.
+    private func playback() -> (pos: Int, dropped: Int, state: String)? {
+        let stats = element("playbackStats")
+        guard stats.exists else { return nil }
+        let text = stats.label
+        guard let line = text.split(separator: "\n").last(where: { $0.hasPrefix("pos=") }) else { return nil }
+        var values: [String: String] = [:]
+        for pair in line.split(separator: " ") {
+            let kv = pair.split(separator: "=", maxSplits: 1)
+            if kv.count == 2 { values[String(kv[0])] = String(kv[1]) }
+        }
+        return (Int(values["pos"] ?? "") ?? -1, Int(values["dropped"] ?? "") ?? -1, values["state"] ?? "")
+    }
+
+    private func waitForPlaying(timeout: TimeInterval) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end {
+            if let p = playback(), p.state == "playing", p.pos >= 0 { return true }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        return false
+    }
+
+    /// Plays for a while and checks the picture keeps moving without dropping frames.
+    private func checkPlays(_ label: String) {
+        XCTAssertTrue(waitForPlaying(timeout: 40), "\(label): playback didn't start. Overlay: \(element("playbackStats").label)")
+        guard let first = playback() else { return XCTFail("no playback info") }
+        Thread.sleep(forTimeInterval: 8)
+        guard let later = playback() else { return XCTFail("no playback info") }
+        shot("\(label) – playing")
+        note("\(label) playback", "position \(first.pos)s → \(later.pos)s in 8 s, dropped frames \(later.dropped), state \(later.state)\n\(element("playbackStats").label)")
+        XCTAssertGreaterThanOrEqual(later.pos - first.pos, 6, "\(label): the video isn't keeping up")
+        XCTAssertLessThan(later.dropped, 12, "\(label): too many dropped frames")
+    }
+
+    private func closePlayer() {
+        let close = element("closePlayer")
+        if !close.isHittable { element("videoSurface").tap() }
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        close.tap()
+    }
+
+    // MARK: Screens
+
+    func test1Home() {
+        launchHome()
+        Thread.sleep(forTimeInterval: 3)
+        shot("Home")
+        XCTAssertTrue(app.staticTexts["Recently Added Movies"].exists)
+        XCTAssertTrue(app.staticTexts["Frankenstein"].exists)
+    }
+
+    func test2LibraryAndDetails() {
+        launchHome()
+        openMovies()
+        Thread.sleep(forTimeInterval: 2)
+        shot("Movies library")
+        element("item-1").tap()
+        XCTAssertTrue(element("playButton").waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 1.5)
+        shot("Movie details")
+        XCTAssertTrue(element("playButton").label.contains("Resume"), "a part-watched movie offers Resume")
+    }
+
+    func test3ShowSeasonEpisodes() {
+        launchHome()
+        app.tabBars.buttons["Library"].tap()
+        element("library-TV Shows").tap()
+        XCTAssertTrue(element("item-1000").waitForExistence(timeout: 15))
+        element("item-1000").tap()
+        XCTAssertTrue(element("item-1001").waitForExistence(timeout: 15), "seasons didn't load")
+        shot("Show")
+        element("item-1001").tap()
+        XCTAssertTrue(element("episode-1113").waitForExistence(timeout: 15), "episodes didn't load")
+        Thread.sleep(forTimeInterval: 1.5)
+        shot("Season episodes")
+    }
+
+    func test4Search() {
+        launchHome()
+        app.tabBars.buttons["Search"].tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("santa")
+        XCTAssertTrue(element("item-2").waitForExistence(timeout: 15), "search found nothing")
+        Thread.sleep(forTimeInterval: 1.5)
+        shot("Search")
+        XCTAssertTrue(app.staticTexts["Movies"].exists, "results show their library")
+    }
+
+    // MARK: Playback
+
+    /// An MP4 the device plays itself, resuming part-way.
+    func test5PlayOriginalFile() {
+        launchHome()
+        openMovies()
+        element("item-1").tap()
+        XCTAssertTrue(element("playButton").waitForExistence(timeout: 15))
+        element("playButton").tap()
+        checkPlays("Original file")
+        XCTAssertTrue(element("playbackStats").label.contains("Original file"))
+        closePlayer()
+        XCTAssertTrue(element("playButton").waitForExistence(timeout: 10), "back on the details page")
+    }
+
+    /// An MKV: the server repackages it as HLS.
+    func test6PlayRepackaged() {
+        launchHome()
+        openMovies()
+        element("item-2").tap()
+        XCTAssertTrue(element("playButton").waitForExistence(timeout: 15))
+        element("playButton").tap()
+        checkPlays("Repackaged stream")
+        XCTAssertTrue(element("playbackStats").label.contains("repackaged"))
+        closePlayer()
+    }
+
+    /// An episode from its season, with the controls and the next-episode button.
+    func test7PlayEpisode() {
+        launchHome()
+        app.tabBars.buttons["Library"].tap()
+        element("library-TV Shows").tap()
+        element("item-1000").tap()
+        XCTAssertTrue(element("item-1001").waitForExistence(timeout: 15))
+        element("item-1001").tap()
+        XCTAssertTrue(element("episode-1114").waitForExistence(timeout: 15))
+        element("episode-1114").tap()
+        checkPlays("Episode")
+        element("videoSurface").tap()
+        XCTAssertTrue(element("nextEpisode").waitForExistence(timeout: 5), "next episode button")
+        shot("Player controls")
+        closePlayer()
+    }
+
+    // MARK: Smoothness
+
+    /// Scrolling the home screen up and down: how many frames are late.
+    func test8HomeScrollSmoothness() {
+        launchHome()
+        Thread.sleep(forTimeInterval: 3)
+        let scroll = element("homeScroll")
+        let options = XCTMeasureOptions()
+        options.iterationCount = 5
+        measure(metrics: [XCTOSSignpostMetric.scrollingAndDecelerationMetric], options: options) {
+            scroll.swipeUp(velocity: .fast)
+            scroll.swipeDown(velocity: .fast)
+        }
+    }
+
+    /// Flicking through 300 movies, loading pages and posters as it goes.
+    func test9LibraryScrollSmoothness() {
+        launchHome()
+        openMovies()
+        Thread.sleep(forTimeInterval: 2)
+        let grid = element("libraryGrid")
+        let options = XCTMeasureOptions()
+        options.iterationCount = 5
+        measure(metrics: [XCTOSSignpostMetric.scrollingAndDecelerationMetric], options: options) {
+            grid.swipeUp(velocity: .fast)
+            grid.swipeUp(velocity: .fast)
+            grid.swipeDown(velocity: .fast)
+        }
+        shot("Movies after scrolling")
+    }
+
+    /// A row of posters, sideways.
+    func test10RowScrollSmoothness() {
+        launchHome()
+        Thread.sleep(forTimeInterval: 3)
+        let row = app.staticTexts["Frankenstein"].firstMatch
+        XCTAssertTrue(row.exists)
+        let options = XCTMeasureOptions()
+        options.iterationCount = 5
+        measure(metrics: [XCTOSSignpostMetric.scrollingAndDecelerationMetric], options: options) {
+            app.scrollViews.element(boundBy: 1).swipeLeft(velocity: .fast)
+            app.scrollViews.element(boundBy: 1).swipeRight(velocity: .fast)
+        }
+    }
+
+    func test11LaunchTime() {
+        let options = XCTMeasureOptions()
+        options.iterationCount = 3
+        measure(metrics: [XCTApplicationLaunchMetric(waitUntilResponsive: true)], options: options) {
+            app.launch()
+        }
+    }
+}

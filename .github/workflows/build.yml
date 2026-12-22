@@ -3,6 +3,8 @@ name: Build and release APK and Roku channel
 on:
   push:
     branches: [main]
+    # The iOS app has its own workflow (ios.yml); changes to it alone don't make a new release.
+    paths-ignore: ["ios/**", ".github/workflows/ios.yml"]
   pull_request:
   workflow_dispatch:
 
