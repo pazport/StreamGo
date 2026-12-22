@@ -211,6 +211,7 @@ final class StreamGoUITests: XCTestCase {
 
     /// Scrolling the home screen up and down.
     func test8HomeScrollSmoothness() {
+        app.launchArguments.append("-StreamGoFrameMonitor")
         launchHome()
         Thread.sleep(forTimeInterval: 3)
         let scroll = element("homeScroll")
@@ -222,6 +223,7 @@ final class StreamGoUITests: XCTestCase {
 
     /// Flicking through 300 movies, loading pages and posters as it goes.
     func test9LibraryScrollSmoothness() {
+        app.launchArguments.append("-StreamGoFrameMonitor")
         launchHome()
         openMovies()
         Thread.sleep(forTimeInterval: 2)
@@ -235,6 +237,7 @@ final class StreamGoUITests: XCTestCase {
 
     /// A row of posters, sideways.
     func test10RowScrollSmoothness() {
+        app.launchArguments.append("-StreamGoFrameMonitor")
         launchHome()
         Thread.sleep(forTimeInterval: 3)
         let row = app.scrollViews.element(boundBy: 1)

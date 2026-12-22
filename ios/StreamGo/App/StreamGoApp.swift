@@ -30,7 +30,11 @@ struct RootView: View {
             case .ready: MainTabView()
             }
         }
-        .overlay(alignment: .bottomLeading) { if app.isUITest { FrameStatsLabel() } }
+        .overlay(alignment: .bottomLeading) {
+            if ProcessInfo.processInfo.arguments.contains("-StreamGoFrameMonitor") {
+                FrameProbe().frame(width: 4, height: 4).allowsHitTesting(false)
+            }
+        }
         .preferredColorScheme(.dark)
         .tint(Theme.accent)
         .fullScreenCover(item: $app.playing) { request in

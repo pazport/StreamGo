@@ -71,23 +71,38 @@ jobs:
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
           xcrun simctl boot "$udid" || true
           xcrun simctl bootstatus "$udid" -b
+          # Let a fresh simulator finish setting itself up before the tests start.
+          xcrun simctl launch "$udid" com.apple.Preferences || true
+          sleep 30
+          xcrun simctl terminate "$udid" com.apple.Preferences || true
 
       - name: Build and test in the simulator
         run: |
-          # A slow Mac can still be setting up a fresh simulator when the tests start ("Timed
-          # out waiting for AX loaded notification"): then the tests are run again, once.
+          udid=${{ steps.sim.outputs.udid }}
+          # Builds once, then tests. A slow Mac's simulator can fail to start the tests, or hang:
+          # then it's restarted and the tests run again, once. Each test gets at most 5 minutes.
+          xcodebuild build-for-testing -project ios/StreamGo.xcodeproj -scheme StreamGo \
+            -destination "platform=iOS Simulator,id=$udid" CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/build.log" 2>&1 \
+            || { grep -E "error:" "$RUNNER_TEMP/build.log" | head -40; exit 1; }
           for attempt in 1 2; do
             rm -rf "$RUNNER_TEMP/StreamGo.xcresult"
-            xcodebuild test \
-              -project ios/StreamGo.xcodeproj -scheme StreamGo \
-              -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            xcodebuild test-without-building -project ios/StreamGo.xcodeproj -scheme StreamGo \
+              -destination "platform=iOS Simulator,id=$udid" \
               -resultBundlePath "$RUNNER_TEMP/StreamGo.xcresult" \
-              CODE_SIGNING_ALLOWED=NO \
-              > "$RUNNER_TEMP/test.log" 2>&1 || true
-            grep -E "error:|warning: .*/ios/StreamGo|Test Case|STREAMGO|TEST (SUCCEEDED|FAILED)|\*\* |failed to initialize" "$RUNNER_TEMP/test.log" || true
-            grep -q "failed to initialize for UI testing\|Timed out waiting for AX" "$RUNNER_TEMP/test.log" || break
-            echo "The simulator wasn't ready; trying again."
-            sleep 20
+              -test-timeouts-enabled YES -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 600 \
+              CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/test.log" 2>&1 &
+            pid=$!
+            ( sleep 2100; echo "Tests took over 35 minutes: stopping them." >> "$RUNNER_TEMP/test.log"; kill -9 $pid ) &
+            watchdog=$!
+            wait $pid || true
+            kill $watchdog 2>/dev/null || true
+            grep -E "error:|Test Case|STREAMGO|TEST (SUCCEEDED|FAILED)|\*\* |failed to initialize|over 35 minutes" "$RUNNER_TEMP/test.log" || true
+            grep -q "TEST SUCCEEDED\|Executed .* tests" "$RUNNER_TEMP/test.log" && break
+            echo "The tests didn't run properly; restarting the simulator and trying again."
+            xcrun simctl shutdown "$udid" || true
+            xcrun simctl boot "$udid" || true
+            xcrun simctl bootstatus "$udid" -b
+            sleep 30
           done
           grep -q "TEST SUCCEEDED" "$RUNNER_TEMP/test.log"
 

@@ -2,26 +2,24 @@ import SwiftUI
 import UIKit
 
 /// Counts screen refreshes the app was too busy to draw in time ("late frames": the stutter
-/// you see while scrolling). Only runs under the UI tests, which read it to judge smoothness.
-final class FrameMonitor: ObservableObject {
+/// you see while scrolling). Only runs when the smoothness tests start the app with
+/// -StreamGoFrameMonitor; they read the counts through FrameProbe.
+final class FrameMonitor: NSObject {
     static let shared = FrameMonitor()
 
-    @Published private(set) var summary = "frames=0 late=0 worst=0"
     private var link: CADisplayLink?
-    private var timer: Timer?
     private var last: CFTimeInterval = 0
     private var frames = 0
     private var late = 0
     private var worstMs = 0.0
+
+    var summary: String { "frames=\(frames) late=\(late) worst=\(Int(worstMs))" }
 
     func start() {
         guard link == nil else { return }
         let link = CADisplayLink(target: self, selector: #selector(step(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
-        let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.publish() }
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
     }
 
     @objc private func step(_ link: CADisplayLink) {
@@ -35,23 +33,30 @@ final class FrameMonitor: ObservableObject {
             worstMs = max(worstMs, gap * 1000)
         }
     }
-
-    private func publish() {
-        summary = "frames=\(frames) late=\(late) worst=\(Int(worstMs))"
-    }
 }
 
-/// An all-but-invisible label the UI tests read the frame counts from.
-struct FrameStatsLabel: View {
-    @ObservedObject var monitor = FrameMonitor.shared
-    var body: some View {
-        Text(monitor.summary)
-            .font(.system(size: 4))
-            .opacity(0.02)
-            .allowsHitTesting(false)
-            .accessibilityIdentifier("frameStats")
-            .onAppear { monitor.start() }
+/// A tiny invisible element whose label is the frame counts at the moment the tests read it
+/// (nothing is redrawn, so it doesn't disturb what it measures).
+struct FrameProbe: UIViewRepresentable {
+    final class ProbeView: UIView {
+        override var accessibilityLabel: String? {
+            get { FrameMonitor.shared.summary }
+            set {}
+        }
     }
+
+    func makeUIView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.isAccessibilityElement = true
+        view.accessibilityIdentifier = "frameStats"
+        view.isUserInteractionEnabled = false
+        view.alpha = 0.02
+        view.backgroundColor = .black
+        FrameMonitor.shared.start()
+        return view
+    }
+
+    func updateUIView(_ view: ProbeView, context: Context) {}
 }
 
 /// Turns the iPhone to landscape for video, and back afterwards. (iPads keep whatever way up
