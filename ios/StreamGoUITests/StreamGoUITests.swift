@@ -319,6 +319,30 @@ final class StreamGoUITests: XCTestCase {
         closePlayer()
     }
 
+    /// Every theme, picked in Settings: Home is shown in each, and the choice is kept.
+    func test15Themes() {
+        launchHome()
+        for id in ["aurora", "oled", "slate", "glass", "frost"] {
+            app.tabBars.buttons["Settings"].tap()
+            let swatch = element("theme-\(id)")
+            if !swatch.waitForExistence(timeout: 5) { app.swipeUp() }
+            XCTAssertTrue(swatch.waitForExistence(timeout: 10), "theme \(id) in Settings")
+            if id == "aurora" { shot("Settings") }
+            swatch.tap()
+            app.tabBars.buttons["Home"].tap()
+            XCTAssertTrue(app.staticTexts["Continue Watching"].waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 2)
+            shot("Theme \(id)")
+        }
+        // Kept after the app is started again; then back to the usual theme for the other tests.
+        app.terminate()
+        launchHome()
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(element("theme-frost").waitForExistence(timeout: 10))
+        XCTAssertTrue(element("theme-frost").isSelected, "the last theme picked is kept")
+        element("theme-glass").tap()
+    }
+
     /// From launch to a usable home screen. (On a build machine's simulator this is far
     /// slower than on an iPhone; it only catches a start-up that hangs.)
     func test11LaunchTime() {

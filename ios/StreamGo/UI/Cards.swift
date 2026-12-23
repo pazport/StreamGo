@@ -59,8 +59,9 @@ struct PosterCard: View {
                     }
                     .padding(6)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
+                .overlay { if Theme.current.gloss > 0 { Theme.cardGloss.allowsHitTesting(false) } }
+                .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).stroke(Theme.edge, lineWidth: 1))
             Text(item.displayTitle)
                 .font(.footnote.weight(.semibold))
                 .lineLimit(1)
@@ -93,7 +94,7 @@ struct WideCard: View {
                 .overlay(RemoteImage(url: app.imageURL(picture, width: 500, height: 282)))
                 .overlay(alignment: .bottom) { if let p = item.progress { ProgressStrip(value: p) } }
                 .overlay(alignment: .topTrailing) { if item.isWatched { WatchedTick().padding(6) } }
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
             Text(item.displayTitle).font(.footnote.weight(.semibold)).lineLimit(1)
             if let sub = item.subtitle { Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
         }

@@ -15,6 +15,7 @@ struct HomeView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 26) {
+                    UpdateBanner()
                     if !continueItems.isEmpty {
                         ShelfRow("Continue Watching") {
                             ForEach(continueItems) { m in
@@ -283,8 +284,27 @@ struct SettingsView: View {
                 } footer: {
                     Text("Original plays the file as it is when this device can; files it can't play are repackaged or converted by your server. A lower quality uses less data. Connections: original files download over this many connections at once, which helps on remote or slow links (4 to 8 is a good range). Playback info shows how a video is playing.")
                 }
+                Section {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 12) {
+                            ForEach(Themes.all) { palette in
+                                Button { app.themeId = palette.id } label: {
+                                    ThemeSwatch(palette: palette, selected: app.themeId == palette.id)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("theme-\(palette.id)")
+                            }
+                        }
+                        .padding(.vertical, 6)
+                    }
+                } header: {
+                    Text("Theme")
+                } footer: {
+                    Text(Themes.byId(app.themeId).about)
+                }
+                UpdatesSection()
                 Section("About") {
-                    LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+                    LabeledContent("Version", value: "\(AppModel.version) (\(AppModel.build))")
                     Link("Privacy policy", destination: URL(string: "https://pazport.github.io/StreamGo/privacy.html")!)
                     Text("StreamGo is an independent app, not made by or affiliated with Plex Inc.").font(.caption).foregroundStyle(.secondary)
                 }
@@ -292,6 +312,71 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
             .background(AppBackground())
             .navigationTitle("Settings")
+        }
+    }
+}
+
+
+/// Whether a newer version is out, and how to get it. iPhones don't let apps install their own
+/// updates; AltStore and SideStore can, from StreamGo's source.
+struct UpdatesSection: View {
+    @EnvironmentObject var app: AppModel
+    @Environment(\.openURL) private var openURL
+    @State private var checking = false
+
+    var body: some View {
+        Section {
+            if let update = app.update {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Version \(update.version) (\(update.buildVersion ?? "")) is available").font(.headline)
+                    if let notes = update.localizedDescription, !notes.isEmpty {
+                        Text(notes).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if let url = URL(string: update.downloadURL) {
+                    Link("Download the new version (StreamGo-iOS.ipa)", destination: url)
+                }
+            } else if let checked = app.updateChecked {
+                Text(app.updateError == nil ? "Up to date. Checked \(checked.formatted(date: .omitted, time: .shortened))."
+                                            : "Couldn't check: \(app.updateError ?? "")")
+                    .foregroundStyle(.secondary)
+            }
+            Button {
+                checking = true
+                Task { await app.checkForUpdate(); checking = false }
+            } label: {
+                HStack { Text("Check for updates"); if checking { Spacer(); ProgressView() } }
+            }
+            Button("Update automatically with AltStore") { openURL(AppModel.altStoreAddSource) }
+            Button("Update automatically with SideStore") { openURL(AppModel.sideStoreAddSource) }
+        } header: {
+            Text("Updates")
+        } footer: {
+            Text("iPhones don't let apps update themselves. If StreamGo was installed with AltStore or SideStore, add StreamGo's source there (buttons above) and it installs new versions by itself. Installed with Sideloadly: download the new version and install it the same way; your settings stay.")
+        }
+    }
+}
+
+/// On Home when a newer version is out.
+struct UpdateBanner: View {
+    @EnvironmentObject var app: AppModel
+    @State private var hidden = false
+
+    var body: some View {
+        if let update = app.update, !hidden {
+            HStack(spacing: 12) {
+                Image(systemName: "arrow.down.circle.fill").font(.title2).foregroundStyle(Theme.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("StreamGo \(update.version) is available").font(.subheadline.weight(.semibold))
+                    Text("Settings → Updates says how to get it.").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button { hidden = true } label: { Image(systemName: "xmark").foregroundStyle(.secondary) }
+                    .accessibilityLabel("Hide")
+            }
+            .padding(12)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(.horizontal)
         }
     }
 }

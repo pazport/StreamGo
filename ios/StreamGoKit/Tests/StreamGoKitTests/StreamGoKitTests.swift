@@ -217,3 +217,26 @@ final class ParallelReaderTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(reader.bytesReceived, Int64(expected.count))
     }
 }
+
+final class UpdateTests: XCTestCase {
+    func testVersionOrder() {
+        XCTAssertTrue(AppVersion.isNewer("1.0.92", build: "1", than: "1.0.91", currentBuild: "60"))
+        XCTAssertTrue(AppVersion.isNewer("1.0.91", build: "61", than: "1.0.91", currentBuild: "60"))
+        XCTAssertFalse(AppVersion.isNewer("1.0.91", build: "60", than: "1.0.91", currentBuild: "60"))
+        XCTAssertFalse(AppVersion.isNewer("1.0.90", build: "99", than: "1.0.91", currentBuild: "1"))
+        XCTAssertTrue(AppVersion.isNewer("1.1", build: nil, than: "1.0.99", currentBuild: nil))
+    }
+
+    func testSource() throws {
+        let json = """
+        {"name":"StreamGo","identifier":"app.streamgo.source","apps":[{"name":"StreamGo","bundleIdentifier":"app.streamgo.ios",
+          "developerName":"pazport","versions":[{"version":"1.0.91","buildVersion":"61","date":"2026-12-23","localizedDescription":"Themes",
+          "downloadURL":"https://example.com/StreamGo-iOS.ipa","size":495000,"minOSVersion":"16.0"}]}],"news":[]}
+        """
+        let source = try JSONDecoder().decode(AltStoreSource.self, from: Data(json.utf8))
+        let v = source.latest(for: "app.streamgo.ios")
+        XCTAssertEqual(v?.buildVersion, "61")
+        XCTAssertEqual(v?.localizedDescription, "Themes")
+        XCTAssertNil(source.latest(for: "other.app"))
+    }
+}

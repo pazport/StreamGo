@@ -31,6 +31,9 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Recent history: "what's new" for the update notice comes from the iOS commits.
+          fetch-depth: 50
 
       - name: Tools
         run: |
@@ -134,7 +137,7 @@ jobs:
           xcodebuild archive \
             -project ios/StreamGo.xcodeproj -scheme StreamGo -configuration Release \
             -destination "generic/platform=iOS" -archivePath "$RUNNER_TEMP/StreamGo.xcarchive" \
-            MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="${version##*.}" \
+            MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             2>&1 | tail -5
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
@@ -148,13 +151,44 @@ jobs:
             -project ios/StreamGo.xcodeproj -scheme StreamGo -configuration Release \
             -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
             -derivedDataPath "$RUNNER_TEMP/simbuild" ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
-            MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="${version##*.}" \
+            MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tail -3
           sim="$RUNNER_TEMP/simbuild/Build/Products/Release-iphonesimulator"
           lipo -info "$sim/StreamGo.app/StreamGo"
           (cd "$sim" && zip -qry "$GITHUB_WORKSPACE/StreamGo-iOS-Simulator.zip" StreamGo.app)
           ls -la StreamGo-iOS-Simulator.zip
+          # The AltStore / SideStore source: AltStore installs new versions from it by itself,
+          # and the app reads it to say when a newer version is out.
+          VERSION="$version" BUILD="${{ github.run_number }}" TAG="$tag" REPO="${{ github.repository }}" \
+          SIZE=$(stat -f%z StreamGo-iOS.ipa) NOTES="$(git log -8 --no-merges --format='• %s' -- ios/StreamGo ios/StreamGoKit/Sources | head -8)" \
+          python3 - <<'PY'
+          import json, os, datetime
+          repo, tag = os.environ["REPO"], os.environ["TAG"]
+          raw = f"https://raw.githubusercontent.com/{repo}/main/ios/StreamGo/Assets.xcassets/AppIcon.appiconset/icon-1024.png"
+          source = {
+              "name": "StreamGo", "identifier": "app.streamgo.source", "subtitle": "Your own media server, on iPhone and iPad",
+              "iconURL": raw, "website": f"https://github.com/{repo}", "tintColor": "22D3EE",
+              "apps": [{
+                  "name": "StreamGo", "bundleIdentifier": "app.streamgo.ios", "developerName": "pazport",
+                  "subtitle": "Your Plex libraries, on iPhone and iPad", "iconURL": raw, "tintColor": "22D3EE", "category": "entertainment",
+                  "localizedDescription": "Browse and play the films and TV shows on your own Plex Media Server. "
+                      "An independent app, not made by or affiliated with Plex Inc.",
+                  "versions": [{
+                      "version": os.environ["VERSION"], "buildVersion": os.environ["BUILD"],
+                      "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                      "localizedDescription": os.environ["NOTES"] or "Improvements and fixes.",
+                      "downloadURL": f"https://github.com/{repo}/releases/download/{tag}/StreamGo-iOS.ipa",
+                      "size": int(os.environ["SIZE"]), "minOSVersion": "16.0",
+                  }],
+                  "appPermissions": {"entitlements": [], "privacy": {
+                      "NSLocalNetworkUsageDescription": "StreamGo connects to your Plex Media Server on your home network."}},
+              }],
+              "news": [],
+          }
+          json.dump(source, open("altstore.json", "w"), indent=1)
+          print(json.dumps(source["apps"][0]["versions"][0], indent=1))
+          PY
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -164,9 +198,10 @@ jobs:
           path: |
             StreamGo-iOS.ipa
             StreamGo-iOS-Simulator.zip
+            altstore.json
 
       - name: Put it on the latest release
         if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_run'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$tag" StreamGo-iOS.ipa StreamGo-iOS-Simulator.zip --clobber --repo "${{ github.repository }}"
+        run: gh release upload "$tag" StreamGo-iOS.ipa StreamGo-iOS-Simulator.zip altstore.json --clobber --repo "${{ github.repository }}"

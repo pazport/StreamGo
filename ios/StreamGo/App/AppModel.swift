@@ -26,6 +26,18 @@ final class AppModel: ObservableObject {
     /// Shows playback details (mode, position, dropped frames) over the video.
     @Published var showPlaybackInfo: Bool { didSet { UserDefaults.standard.set(showPlaybackInfo, forKey: "playbackInfo") } }
     @Published var autoPlayNext: Bool { didSet { UserDefaults.standard.set(autoPlayNext, forKey: "autoPlayNext") } }
+    /// The look picked in Settings (see Themes).
+    @Published var themeId: String {
+        didSet {
+            UserDefaults.standard.set(themeId, forKey: "theme")
+            Theme.current = Themes.byId(themeId)
+        }
+    }
+    /// A newer iPhone version that's out, from the AltStore source on the latest release.
+    @Published var update: AltStoreSource.Version?
+    @Published var updateChecked: Date?
+    @Published var updateError: String?
+
     /// Connections used at once for original files (1 = the player fetches them itself).
     @Published var connections: Int { didSet { UserDefaults.standard.set(connections, forKey: "connections") } }
     /// Size of each piece fetched, and most bytes handed to the player per request (the tests
@@ -54,6 +66,8 @@ final class AppModel: ObservableObject {
         showPlaybackInfo = defaults.bool(forKey: "playbackInfo")
         autoPlayNext = defaults.object(forKey: "autoPlayNext") as? Bool ?? true
         connections = defaults.object(forKey: "connections") as? Int ?? 4
+        themeId = defaults.string(forKey: "theme") ?? Themes.glass.id
+        Theme.current = Themes.byId(themeId)
         let launch = ProcessInfo.processInfo.arguments
         func number(_ name: String) -> Int64? {
             guard let i = launch.firstIndex(of: name), i + 1 < launch.count else { return nil }
@@ -108,6 +122,33 @@ final class AppModel: ObservableObject {
     }
 
     func watchChanged() { watchVersion += 1 }
+
+    // MARK: Updates
+
+    static let sourceURL = URL(string: "https://github.com/pazport/StreamGo/releases/latest/download/altstore.json")!
+    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
+    static var build: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0" }
+
+    /// Asks the latest release whether a newer iPhone version is out (not under the tests).
+    func checkForUpdate() async {
+        guard !isUITest else { return }
+        do {
+            update = try await AppVersion.check(sourceURL: Self.sourceURL, bundleId: Bundle.main.bundleIdentifier ?? "app.streamgo.ios",
+                                                current: Self.version, currentBuild: Self.build)
+            updateError = nil
+        } catch {
+            updateError = error.localizedDescription
+        }
+        updateChecked = Date()
+    }
+
+    /// Adds StreamGo's source to AltStore (or SideStore), which then installs updates itself.
+    static var altStoreAddSource: URL {
+        URL(string: "altstore://source?url=" + Query.encode(sourceURL.absoluteString))!
+    }
+    static var sideStoreAddSource: URL {
+        URL(string: "sidestore://source?url=" + Query.encode(sourceURL.absoluteString))!
+    }
 
     /// A picture from the server at the size it's shown (in points, doubled for the screen).
     func imageURL(_ path: String?, width: Int, height: Int) -> URL? {

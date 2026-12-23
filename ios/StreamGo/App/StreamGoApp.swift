@@ -34,8 +34,11 @@ struct RootView: View {
                 FrameProbe().frame(width: 4, height: 4).allowsHitTesting(false)
             }
         }
-        .preferredColorScheme(.dark)
+        // A new theme redraws everything in its colours.
+        .id(app.themeId)
+        .preferredColorScheme(Theme.current.dark ? .dark : .light)
         .tint(Theme.accent)
+        .task { await app.checkForUpdate() }
         .fullScreenCover(item: $app.playing) { request in
             PlayerScreen(request: request, app: app)
                 .environmentObject(app)
