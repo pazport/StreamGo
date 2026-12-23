@@ -36,7 +36,7 @@ def movie(i):
          "Genre": [{"tag": "Adventure"}, {"tag": "Comedy"}], "Director": [{"tag": "A. Director"}],
          "Role": [{"tag": "Actor One", "role": "Hero"}, {"tag": "Actor Two", "role": "Sidekick"}]}
     if i <= 3:
-        m["viewOffset"] = 5000 * i
+        m["viewOffset"] = 2000 + 1000 * i  # part-watched, near the start of the 30 s sample
     if i % 7 == 0:
         m["viewCount"] = 1
     m["Media"] = media(i, "mkv" if i == 2 else "mp4")

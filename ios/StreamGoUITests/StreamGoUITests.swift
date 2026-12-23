@@ -319,11 +319,13 @@ final class StreamGoUITests: XCTestCase {
         closePlayer()
     }
 
+    /// From launch to a usable home screen. (On a build machine's simulator this is far
+    /// slower than on an iPhone; it only catches a start-up that hangs.)
     func test11LaunchTime() {
-        let options = XCTMeasureOptions()
-        options.iterationCount = 3
-        measure(metrics: [XCTApplicationLaunchMetric(waitUntilResponsive: true)], options: options) {
-            app.launch()
-        }
+        let started = Date()
+        launchHome()
+        let seconds = Date().timeIntervalSince(started)
+        note("Launch", String(format: "home screen ready %.1f s after launch", seconds))
+        XCTAssertLessThan(seconds, 30)
     }
 }
