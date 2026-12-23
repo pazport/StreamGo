@@ -66,8 +66,9 @@ final class AppModel: ObservableObject {
         showPlaybackInfo = defaults.bool(forKey: "playbackInfo")
         autoPlayNext = defaults.object(forKey: "autoPlayNext") as? Bool ?? true
         connections = defaults.object(forKey: "connections") as? Int ?? 4
-        themeId = defaults.string(forKey: "theme") ?? Themes.glass.id
-        Theme.current = Themes.byId(themeId)
+        let savedTheme = defaults.string(forKey: "theme") ?? Themes.glass.id
+        themeId = savedTheme
+        Theme.current = Themes.byId(savedTheme)
         let launch = ProcessInfo.processInfo.arguments
         func number(_ name: String) -> Int64? {
             guard let i = launch.firstIndex(of: name), i + 1 < launch.count else { return nil }
