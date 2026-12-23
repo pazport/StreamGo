@@ -87,12 +87,10 @@ final class StreamGoUITests: XCTestCase {
 
     private func closePlayer() {
         let close = element("closePlayer")
-        // The controls hide after 3 s; a tap brings them back (and a second tap hides them).
-        for _ in 0..<4 where !(close.exists && close.isHittable) {
-            tapMiddle()
-            Thread.sleep(forTimeInterval: 0.8)
-        }
-        XCTAssertTrue(close.exists, "the player's close button")
+        // The controls hide after 3 s; a tap brings them back. (In landscape the test driver
+        // can call a visible button "not hittable", so only whether it's there is checked.)
+        if !close.exists { tapMiddle() }
+        XCTAssertTrue(close.waitForExistence(timeout: 3), "the player's close button")
         close.tap()
     }
 
@@ -183,7 +181,7 @@ final class StreamGoUITests: XCTestCase {
         XCTAssertTrue(element("episode-1114").waitForExistence(timeout: 15))
         element("episode-1114").tap()
         checkPlays("Episode")
-        if !element("nextEpisode").isHittable { tapMiddle() }
+        if !element("nextEpisode").exists { tapMiddle() }
         XCTAssertTrue(element("nextEpisode").waitForExistence(timeout: 5), "next episode button")
         shot("Player controls")
         closePlayer()
