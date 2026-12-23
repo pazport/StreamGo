@@ -144,7 +144,9 @@ final class StreamGoUITests: XCTestCase {
         field.typeText("santa")
         // A slow simulator can drop keystrokes: check what got typed, and type it again if not.
         if !((field.value as? String) ?? "").contains("santa") {
-            field.buttons["Clear text"].firstMatch.tap()
+            let clear = field.buttons["Clear text"].firstMatch
+            if clear.exists { clear.tap() }
+            field.tap()
             field.typeText("santa")
         }
         XCTAssertTrue(element("item-2").waitForExistence(timeout: 20), "search found nothing (typed: \(field.value ?? ""))")
