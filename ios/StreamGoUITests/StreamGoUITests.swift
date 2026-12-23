@@ -87,8 +87,11 @@ final class StreamGoUITests: XCTestCase {
 
     private func closePlayer() {
         let close = element("closePlayer")
-        // Under the tests the controls stay up once shown; a tap shows them.
+        // The test videos are 30 s long: by now the player may have reached the end and
+        // closed itself (back on the details page), as it should.
+        if element("playButton").exists { return }
         if !close.exists { tapMiddle() }
+        if element("playButton").exists { return }
         XCTAssertTrue(close.waitForExistence(timeout: 5), "the player's close button")
         close.tap()
     }
@@ -135,6 +138,9 @@ final class StreamGoUITests: XCTestCase {
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
+        // The keyboard takes a moment to come up on a slow machine.
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 5)
+        Thread.sleep(forTimeInterval: 1)
         field.typeText("santa")
         XCTAssertTrue(element("item-2").waitForExistence(timeout: 15), "search found nothing")
         Thread.sleep(forTimeInterval: 1.5)
