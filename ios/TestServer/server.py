@@ -2,7 +2,7 @@
 account: python3 ios/TestServer/server.py [port]
 
 Serves 300 movies (for measuring how smoothly long lists scroll), a TV show with seasons and
-episodes, search, artwork, and a 30-second sample video, both as an MP4 file (direct play, with
+episodes, search, artwork, and a 75-second sample video, both as an MP4 file (direct play, with
 byte ranges like a real server) and as an HLS stream (what the server sends when it repackages
 or converts). Every request is printed with its time, so a test run shows what the app asked for.
 Only the Python standard library is used.
@@ -19,9 +19,9 @@ NAMES = ["Frankenstein", "The Santa Clause", "Snowglobe", "Lilo & Stitch", "Alph
 
 
 def media(rk, container="mp4"):
-    return [{"id": rk, "duration": 30000, "bitrate": 400, "width": 854, "height": 480, "container": container,
-             "videoCodec": "h264", "audioCodec": "aac", "audioChannels": 2, "videoResolution": "480",
-             "Part": [{"id": rk, "key": f"/library/parts/{rk}/1/file.{container}", "duration": 30000, "container": container,
+    return [{"id": rk, "duration": 75000, "bitrate": 400, "width": 640, "height": 360, "container": container,
+             "videoCodec": "h264", "audioCodec": "aac", "audioChannels": 2, "videoResolution": "360",
+             "Part": [{"id": rk, "key": f"/library/parts/{rk}/1/file.{container}", "duration": 75000, "container": container,
                        "Stream": [{"id": rk * 10 + 1, "streamType": 1, "codec": "h264"},
                                   {"id": rk * 10 + 2, "streamType": 2, "codec": "aac", "language": "English",
                                    "languageCode": "eng", "selected": True, "displayTitle": "English (AAC Stereo)"}]}]}]
@@ -30,13 +30,13 @@ def media(rk, container="mp4"):
 def movie(i):
     title = NAMES[i - 1] if i <= len(NAMES) else f"Test Movie {i}"
     m = {"ratingKey": str(i), "key": f"/library/metadata/{i}", "type": "movie", "title": title, "year": 1980 + i % 45,
-         "duration": 30000, "thumb": f"/library/metadata/{i}/thumb/1", "art": f"/library/metadata/{i}/art/1",
+         "duration": 75000, "thumb": f"/library/metadata/{i}/thumb/1", "art": f"/library/metadata/{i}/art/1",
          "contentRating": "PG-13", "audienceRating": 7.5, "librarySectionID": 1, "librarySectionTitle": "Movies",
-         "summary": "A test film from StreamGo's fake server. It plays a 30-second test pattern with a tone.",
+         "summary": "A test film from StreamGo's fake server. It plays a 75-second test pattern with a tone.",
          "Genre": [{"tag": "Adventure"}, {"tag": "Comedy"}], "Director": [{"tag": "A. Director"}],
          "Role": [{"tag": "Actor One", "role": "Hero"}, {"tag": "Actor Two", "role": "Sidekick"}]}
     if i <= 3:
-        m["viewOffset"] = 2000 + 1000 * i  # part-watched, near the start of the 30 s sample
+        m["viewOffset"] = 2000 + 1000 * i  # part-watched, near the start of the 75 s sample
     if i % 7 == 0:
         m["viewCount"] = 1
     m["Media"] = media(i, "mkv" if i == 2 else "mp4")
@@ -56,7 +56,7 @@ def episode(s, e):
     rk = 1100 + s * 10 + e
     ep = {"ratingKey": str(rk), "key": f"/library/metadata/{rk}", "type": "episode", "title": f"Episode {e}", "index": e,
           "parentIndex": s, "parentRatingKey": str(1000 + s), "grandparentRatingKey": "1000", "grandparentTitle": "Test Show",
-          "duration": 30000, "thumb": f"/library/metadata/{rk}/thumb/1", "grandparentThumb": "/library/metadata/1000/thumb/1",
+          "duration": 75000, "thumb": f"/library/metadata/{rk}/thumb/1", "grandparentThumb": "/library/metadata/1000/thumb/1",
           "art": "/library/metadata/1000/art/1", "summary": f"Episode {e} of season {s}.", "librarySectionID": 2,
           "librarySectionTitle": "TV Shows"}
     if s == 1 and e <= 2:

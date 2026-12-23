@@ -87,7 +87,7 @@ final class StreamGoUITests: XCTestCase {
 
     private func closePlayer() {
         let close = element("closePlayer")
-        // The test videos are 30 s long: by now the player may have reached the end and
+        // The test videos are 75 s long: by now the player may have reached the end and
         // closed itself (back on the details page), as it should.
         if element("playButton").exists { return }
         if !close.exists { tapMiddle() }
