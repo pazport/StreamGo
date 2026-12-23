@@ -97,14 +97,14 @@ jobs:
             wait $pid || true
             kill $watchdog 2>/dev/null || true
             grep -E "error:|Test Case|STREAMGO|TEST (SUCCEEDED|FAILED)|\*\* |failed to initialize|over 35 minutes" "$RUNNER_TEMP/test.log" || true
-            grep -q "TEST SUCCEEDED\|Executed .* tests" "$RUNNER_TEMP/test.log" && break
+            grep -q "TEST[A-Z ]* SUCCEEDED\|Executed .* tests" "$RUNNER_TEMP/test.log" && break
             echo "The tests didn't run properly; restarting the simulator and trying again."
             xcrun simctl shutdown "$udid" || true
             xcrun simctl boot "$udid" || true
             xcrun simctl bootstatus "$udid" -b
             sleep 30
           done
-          grep -q "TEST SUCCEEDED" "$RUNNER_TEMP/test.log"
+          grep -q "TEST[A-Z ]* SUCCEEDED" "$RUNNER_TEMP/test.log"
 
       - name: Results
         if: always()
