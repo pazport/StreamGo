@@ -191,6 +191,27 @@ Set up an updater before the app was renamed from FlixGoPlxy? It keeps working a
 On Windows the password is stored in the scheduled task; on Linux in the settings file. Giving the Roku a
 fixed address in your router's settings stops the address changing after a restart.
 
+### iPhone and iPad (test version)
+
+There's a first version of StreamGo for iPhone and iPad (iOS 16 or newer): sign in, your
+servers, home, libraries, search, details, and a player that plays the original file when the
+device can and otherwise has your server repackage or convert it. Each release has it as
+**StreamGo-iOS.ipa** (https://github.com/pazport/StreamGo/releases/latest).
+
+Apple only lets you install apps outside the App Store in a few ways, so this takes a computer:
+
+- **Free, with your Apple ID:** install [Sideloadly](https://sideloadly.io) or
+  [AltStore](https://altstore.io) on a Windows PC or Mac, connect the iPhone with a cable,
+  drop StreamGo-iOS.ipa on it and sign in with your Apple ID. With a free Apple ID the app
+  stops opening after 7 days until you install it again (AltStore can do that for you on
+  Wi-Fi), and you can have at most 3 such apps.
+- **For everyone, without a cable:** that needs a paid Apple Developer account ($99 a year),
+  then TestFlight or the App Store.
+
+The iOS app is tested automatically on every change, in Apple's iPhone simulator against a
+test server: browsing, search, playing an MP4 and a server stream, and how smoothly the lists
+scroll. It hasn't been tried on a real iPhone yet.
+
 ### First start (all devices)
 
 1. Open StreamGo. It shows a code.
