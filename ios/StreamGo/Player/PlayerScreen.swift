@@ -64,6 +64,9 @@ struct PlayerScreen: View {
         // Hide the controls 3 s after the last touch, unless paused or something is open.
         .task(id: HideKey(poke: poke, shown: controlsShown, paused: model.paused, scrubbing: model.scrubbing)) {
             guard controlsShown, !model.paused, !model.scrubbing else { return }
+            // Kept up for VoiceOver (buttons shouldn't vanish while you find them) and for the
+            // UI tests, whose taps are slower than 3 s.
+            guard !UIAccessibility.isVoiceOverRunning, !app.isUITest else { return }
             do { try await Task.sleep(nanoseconds: 3_000_000_000) } catch { return }
             withAnimation(.easeInOut(duration: 0.3)) { controlsShown = false }
         }

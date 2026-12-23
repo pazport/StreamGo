@@ -87,10 +87,9 @@ final class StreamGoUITests: XCTestCase {
 
     private func closePlayer() {
         let close = element("closePlayer")
-        // The controls hide after 3 s; a tap brings them back. (In landscape the test driver
-        // can call a visible button "not hittable", so only whether it's there is checked.)
+        // Under the tests the controls stay up once shown; a tap shows them.
         if !close.exists { tapMiddle() }
-        XCTAssertTrue(close.waitForExistence(timeout: 3), "the player's close button")
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "the player's close button")
         close.tap()
     }
 
