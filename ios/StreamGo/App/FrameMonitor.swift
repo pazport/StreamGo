@@ -62,22 +62,3 @@ struct FrameProbe: UIViewRepresentable {
 
     func updateUIView(_ view: ProbeView, context: Context) {}
 }
-
-/// Turns the iPhone to landscape for video, and back afterwards. (iPads keep whatever way up
-/// they're held.)
-final class AppDelegate: NSObject, UIApplicationDelegate {
-    static var orientations: UIInterfaceOrientationMask = .allButUpsideDown
-
-    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
-        Self.orientations
-    }
-
-    @MainActor static func lock(_ mask: UIInterfaceOrientationMask) {
-        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
-        orientations = mask
-        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
-            scene.windows.first?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
-        }
-    }
-}

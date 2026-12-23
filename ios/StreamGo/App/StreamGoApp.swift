@@ -3,7 +3,6 @@ import AVFoundation
 
 @main
 struct StreamGoApp: App {
-    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var app = AppModel()
 
     init() {

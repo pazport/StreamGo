@@ -60,7 +60,6 @@ struct PlayerScreen: View {
         }
         .statusBarHidden(!controlsShown)
         .persistentSystemOverlays(.hidden)
-        .onAppear { AppDelegate.lock(.landscape) }
         .task { await model.start() }
         // Hide the controls 3 s after the last touch, unless paused or something is open.
         .task(id: HideKey(poke: poke, shown: controlsShown, paused: model.paused, scrubbing: model.scrubbing)) {
@@ -69,15 +68,11 @@ struct PlayerScreen: View {
             withAnimation(.easeInOut(duration: 0.3)) { controlsShown = false }
         }
         .onChange(of: model.finished) { done in if done { close() } }
-        .onDisappear {
-            model.stop()
-            AppDelegate.lock(.allButUpsideDown)
-        }
+        .onDisappear { model.stop() }
     }
 
     private func close() {
         model.stop()
-        AppDelegate.lock(.allButUpsideDown)
         dismiss()
     }
 
