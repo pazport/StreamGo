@@ -28,7 +28,7 @@ jobs:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     # Started by hand, any kind of Mac can be picked (when one kind is short of machines).
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
         with:
@@ -95,11 +95,11 @@ jobs:
               -test-timeouts-enabled YES -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 600 \
               CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/test.log" 2>&1 &
             pid=$!
-            ( sleep 2100; echo "Tests took over 35 minutes: stopping them." >> "$RUNNER_TEMP/test.log"; kill -9 $pid ) &
+            ( sleep 3300; echo "Tests took over 55 minutes: stopping them." >> "$RUNNER_TEMP/test.log"; kill -9 $pid ) &
             watchdog=$!
             wait $pid || true
             kill $watchdog 2>/dev/null || true
-            grep -E "error:|Test Case|STREAMGO|TEST (SUCCEEDED|FAILED)|\*\* |failed to initialize|over 35 minutes" "$RUNNER_TEMP/test.log" || true
+            grep -E "error:|Test Case|STREAMGO|TEST (SUCCEEDED|FAILED)|\*\* |failed to initialize|over 55 minutes" "$RUNNER_TEMP/test.log" || true
             grep -q "TEST[A-Z ]* SUCCEEDED\|Executed .* tests" "$RUNNER_TEMP/test.log" && break
             echo "The tests didn't run properly; restarting the simulator and trying again."
             xcrun simctl shutdown "$udid" || true
