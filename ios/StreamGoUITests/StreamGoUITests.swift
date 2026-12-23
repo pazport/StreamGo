@@ -142,7 +142,12 @@ final class StreamGoUITests: XCTestCase {
         _ = app.keyboards.firstMatch.waitForExistence(timeout: 5)
         Thread.sleep(forTimeInterval: 1)
         field.typeText("santa")
-        XCTAssertTrue(element("item-2").waitForExistence(timeout: 15), "search found nothing")
+        // A slow simulator can drop keystrokes: check what got typed, and type it again if not.
+        if !((field.value as? String) ?? "").contains("santa") {
+            field.buttons["Clear text"].firstMatch.tap()
+            field.typeText("santa")
+        }
+        XCTAssertTrue(element("item-2").waitForExistence(timeout: 20), "search found nothing (typed: \(field.value ?? ""))")
         Thread.sleep(forTimeInterval: 1.5)
         shot("Search")
         XCTAssertTrue(app.staticTexts["Movies"].exists, "results show their library")
