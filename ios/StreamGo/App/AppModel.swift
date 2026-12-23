@@ -26,6 +26,12 @@ final class AppModel: ObservableObject {
     /// Shows playback details (mode, position, dropped frames) over the video.
     @Published var showPlaybackInfo: Bool { didSet { UserDefaults.standard.set(showPlaybackInfo, forKey: "playbackInfo") } }
     @Published var autoPlayNext: Bool { didSet { UserDefaults.standard.set(autoPlayNext, forKey: "autoPlayNext") } }
+    /// Connections used at once for original files (1 = the player fetches them itself).
+    @Published var connections: Int { didSet { UserDefaults.standard.set(connections, forKey: "connections") } }
+    /// Size of each piece fetched, and most bytes handed to the player per request (the tests
+    /// make these small, to exercise many pieces and requests).
+    let chunkSize: Int64
+    let loaderCap: Int64
 
     let client: PlexClient
     /// Started by the UI tests against the fake server (see ios/TestServer).
@@ -47,6 +53,14 @@ final class AppModel: ObservableObject {
         maxKbps = defaults.integer(forKey: "maxKbps")
         showPlaybackInfo = defaults.bool(forKey: "playbackInfo")
         autoPlayNext = defaults.object(forKey: "autoPlayNext") as? Bool ?? true
+        connections = defaults.object(forKey: "connections") as? Int ?? 4
+        let launch = ProcessInfo.processInfo.arguments
+        func number(_ name: String) -> Int64? {
+            guard let i = launch.firstIndex(of: name), i + 1 < launch.count else { return nil }
+            return Int64(launch[i + 1])
+        }
+        chunkSize = number("-StreamGoChunkSize") ?? 2 * 1024 * 1024
+        loaderCap = number("-StreamGoLoaderCap") ?? 48 * 1024 * 1024
 
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-StreamGoTestServer"), i + 1 < args.count {
@@ -55,6 +69,7 @@ final class AppModel: ObservableObject {
             userToken = "faketoken"
             showPlaybackInfo = true
             maxKbps = 0
+            connections = number("-StreamGoConnections").map { Int($0) } ?? 4
             phase = .ready
             return
         }

@@ -36,6 +36,13 @@ final class PlayerModel: ObservableObject {
     private var stopped = false
     private var audioGroup: AVMediaSelectionGroup?
     private var subtitleGroup: AVMediaSelectionGroup?
+    /// Downloads original files over several connections (Settings > Connections).
+    private var loader: ParallelLoader?
+    /// The parallel download didn't work for this title: the player fetches the file itself.
+    private var parallelFailed = false
+    private var speedBytes: Int64 = 0
+    private var speedAt = Date()
+    private var speedMbps = 0.0
 
     init(app: AppModel, request: PlayRequest) {
         self.app = app
@@ -77,7 +84,20 @@ final class PlayerModel: ObservableObject {
         guard let url = url(for: mode) else { return fallBack(reason: "no file to play") }
         loading = true
         loadingSince = Date()
-        let playerItem = AVPlayerItem(asset: AVURLAsset(url: url))
+        loader?.cancelAll()
+        loader = nil
+        let asset: AVURLAsset
+        if case .direct = mode, app.connections > 1, !parallelFailed, let custom = ParallelLoader.playerURL(for: url) {
+            let parallel = ParallelLoader(url: url, connections: app.connections, chunkSize: app.chunkSize, perRequest: app.loaderCap)
+            asset = AVURLAsset(url: custom)
+            asset.resourceLoader.setDelegate(parallel, queue: parallel.queue)
+            loader = parallel
+            speedBytes = 0
+            speedAt = Date()
+        } else {
+            asset = AVURLAsset(url: url)
+        }
+        let playerItem = AVPlayerItem(asset: asset)
         // Load well ahead: smoother on Wi-Fi that comes and goes.
         playerItem.preferredForwardBufferDuration = 60
         statusObservation = playerItem.observe(\.status, options: [.new]) { [weak self] observed, _ in
@@ -112,6 +132,11 @@ final class PlayerModel: ObservableObject {
     /// The next way to play it, from where it got to.
     private func fallBack(reason: String) {
         let at = Int(max(position, Double(startAtMs) / 1000) * 1000)
+        // The parallel download failed: first the same file, fetched by the player itself.
+        if case .direct = mode, loader != nil, !parallelFailed {
+            parallelFailed = true
+            return play(at: at)
+        }
         if let next = PlaybackDecision.next(after: mode, maxKbps: app.maxKbps) {
             if case .direct = mode {} else if let server { let old = session; Task { await app.client.stopStream(server, session: old) } }
             session = UUID().uuidString
@@ -163,6 +188,19 @@ final class PlayerModel: ObservableObject {
             "Dropped frames: \(dropped)",
         ]
         if size.width > 0 { lines.append("\(Int(size.width))×\(Int(size.height))" + (kbps > 0 ? " · \(kbps) kbps" : "")) }
+        if let loader {
+            // Download speed over the last few seconds, from the parallel reader.
+            let now = Date()
+            if now.timeIntervalSince(speedAt) >= 2 {
+                let bytes = loader.reader.bytesReceived
+                speedMbps = Double(bytes - speedBytes) * 8 / now.timeIntervalSince(speedAt) / 1_000_000
+                speedBytes = bytes
+                speedAt = now
+            }
+            lines.append("Connections: \(loader.reader.connections) parallel (\(loader.reader.busyConnections) busy) · " + String(format: "%.1f Mbps", speedMbps))
+        } else if case .direct = mode {
+            lines.append("Connections: 1 (the player's own)")
+        }
         if speed > 0 { lines.append("Download \(speed / 1000) Mbps") }
         lines.append(loading ? "Loading" : (paused ? "Paused" : "Playing"))
         // For the UI tests: the numbers, easy to read back.
@@ -238,6 +276,7 @@ final class PlayerModel: ObservableObject {
         item = episode
         next = nil
         position = 0
+        parallelFailed = false
         Task {
             guard let server else { return }
             if let full = try? await app.client.metadata(server, ratingKey: episode.ratingKey) { item = full }
@@ -255,6 +294,7 @@ final class PlayerModel: ObservableObject {
         stopped = true
         report("stopped")
         player.pause()
+        loader?.cancelAll()
         if case .direct = mode {} else if let server { let s = session; Task { await app.client.stopStream(server, session: s) } }
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         timeObserver = nil

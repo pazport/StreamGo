@@ -166,6 +166,7 @@ final class StreamGoUITests: XCTestCase {
         element("playButton").tap()
         checkPlays("Original file")
         XCTAssertTrue(element("playbackStats").label.contains("Original file"))
+        XCTAssertTrue(element("playbackStats").label.contains("parallel"), "original files download over several connections")
         closePlayer()
         XCTAssertTrue(element("playButton").waitForExistence(timeout: 10), "back on the details page")
     }
@@ -281,6 +282,41 @@ final class StreamGoUITests: XCTestCase {
             list.swipeUp(velocity: .fast)
             list.swipeDown(velocity: .fast)
         }
+    }
+
+    /// Several connections with small pieces (128 KB) and small hand-overs to the player, so a
+    /// short video means many pieces and many requests, plus jumps back and forth.
+    func test13ParallelDownloadManyPieces() {
+        app.launchArguments += ["-StreamGoChunkSize", "131072", "-StreamGoLoaderCap", "300000", "-StreamGoConnections", "4"]
+        launchHome()
+        openMovies()
+        element("item-4").tap()
+        XCTAssertTrue(element("playButton").waitForExistence(timeout: 15))
+        element("playButton").tap()
+        checkPlays("Parallel download, small pieces")
+        let stats = element("playbackStats").label
+        XCTAssertTrue(stats.contains("Connections: 4 parallel"), stats)
+        // Back 10 s and on again: the player asks for other parts of the file.
+        if !element("closePlayer").exists { tapMiddle() }
+        app.buttons["Back 10 seconds"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 3)
+        guard let after = playback() else { return XCTFail("no playback info") }
+        note("Parallel download after jumping back", "position \(after.pos)s, state \(after.state)")
+        XCTAssertEqual(after.state, "playing", "playing again after jumping back")
+        closePlayer()
+    }
+
+    /// One connection: the player fetches the file itself, as before.
+    func test14SingleConnection() {
+        app.launchArguments += ["-StreamGoConnections", "1"]
+        launchHome()
+        openMovies()
+        element("item-5").tap()
+        XCTAssertTrue(element("playButton").waitForExistence(timeout: 15))
+        element("playButton").tap()
+        checkPlays("One connection")
+        XCTAssertTrue(element("playbackStats").label.contains("player's own"))
+        closePlayer()
     }
 
     func test11LaunchTime() {

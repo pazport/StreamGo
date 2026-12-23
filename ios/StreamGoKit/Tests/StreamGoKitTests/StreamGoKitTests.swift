@@ -169,3 +169,51 @@ final class LiveServerTests: XCTestCase {
         await client.timeline(s, item: item!, state: "stopped", timeMs: 29_000, durationMs: 30_000)
     }
 }
+
+/// The parallel reader against the fake server's sample video.
+final class ParallelReaderTests: XCTestCase {
+    func file() throws -> (URL, Data) {
+        guard let uri = ProcessInfo.processInfo.environment["STREAMGO_TEST_SERVER"] else { throw XCTSkip("no test server") }
+        let here = URL(fileURLWithPath: #filePath)
+        let sample = here.deletingLastPathComponent().appendingPathComponent("../../../TestServer/media/sample.mp4").standardized
+        return (URL(string: uri + "/library/parts/1/1/file.mp4?X-Plex-Token=faketoken")!, try Data(contentsOf: sample))
+    }
+
+    func readAll(_ reader: ParallelReader, from: Int64, to: Int64) async throws -> Data {
+        var out = Data()
+        for try await piece in reader.read(from: from, to: to) { out.append(piece) }
+        return out
+    }
+
+    func testWholeFileInOrder() async throws {
+        let (url, expected) = try file()
+        let reader = ParallelReader(url: url, connections: 4, chunkSize: 64 * 1024)
+        let info = try await reader.info()
+        XCTAssertEqual(info.length, Int64(expected.count))
+        XCTAssertEqual(info.contentType, "video/mp4")
+        let all = try await readAll(reader, from: 0, to: info.length)
+        XCTAssertEqual(all, expected)
+        XCTAssertEqual(reader.busyConnections, 0)
+    }
+
+    func testRangesAcrossChunks() async throws {
+        let (url, expected) = try file()
+        let reader = ParallelReader(url: url, connections: 3, chunkSize: 50_000)
+        for (a, b) in [(0, 2), (12_345, 160_001), (49_999, 50_001), (Int64(expected.count) - 777, Int64(expected.count))] as [(Int64, Int64)] {
+            let got = try await readAll(reader, from: a, to: b)
+            XCTAssertEqual(got, expected.subdata(in: Int(a)..<Int(b)), "range \(a)-\(b)")
+        }
+        // Asking past the end gives what there is.
+        let tail = try await readAll(reader, from: Int64(expected.count) - 10, to: Int64(expected.count) + 5000)
+        XCTAssertEqual(tail, expected.suffix(10))
+    }
+
+    func testDownloadsInParallel() async throws {
+        let (url, expected) = try file()
+        let reader = ParallelReader(url: url, connections: 4, chunkSize: 32 * 1024)
+        var most = 0
+        for try await _ in reader.read(from: 0, to: Int64(expected.count)) { most = max(most, reader.busyConnections) }
+        XCTAssertGreaterThan(most, 1, "only one connection was used")
+        XCTAssertGreaterThanOrEqual(reader.bytesReceived, Int64(expected.count))
+    }
+}

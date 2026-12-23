@@ -273,12 +273,15 @@ struct SettingsView: View {
                     Picker("Quality", selection: $app.maxKbps) {
                         ForEach(Self.qualities, id: \.0) { Text($0.1).tag($0.0) }
                     }
+                    Picker("Connections", selection: $app.connections) {
+                        ForEach([1, 2, 4, 6, 8], id: \.self) { Text($0 == 1 ? "1 (off)" : "\($0) at once").tag($0) }
+                    }
                     Toggle("Play next episode automatically", isOn: $app.autoPlayNext)
                     Toggle("Playback info", isOn: $app.showPlaybackInfo)
                 } header: {
                     Text("Playback")
                 } footer: {
-                    Text("Original plays the file as it is when this device can; files it can't play are repackaged or converted by your server. A lower quality uses less data. Playback info shows how a video is playing.")
+                    Text("Original plays the file as it is when this device can; files it can't play are repackaged or converted by your server. A lower quality uses less data. Connections: original files download over this many connections at once, which helps on remote or slow links (4 to 8 is a good range). Playback info shows how a video is playing.")
                 }
                 Section("About") {
                     LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
