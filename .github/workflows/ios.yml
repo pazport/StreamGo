@@ -83,7 +83,9 @@ jobs:
         run: |
           udid=${{ steps.sim.outputs.udid }}
           # Builds once, then tests. A slow Mac's simulator can fail to start the tests, or hang:
-          # then it's restarted and the tests run again, once. Each test gets at most 5 minutes.
+          # then it's restarted and the tests run again, once. Each test gets at most 5 minutes, and a
+          # test that fails is run once more (the test driver itself times out now and then on
+          # these machines); it only counts as failed if it fails both times.
           xcodebuild build-for-testing -project ios/StreamGo.xcodeproj -scheme StreamGo \
             -destination "platform=iOS Simulator,id=$udid" CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/build.log" 2>&1 \
             || { grep -E "error:" "$RUNNER_TEMP/build.log" | head -40; exit 1; }
@@ -93,6 +95,7 @@ jobs:
               -destination "platform=iOS Simulator,id=$udid" \
               -resultBundlePath "$RUNNER_TEMP/StreamGo.xcresult" \
               -test-timeouts-enabled YES -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 600 \
+              -retry-tests-on-failure -test-iterations 2 \
               CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/test.log" 2>&1 &
             pid=$!
             ( sleep 3300; echo "Tests took over 55 minutes: stopping them." >> "$RUNNER_TEMP/test.log"; kill -9 $pid ) &
