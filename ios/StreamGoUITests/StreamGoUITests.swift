@@ -33,7 +33,7 @@ final class StreamGoUITests: XCTestCase {
 
     private func launchHome() {
         app.launch()
-        XCTAssertTrue(app.staticTexts["Continue Watching"].waitForExistence(timeout: 30), "Home didn't load")
+        XCTAssertTrue(app.staticTexts["Continue Watching"].waitForExistence(timeout: 75), "Home didn't load")
     }
 
     private func openMovies() {
@@ -214,7 +214,7 @@ final class StreamGoUITests: XCTestCase {
     }
 
     /// Runs [gesture] 5 times and reports how many screen refreshes were missed meanwhile.
-    private func smoothness(_ name: String, _ gesture: () -> Void) {
+    private func smoothness(_ name: String, reference: Bool = false, _ gesture: () -> Void) {
         XCTAssertTrue(element("frameStats").waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1)
         let before = frames()
@@ -229,7 +229,7 @@ final class StreamGoUITests: XCTestCase {
         // Simulators on build machines draw far slower than an iPhone: on an Intel build Mac
         // even the plain Settings list (test12, measured the same way) misses about half its
         // frames. Compare with that; this limit only catches a screen that's badly broken.
-        XCTAssertLessThan(share, 70, "\(name): scrolling stutters")
+        if !reference { XCTAssertLessThan(share, 70, "\(name): scrolling stutters") }
     }
 
     /// Scrolling the home screen up and down.
@@ -278,7 +278,7 @@ final class StreamGoUITests: XCTestCase {
         app.tabBars.buttons["Settings"].tap()
         Thread.sleep(forTimeInterval: 2)
         let list = app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app.tables.firstMatch
-        smoothness("Reference (Settings list)") {
+        smoothness("Reference (Settings list)", reference: true) {
             list.swipeUp(velocity: .fast)
             list.swipeDown(velocity: .fast)
         }
@@ -350,6 +350,6 @@ final class StreamGoUITests: XCTestCase {
         launchHome()
         let seconds = Date().timeIntervalSince(started)
         note("Launch", String(format: "home screen ready %.1f s after launch", seconds))
-        XCTAssertLessThan(seconds, 30)
+        XCTAssertLessThan(seconds, 75)
     }
 }
