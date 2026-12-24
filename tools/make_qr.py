@@ -6,6 +6,8 @@ BASE = "https://pazport.github.io/StreamGo/"
 CODES = {
     "docs/qr-android.png": BASE + "a.apk",
     "docs/qr-roku.png": BASE + "r.zip",
+    # iPhones can't install an app file straight from a download: this opens the instructions.
+    "docs/qr-ios.png": "https://github.com/pazport/StreamGo#iphone-and-ipad",
     # Shown by the Roku channel when an update is out.
     "roku/images/qr_roku.png": BASE + "r.zip",
 }

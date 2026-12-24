@@ -1,27 +1,32 @@
 # StreamGo
 
-An Android client (phone and Android TV) for your own Plex Media Server, built with Kotlin,
-Jetpack Compose and Media3 ExoPlayer.
+A player for your own Plex Media Server, for Android phones and tablets, Amazon Fire TV,
+Android TV and Google TV, Roku, and iPhone and iPad.
 
 ## Installing
 
-Download links (always the newest release). The short ones are easiest to type on a TV:
+Pick your device for step-by-step instructions:
 
-- Android: **pazport.github.io/StreamGo/a.apk**
-- Roku: **pazport.github.io/StreamGo/r.zip**
+- [Android phones and tablets](#android-phones-and-tablets)
+- [Amazon Fire TV](#amazon-fire-tv-fire-tv-stick-stick-4k--4k-max-fire-tv-cube-fire-tv-smart-tvs) (Fire TV Stick, Stick 4K / 4K Max, Cube, Fire TV smart TVs)
+- [NVIDIA Shield and other Android TV boxes](#nvidia-shield--shield-pro-and-other-android-tv-boxes)
+- [Google TV](#google-tv-chromecast-with-google-tv-google-tv-streamer-google-tv-smart-tvs) (Chromecast with Google TV, Google TV Streamer, Google TV smart TVs)
+- [Roku](#roku-roku-players-roku-streaming-sticks-roku-tvs-from-tcl-hisense-and-others) (players, Streaming Sticks, Roku TVs)
+- [iPhone and iPad](#iphone-and-ipad)
 
-The same files on the releases page, if the short links ever don't work:
+### Download links
 
-- Android: https://github.com/pazport/StreamGo/releases/latest/download/StreamGo.apk
-- Roku: https://github.com/pazport/StreamGo/releases/latest/download/StreamGo-Roku.zip
+Always the newest version. The short links are the easiest to type on a TV remote.
 
-| Android app | Roku channel |
-|:-:|:-:|
-| <img src="docs/qr-android.png" alt="QR code for the Android download link" width="180"> | <img src="docs/qr-roku.png" alt="QR code for the Roku download link" width="180"> |
+| | Android, Fire TV, Android TV, Google TV | Roku | iPhone and iPad |
+|:-|:-:|:-:|:-:|
+| **Short link** | **pazport.github.io/StreamGo/a.apk** | **pazport.github.io/StreamGo/r.zip** | — |
+| **Full link** | [StreamGo.apk](https://github.com/pazport/StreamGo/releases/latest/download/StreamGo.apk) | [StreamGo-Roku.zip](https://github.com/pazport/StreamGo/releases/latest/download/StreamGo-Roku.zip) | [StreamGo-iOS.ipa](https://github.com/pazport/StreamGo/releases/latest/download/StreamGo-iOS.ipa) |
+| **QR code** | <img src="docs/qr-android.png" alt="QR code: Android download" width="160"> | <img src="docs/qr-roku.png" alt="QR code: Roku download" width="160"> | <img src="docs/qr-ios.png" alt="QR code: iPhone and iPad instructions" width="160"> |
+| **Scanning it** | downloads the app | downloads the Roku channel | opens the iPhone instructions below |
 
-Scan with a phone camera to download the newest version (they open the short links above).
-
-All releases, with version numbers and notes: https://github.com/pazport/StreamGo/releases
+Scan a code with a phone camera. All releases, with version numbers and what changed:
+https://github.com/pazport/StreamGo/releases
 
 The Android app needs **Android 5.1 or newer** on an ARM device. That covers almost every
 phone, tablet, Fire TV and Android TV box still in use. On Android 7 and earlier (including Fire
@@ -31,8 +36,8 @@ it updates itself (see [In-app updates](#in-app-updates)).
 
 ### Android phones and tablets
 
-1. Scan the QR code above with the phone's camera, or open the Android download link in
-   Chrome (or any browser).
+1. Scan the Android QR code above with the phone's camera, or open
+   **pazport.github.io/StreamGo/a.apk** in Chrome (or any browser).
 2. When the download finishes, tap **Open** (or open it from the notification or the Files app).
 3. Android asks to allow installs from this source: tap **Settings**, turn on **Allow from this
    source**, then go back.
@@ -115,8 +120,8 @@ Forgot the password? Do the button sequence again and choose **Change password**
 
 #### Install the channel from a browser
 
-1. **Download the Roku zip** (don't unzip it): use the Roku download link above on a computer,
-   or scan the Roku QR code above with a phone.
+1. **Download the Roku zip** (don't unzip it): open **pazport.github.io/StreamGo/r.zip** on a
+   computer, or scan the Roku QR code above with a phone.
 2. **Open the Roku's installer:** on the same computer or phone, type the Roku's address in a
    browser, e.g. `http://192.168.1.50`. Sign in with user name **rokudev** and your developer
    password.
@@ -191,26 +196,55 @@ Set up an updater before the app was renamed from FlixGoPlxy? It keeps working a
 On Windows the password is stored in the scheduled task; on Linux in the settings file. Giving the Roku a
 fixed address in your router's settings stops the address changing after a restart.
 
-### iPhone and iPad (test version)
+### iPhone and iPad
 
-There's a first version of StreamGo for iPhone and iPad (iOS 16 or newer): sign in, your
-servers, home, libraries, search, details, and a player that plays the original file when the
-device can and otherwise has your server repackage or convert it. Each release has it as
-**StreamGo-iOS.ipa** (https://github.com/pazport/StreamGo/releases/latest).
+For iPhone and iPad with **iOS 16 or newer**. Apple doesn't let apps be installed from a
+download link outside the App Store, so the first install takes a **Windows PC or Mac** and a
+cable, using the free **Sideloadly** and your own Apple ID.
 
-Apple only lets you install apps outside the App Store in a few ways, so this takes a computer:
+**On the PC (once)**
 
-- **Free, with your Apple ID:** install [Sideloadly](https://sideloadly.io) or
-  [AltStore](https://altstore.io) on a Windows PC or Mac, connect the iPhone with a cable,
-  drop StreamGo-iOS.ipa on it and sign in with your Apple ID. With a free Apple ID the app
-  stops opening after 7 days until you install it again (AltStore can do that for you on
-  Wi-Fi), and you can have at most 3 such apps.
-- **For everyone, without a cable:** that needs a paid Apple Developer account ($99 a year),
-  then TestFlight or the App Store.
+1. Install **iTunes** and **iCloud** from Apple's website (on Windows, the versions from
+   apple.com, not the Microsoft Store ones: Sideloadly needs Apple's own).
+2. Install **Sideloadly** from [sideloadly.io](https://sideloadly.io).
+3. Download **[StreamGo-iOS.ipa](https://github.com/pazport/StreamGo/releases/latest/download/StreamGo-iOS.ipa)**.
 
-The iOS app is tested automatically on every change, in Apple's iPhone simulator against a
-test server: browsing, search, playing an MP4 and a server stream, and how smoothly the lists
-scroll. It hasn't been tried on a real iPhone yet.
+**Install StreamGo**
+
+1. Connect the iPhone or iPad with a cable, unlock it, and tap **Trust** if it asks.
+2. Open Sideloadly: the iPhone shows at the top. Type your Apple ID email in **Apple account**.
+3. Drag **StreamGo-iOS.ipa** onto the IPA icon, then select **Start**. Enter your Apple ID
+   password (and the 2-factor code if asked) and wait for **Done**.
+
+**On the iPhone (first time only)**
+
+1. **Developer Mode** (iOS 16 and newer): Settings → Privacy & Security → **Developer Mode** →
+   on. The iPhone restarts; then tap **Turn On**.
+2. **Trust your Apple ID:** Settings → General → **VPN & Device Management** → your Apple ID →
+   **Trust**.
+3. Open StreamGo and sign in (see [First start](#first-start-all-devices)). When it asks to
+   find devices on your local network, tap **Allow**, so it can reach your server at home.
+
+**Good to know**
+
+- **Every 7 days:** with a free Apple ID the app stops opening after 7 days until it's
+  installed again (your settings stay). Sideloadly can do that for you: turn on its automatic
+  refresh over Wi-Fi and leave it running on the PC, on the same Wi-Fi as the iPhone. A free
+  Apple ID can have up to 3 apps installed this way.
+- **Updates:** StreamGo says on Home when a newer version is out (Settings → Updates says what
+  changed). Download the new StreamGo-iOS.ipa and install it the same way; it goes over the old
+  one and keeps your settings.
+- **AltStore or SideStore instead of Sideloadly:** these can install updates by themselves. Install StreamGo
+  through them, then in StreamGo go to Settings → Updates → **Update automatically with
+  AltStore** (or SideStore).
+- **If Sideloadly says the app ID isn't available:** open its **Advanced options**, tick the
+  option to change the bundle ID, and try again.
+- **For everyone without a cable** (TestFlight or the App Store) a paid Apple Developer account
+  ($99 a year) is needed.
+
+The iPhone app is tested automatically on every change in Apple's iPhone simulator, against a
+test server: browsing, search, playing original files and server streams, and how smoothly the
+lists scroll. It's newer than the Android and Roku apps.
 
 ### First start (all devices)
 
