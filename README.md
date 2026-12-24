@@ -1,7 +1,7 @@
 # StreamGo
 
 A player for your own Plex Media Server, for Android phones and tablets, Amazon Fire TV,
-Android TV and Google TV, Roku, and iPhone and iPad.
+Android TV and Google TV, Roku, iPhone and iPad, and Apple TV.
 
 ## Installing
 
@@ -13,6 +13,7 @@ Pick your device for step-by-step instructions:
 - [Google TV](#google-tv-chromecast-with-google-tv-google-tv-streamer-google-tv-smart-tvs) (Chromecast with Google TV, Google TV Streamer, Google TV smart TVs)
 - [Roku](#roku-roku-players-roku-streaming-sticks-roku-tvs-from-tcl-hisense-and-others) (players, Streaming Sticks, Roku TVs)
 - [iPhone and iPad](#iphone-and-ipad)
+- [Apple TV](#apple-tv)
 
 ### Download links
 
@@ -245,6 +246,39 @@ cable, using the free **Sideloadly** and your own Apple ID.
 The iPhone app is tested automatically on every change in Apple's iPhone simulator, against a
 test server: browsing, search, playing original files and server streams, and how smoothly the
 lists scroll. It's newer than the Android and Roku apps.
+
+### Apple TV
+
+For Apple TV HD and Apple TV 4K with **tvOS 16 or newer**. It's made for the Siri Remote: rows
+of posters that lift as you move, and Apple TV's own player (swipe and click to scrub, audio and
+subtitles in its menus, a **Next episode** button). Sign in with the plex.tv/link code shown on
+the TV, or scan the QR code next to it with your phone.
+
+Apple doesn't let apps be installed on an Apple TV from a download or with Sideloadly, so
+there are two ways:
+
+- **With a Mac (free):** Xcode installs it with your own Apple ID.
+  1. On the Mac, install **Xcode** from the App Store, and [Homebrew](https://brew.sh), then
+     in Terminal: `brew install xcodegen`.
+  2. Get the code and make the Xcode project:
+     `git clone https://github.com/pazport/StreamGo.git`, then
+     `cd StreamGo/ios && xcodegen generate && open StreamGo.xcodeproj`.
+  3. In Xcode: Settings → Accounts → add your Apple ID. Select the **StreamGoTV** target →
+     **Signing & Capabilities** → tick **Automatically manage signing** and pick your Apple ID as
+     the Team (change the bundle identifier if Xcode says it's taken).
+  4. On the Apple TV: Settings → Remotes and Devices → **Remote App and Devices**. In Xcode:
+     Window → **Devices and Simulators**, pick the Apple TV and enter the code it shows.
+  5. Choose the **StreamGoTV** scheme and your Apple TV at the top of Xcode, and press **Run**.
+  With a free Apple ID it stops opening after 7 days; press Run again to renew it. For a newer
+  version, `git pull` in the StreamGo folder, `xcodegen generate`, and Run.
+- **TestFlight (no Mac each time):** needs a paid Apple Developer account ($99 a year); then
+  everyone installs it from the TestFlight app on the Apple TV, and updates come by themselves.
+
+Each release also has **StreamGo-AppleTV.ipa** (unsigned, for signing tools) and
+**StreamGo-AppleTV-Simulator.zip** (for the Apple TV simulator). The Apple TV app is tested
+automatically on every change in Apple's Apple TV simulator, driven with the remote: Home,
+libraries, a show's seasons and episodes, playing a film, and themes. It hasn't been tried on
+a real Apple TV yet.
 
 ### First start (all devices)
 
