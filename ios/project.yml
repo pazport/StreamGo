@@ -4,6 +4,7 @@ options:
   bundleIdPrefix: app.streamgo
   deploymentTarget:
     iOS: "16.0"
+    tvOS: "16.0"
   createIntermediateGroups: true
 packages:
   StreamGoKit:
@@ -70,6 +71,51 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.streamgo.ios.uitests
         GENERATE_INFOPLIST_FILE: true
+  StreamGoTV:
+    type: application
+    platform: tvOS
+    sources:
+      - path: StreamGoTV
+      # Shared with the iPhone app: state, artwork, themes, cards and the player's logic.
+      - path: StreamGo/App/AppModel.swift
+      - path: StreamGo/App/FrameMonitor.swift
+      - path: StreamGo/UI/Images.swift
+      - path: StreamGo/UI/Theme.swift
+      - path: StreamGo/UI/Cards.swift
+      - path: StreamGo/Player/PlayerModel.swift
+      - path: StreamGo/Player/ParallelLoader.swift
+    dependencies:
+      - package: StreamGoKit
+    info:
+      path: StreamGoTV/Info.plist
+      properties:
+        CFBundleDisplayName: StreamGo
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UIRequiredDeviceCapabilities: [arm64]
+        UIUserInterfaceStyle: Automatic
+        ITSAppUsesNonExemptEncryption: false
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: StreamGo connects to your Plex Media Server on your home network.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.streamgo.tv
+        TARGETED_DEVICE_FAMILY: "3"
+        ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
+        ENABLE_PREVIEWS: false
+  StreamGoTVUITests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources:
+      - path: StreamGoTVUITests
+    dependencies:
+      - target: StreamGoTV
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.streamgo.tv.uitests
+        GENERATE_INFOPLIST_FILE: true
 schemes:
   StreamGo:
     build:
@@ -81,3 +127,13 @@ schemes:
       gatherCoverageData: false
       targets:
         - StreamGoUITests
+  StreamGoTV:
+    build:
+      targets:
+        StreamGoTV: all
+        StreamGoTVUITests: [test]
+    test:
+      config: Release
+      gatherCoverageData: false
+      targets:
+        - StreamGoTVUITests

@@ -62,6 +62,9 @@ final class AppModel: ObservableObject {
         client.version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
         client.platformVersion = UIDevice.current.systemVersion
         client.device = UIDevice.current.model
+        #if os(tvOS)
+        client.platform = "tvOS"
+        #endif
         maxKbps = defaults.integer(forKey: "maxKbps")
         showPlaybackInfo = defaults.bool(forKey: "playbackInfo")
         autoPlayNext = defaults.object(forKey: "autoPlayNext") as? Bool ?? true

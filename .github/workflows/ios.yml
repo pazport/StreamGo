@@ -1,4 +1,4 @@
-name: iOS app
+name: iOS and Apple TV apps
 
 # Builds the iPhone/iPad app on a Mac, runs its tests in the iOS simulator against a fake Plex
 # server (with screenshots and smoothness measurements), and puts StreamGo-iOS.ipa on the
@@ -208,3 +208,122 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$tag" StreamGo-iOS.ipa StreamGo-iOS-Simulator.zip altstore.json --clobber --repo "${{ github.repository }}"
+
+  tvos:
+    # The Apple TV app: built and tested in the Apple TV simulator alongside the iPhone app.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          xcodebuild -version
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Test server and project
+        run: |
+          python3 ios/TestServer/server.py 32400 > "$RUNNER_TEMP/server.log" 2>&1 &
+          cd ios && xcodegen generate
+
+      - name: Pick an Apple TV simulator
+        id: sim
+        run: |
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          d = json.load(sys.stdin)["devices"]
+          best = None
+          for rt, devs in d.items():
+              if "tvOS" not in rt: continue
+              v = [int(x) for x in re.findall(r"(\d+)", rt.split("tvOS")[-1])]
+              for dev in devs:
+                  key = (v, "4K" in dev["name"], dev["name"])
+                  if best is None or key > best[0]: best = (key, dev["udid"], dev["name"], rt)
+          print(best[1]); print(best[2], best[3], file=sys.stderr)
+          ')
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b
+          sleep 30
+
+      - name: Build and test in the Apple TV simulator
+        run: |
+          udid=${{ steps.sim.outputs.udid }}
+          xcodebuild build-for-testing -project ios/StreamGo.xcodeproj -scheme StreamGoTV \
+            -destination "platform=tvOS Simulator,id=$udid" CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/build.log" 2>&1 \
+            || { grep -E "error:" "$RUNNER_TEMP/build.log" | head -40; exit 1; }
+          for attempt in 1 2; do
+            rm -rf "$RUNNER_TEMP/StreamGoTV.xcresult"
+            xcodebuild test-without-building -project ios/StreamGo.xcodeproj -scheme StreamGoTV \
+              -destination "platform=tvOS Simulator,id=$udid" \
+              -resultBundlePath "$RUNNER_TEMP/StreamGoTV.xcresult" \
+              -test-timeouts-enabled YES -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 600 \
+              -retry-tests-on-failure -test-iterations 2 \
+              CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/test.log" 2>&1 &
+            pid=$!
+            ( sleep 3300; echo "Tests took over 55 minutes: stopping them." >> "$RUNNER_TEMP/test.log"; kill -9 $pid ) &
+            watchdog=$!
+            wait $pid || true
+            kill $watchdog 2>/dev/null || true
+            grep -E "error:|Test Case|STREAMGO|TEST.*(SUCCEEDED|FAILED)|failed to initialize|over 55 minutes" "$RUNNER_TEMP/test.log" || true
+            grep -q "TEST[A-Z ]* SUCCEEDED\|Executed .* tests" "$RUNNER_TEMP/test.log" && break
+            echo "The tests didn't run properly; restarting the simulator and trying again."
+            xcrun simctl shutdown "$udid" || true
+            xcrun simctl boot "$udid" || true
+            xcrun simctl bootstatus "$udid" -b
+            sleep 30
+          done
+          grep -q "TEST[A-Z ]* SUCCEEDED" "$RUNNER_TEMP/test.log"
+
+      - name: Results
+        if: always()
+        run: |
+          grep "STREAMGO" "$RUNNER_TEMP/test.log" || true
+          mkdir -p "$RUNNER_TEMP/out/screenshots"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/StreamGoTV.xcresult" --output-path "$RUNNER_TEMP/out/screenshots" || true
+          cp "$RUNNER_TEMP/test.log" "$RUNNER_TEMP/server.log" "$RUNNER_TEMP/out/" || true
+          cp "$RUNNER_TEMP/build.log" "$RUNNER_TEMP/out/" 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tvos-test-results
+          path: ${{ runner.temp }}/out
+
+      - name: Build the Apple TV app (unsigned) and its simulator version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          tag=$(gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name 2>/dev/null || echo v1.0.0)
+          version=${tag#v}
+          xcodebuild archive -project ios/StreamGo.xcodeproj -scheme StreamGoTV -configuration Release \
+            -destination "generic/platform=tvOS" -archivePath "$RUNNER_TEMP/StreamGoTV.xcarchive" \
+            MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" 2>&1 | tail -3
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/StreamGoTV.xcarchive/Products/Applications/StreamGoTV.app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qr "$GITHUB_WORKSPACE/StreamGo-AppleTV.ipa" Payload)
+          xcodebuild build -project ios/StreamGo.xcodeproj -scheme StreamGoTV -configuration Release \
+            -sdk appletvsimulator -destination "generic/platform=tvOS Simulator" \
+            -derivedDataPath "$RUNNER_TEMP/simbuild" ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
+            MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="${{ github.run_number }}" CODE_SIGNING_ALLOWED=NO 2>&1 | tail -3
+          (cd "$RUNNER_TEMP/simbuild/Build/Products/Release-appletvsimulator" && zip -qry "$GITHUB_WORKSPACE/StreamGo-AppleTV-Simulator.zip" StreamGoTV.app)
+          ls -la StreamGo-AppleTV.ipa StreamGo-AppleTV-Simulator.zip
+          echo "tag=$tag" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StreamGo-AppleTV
+          path: |
+            StreamGo-AppleTV.ipa
+            StreamGo-AppleTV-Simulator.zip
+
+      - name: Put it on the latest release
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$tag" StreamGo-AppleTV.ipa StreamGo-AppleTV-Simulator.zip --clobber --repo "${{ github.repository }}"
