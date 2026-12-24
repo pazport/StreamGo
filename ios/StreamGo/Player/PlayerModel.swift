@@ -206,6 +206,7 @@ final class PlayerModel: ObservableObject {
         // For the UI tests: the numbers, easy to read back.
         lines.append("pos=\(Int(position)) dropped=\(dropped) state=\(loading ? "loading" : (paused ? "paused" : "playing"))")
         stats = lines.joined(separator: "\n")
+        PlaybackStatsStore.latest = stats
     }
 
     private func report(_ state: String) {

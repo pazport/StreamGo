@@ -49,6 +49,10 @@ struct PlayerScreen: View {
                 .padding(.trailing, 12)
                 .allowsHitTesting(false)
             }
+            if app.isUITest {
+                PlaybackProbe().frame(width: 4, height: 4).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                    .allowsHitTesting(false)
+            }
             if let error = model.error {
                 VStack(spacing: 16) {
                     Text(error).multilineTextAlignment(.center).foregroundStyle(.white)

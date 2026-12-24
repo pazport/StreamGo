@@ -46,7 +46,7 @@ final class StreamGoUITests: XCTestCase {
 
     /// Numbers from the playback info overlay: position (s), dropped frames, state.
     private func playback() -> (pos: Int, dropped: Int, state: String)? {
-        let stats = element("playbackStats")
+        let stats = element("playbackProbe")
         guard stats.exists else { return nil }
         let text = stats.label
         guard let line = text.split(separator: "\n").last(where: { $0.hasPrefix("pos=") }) else { return nil }
@@ -69,12 +69,12 @@ final class StreamGoUITests: XCTestCase {
 
     /// Plays for a while and checks the picture keeps moving without dropping frames.
     private func checkPlays(_ label: String) {
-        XCTAssertTrue(waitForPlaying(timeout: 40), "\(label): playback didn't start. Overlay: \(element("playbackStats").label)")
+        XCTAssertTrue(waitForPlaying(timeout: 40), "\(label): playback didn't start. Overlay: \(element("playbackProbe").label)")
         guard let first = playback() else { return XCTFail("no playback info") }
         Thread.sleep(forTimeInterval: 8)
         guard let later = playback() else { return XCTFail("no playback info") }
         shot("\(label) – playing")
-        note("\(label) playback", "position \(first.pos)s → \(later.pos)s in 8 s, dropped frames while watching \(later.dropped - first.dropped) (\(later.dropped) since it started), state \(later.state)\n\(element("playbackStats").label)")
+        note("\(label) playback", "position \(first.pos)s → \(later.pos)s in 8 s, dropped frames while watching \(later.dropped - first.dropped) (\(later.dropped) since it started), state \(later.state)\n\(element("playbackProbe").label)")
         XCTAssertGreaterThanOrEqual(later.pos - first.pos, 6, "\(label): the video isn't keeping up")
         // About 190 frames in 8 s at 24 fps: no more than 5% of them dropped.
         XCTAssertLessThanOrEqual(later.dropped - first.dropped, 10, "\(label): too many dropped frames while playing")
@@ -165,8 +165,8 @@ final class StreamGoUITests: XCTestCase {
         XCTAssertTrue(element("playButton").waitForExistence(timeout: 15))
         element("playButton").tap()
         checkPlays("Original file")
-        XCTAssertTrue(element("playbackStats").label.contains("Original file"))
-        XCTAssertTrue(element("playbackStats").label.contains("parallel"), "original files download over several connections")
+        XCTAssertTrue(element("playbackProbe").label.contains("Original file"))
+        XCTAssertTrue(element("playbackProbe").label.contains("parallel"), "original files download over several connections")
         closePlayer()
         XCTAssertTrue(element("playButton").waitForExistence(timeout: 10), "back on the details page")
     }
@@ -179,7 +179,7 @@ final class StreamGoUITests: XCTestCase {
         XCTAssertTrue(element("playButton").waitForExistence(timeout: 15))
         element("playButton").tap()
         checkPlays("Repackaged stream")
-        XCTAssertTrue(element("playbackStats").label.contains("repackaged"))
+        XCTAssertTrue(element("playbackProbe").label.contains("repackaged"))
         closePlayer()
     }
 
@@ -294,7 +294,7 @@ final class StreamGoUITests: XCTestCase {
         XCTAssertTrue(element("playButton").waitForExistence(timeout: 15))
         element("playButton").tap()
         checkPlays("Parallel download, small pieces")
-        let stats = element("playbackStats").label
+        let stats = element("playbackProbe").label
         XCTAssertTrue(stats.contains("Connections: 4 parallel"), stats)
         // Back 10 s and on again: the player asks for other parts of the file.
         if !element("closePlayer").exists { tapMiddle() }
@@ -315,7 +315,7 @@ final class StreamGoUITests: XCTestCase {
         XCTAssertTrue(element("playButton").waitForExistence(timeout: 15))
         element("playButton").tap()
         checkPlays("One connection")
-        XCTAssertTrue(element("playbackStats").label.contains("player's own"))
+        XCTAssertTrue(element("playbackProbe").label.contains("player's own"))
         closePlayer()
     }
 

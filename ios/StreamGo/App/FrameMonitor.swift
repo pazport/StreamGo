@@ -62,3 +62,30 @@ struct FrameProbe: UIViewRepresentable {
 
     func updateUIView(_ view: ProbeView, context: Context) {}
 }
+
+/// The player's latest Playback info, for the UI tests: read through PlaybackProbe, whose
+/// element stays put while the text on screen changes twice a second.
+enum PlaybackStatsStore {
+    static var latest = ""
+}
+
+struct PlaybackProbe: UIViewRepresentable {
+    final class ProbeView: UIView {
+        override var accessibilityLabel: String? {
+            get { PlaybackStatsStore.latest }
+            set {}
+        }
+    }
+
+    func makeUIView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.isAccessibilityElement = true
+        view.accessibilityIdentifier = "playbackProbe"
+        view.isUserInteractionEnabled = false
+        view.alpha = 0.02
+        view.backgroundColor = .black
+        return view
+    }
+
+    func updateUIView(_ view: ProbeView, context: Context) {}
+}
