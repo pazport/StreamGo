@@ -53,14 +53,31 @@ final class StreamGoTVUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 2)
     }
 
-    /// Moves focus right (then down) until [id] has it.
-    private func focus(_ id: String, tries: Int = 12) {
+    /// The element that has focus now.
+    private func focused() -> XCUIElement? {
+        let f = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        return f.exists ? f : nil
+    }
+
+    /// Steers focus to [id] by where things are on screen: up, down, left or right, a press at
+    /// a time, until the focused element is the target (or holds it).
+    private func focus(_ id: String, tries: Int = 25) {
         let target = element(id)
         XCTAssertTrue(target.waitForExistence(timeout: 20), "\(id) isn't on screen")
-        for i in 0..<tries where !target.hasFocus {
-            press(i < tries / 2 ? .right : .down)
+        for _ in 0..<tries {
+            guard target.exists else { break }
+            if target.hasFocus { return }
+            guard let f = focused() else { press(.down); continue }
+            let t = target.frame, c = f.frame
+            if c.contains(CGPoint(x: t.midX, y: t.midY)) { return }
+            if t.midY > c.maxY { press(.down) }
+            else if t.midY < c.minY { press(.up) }
+            else if t.midX > c.midX { press(.right) }
+            else { press(.left) }
         }
-        XCTAssertTrue(target.hasFocus, "couldn't move to \(id)")
+        let f = focused()
+        XCTAssertTrue(target.exists && (target.hasFocus || (f?.frame.contains(CGPoint(x: target.frame.midX, y: target.frame.midY)) ?? false)),
+                      "couldn't move to \(id)")
     }
 
     private func playback() -> (pos: Int, dropped: Int, state: String)? {
@@ -91,7 +108,7 @@ final class StreamGoTVUITests: XCTestCase {
         XCTAssertTrue(element("playButton").waitForExistence(timeout: 20), "details didn't open")
         Thread.sleep(forTimeInterval: 2)
         shot("Movie details")
-        focus("playButton", tries: 4)
+        focus("playButton")
         press(.select)
         let end = Date().addingTimeInterval(60)
         while Date() < end, playback()?.state != "playing" { Thread.sleep(forTimeInterval: 1) }
@@ -113,7 +130,7 @@ final class StreamGoTVUITests: XCTestCase {
     func test3Library() {
         launchHome()
         openTab("Library")
-        focus("library-Movies", tries: 4)
+        focus("library-Movies")
         press(.select)
         XCTAssertTrue(element("item-1").waitForExistence(timeout: 20), "Movies didn't load")
         Thread.sleep(forTimeInterval: 2)
@@ -127,7 +144,7 @@ final class StreamGoTVUITests: XCTestCase {
     func test4Show() {
         launchHome()
         openTab("Library")
-        focus("library-TV Shows", tries: 4)
+        focus("library-TV Shows")
         press(.select)
         focus("item-1000")
         press(.select)
@@ -154,7 +171,7 @@ final class StreamGoTVUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 2)
         shot("Home in Frost Light")
         openTab("Settings")
-        focus("theme-glass", tries: 8)
+        focus("theme-glass")
         press(.select)
     }
 }

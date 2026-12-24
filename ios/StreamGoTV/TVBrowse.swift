@@ -45,15 +45,15 @@ struct TVWideCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Group {
-                if let action {
-                    Button(action: action) { image }
-                } else {
-                    NavigationLink(value: Route.item(item)) { image }
-                }
+            if let action {
+                Button(action: action) { image }
+                    .buttonStyle(.card)
+                    .accessibilityIdentifier("episode-\(item.ratingKey)")
+            } else {
+                NavigationLink(value: Route.item(item)) { image }
+                    .buttonStyle(.card)
+                    .accessibilityIdentifier("item-\(item.ratingKey)")
             }
-            .buttonStyle(.card)
-            .accessibilityIdentifier(action == nil ? "item-\(item.ratingKey)" : "episode-\(item.ratingKey)")
             Text(item.displayTitle).font(.caption.weight(.semibold)).lineLimit(1)
             if let sub = item.subtitle { Text(sub).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
         }
