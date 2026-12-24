@@ -164,7 +164,7 @@ jobs:
           # The AltStore / SideStore source: AltStore installs new versions from it by itself,
           # and the app reads it to say when a newer version is out.
           VERSION="$version" BUILD="${{ github.run_number }}" TAG="$tag" REPO="${{ github.repository }}" \
-          SIZE=$(stat -f%z StreamGo-iOS.ipa) NOTES="$(git log -8 --no-merges --format='• %s' -- ios/StreamGo ios/StreamGoKit/Sources | head -8)" \
+          SIZE=$(stat -f%z StreamGo-iOS.ipa) NOTES="$(git log -30 --no-merges --format='• %s' -- ios/StreamGo ios/StreamGoKit/Sources | grep -v -i '^• iOS \(tests\|build\)' | head -6)" \
           python3 - <<'PY'
           import json, os, datetime
           repo, tag = os.environ["REPO"], os.environ["TAG"]
