@@ -203,6 +203,8 @@ sub testSearch()
     check("lower from original", lowerQualityFor(0, 60000) = 20000 and lowerQualityFor(0, 18000) = 8000 and lowerQualityFor(0, 3000) = 2000 and lowerQualityFor(0, 0) = 8000)
     check("lower from picked", lowerQualityFor(20000, 60000) = 12000 and lowerQualityFor(2000, 60000) = 0)
     check("4K is above 1080p", isAbove1080({ height: 2160 }) and isAbove1080({ videoResolution: "4k" }) and not isAbove1080({ height: 1080, videoResolution: "1080" }) and not isAbove1080(invalid))
+    check("quick start for MKV", quickStartFor("mkv", false, true) and not quickStartFor("mp4", false, true))
+    check("no quick start with subtitles or when off", not quickStartFor("mkv", true, true) and not quickStartFor("mkv", false, false))
     full = { ratingKey: "1", Media: [{ Part: [{ id: 5, Stream: [{ streamType: 1 }] }] }] }
     check("details for playback", hasPlaybackDetails(full) and not hasPlaybackDetails({ ratingKey: "1", Media: [{ Part: [{ id: 5 }] }] }) and not hasPlaybackDetails(invalid))
     stops = []

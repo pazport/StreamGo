@@ -98,6 +98,7 @@ sub start()
     if m.forceOriginal then m.quality = 0
     ' 4K this Roku can't play: 1080p from the server, even with the original file forced.
     m.convertTooBig = regRead("convertTooBig", "1") = "1"
+    m.quickStart = regRead("quickStart", "1") = "1"
     m.autoPlay = regRead("autoPlay", "1") = "1"
     loadItem(m.top.params.ratingKey, isTrue(m.top.params.fromStart), m.top.params.item)
 end sub
@@ -223,7 +224,15 @@ function chooseMode() as string
     if ch <> invalid then aq.ChCnt = ch
     audioOk = di.CanDecodeAudio(aq).result = true
     m.why = ""
-    if fmt <> "" and videoOk and audioOk then return "direct"
+    m.quickStarted = false
+    if fmt <> "" and videoOk and audioOk
+        if quickStartFor(strOr(m.part.container, strOr(m.media.container, "")), chosenSubtitleOf(m.item) <> invalid, m.quickStart)
+            m.quickStarted = true
+            m.why = "quick start: picture and sound unchanged"
+            return "copy"
+        end if
+        return "direct"
+    end if
     if m.forceOriginal
         if not videoOk and m.convertTooBig and isAbove1080(m.media)
             m.why = "4K this Roku can't play, so 1080p from the server"
@@ -339,6 +348,10 @@ sub onWatch()
         nextMode = "all"
     end if
     if tooBigToKeep() then nextMode = "all"
+    if m.quickStarted = true and m.mode = "copy"
+        m.quickStarted = false
+        nextMode = "direct"
+    end if
     pct = m.lastPct
     if pct < 0 then pct = 0
     recordError("Playback " + displayTitle(m.item), "Loading stopped at " + pct.ToStr() + "% (" + m.mode + ")")
@@ -448,6 +461,10 @@ sub onState()
             nextMode = "all"
         end if
         if tooBigToKeep() then nextMode = "all"
+        if m.quickStarted = true and m.mode = "copy"
+            m.quickStarted = false
+            nextMode = "direct"
+        end if
         if nextMode <> ""
             m.why = "playback failed (" + strOr(m.video.errorMsg, "error") + ")"
             m.mode = nextMode

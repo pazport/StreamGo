@@ -1745,3 +1745,13 @@ function hasPlaybackDetails(item as dynamic) as boolean
     part = media.Part[0]
     return part.id <> invalid and type(part.Stream) = "roArray" and part.Stream.Count() > 0
 end function
+
+' Quick start: whether to have the server repackage a file the Roku could play as it is, so it
+' starts in seconds. Roku opens big MKVs (and other non-MP4 files) slowly, reading their index
+' first; a repackaged stream starts as soon as its first piece arrives, with the picture and
+' sound copied unchanged. Not with subtitles on: the server would have to draw them in.
+function quickStartFor(container as string, hasSubtitles as boolean, enabled as boolean) as boolean
+    if not enabled or hasSubtitles then return false
+    c = LCase(container)
+    return c <> "" and c <> "mp4" and c <> "m4v" and c <> "mov"
+end function
