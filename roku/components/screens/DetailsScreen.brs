@@ -360,10 +360,11 @@ sub onButton()
         return
     end if
     target = m.playTarget
+    ' The details already loaded go with it, so the player can start without asking again.
     if a = "play"
-        navigate({ to: "player", ratingKey: target.ratingKey, fromStart: false })
+        navigate({ to: "player", ratingKey: target.ratingKey, fromStart: false, item: target })
     else if a = "start"
-        navigate({ to: "player", ratingKey: target.ratingKey, fromStart: true })
+        navigate({ to: "player", ratingKey: target.ratingKey, fromStart: true, item: target })
     else if a = "watched" or a = "unwatched"
         path = "/:/scrobble"
         if a = "unwatched" then path = "/:/unscrobble"

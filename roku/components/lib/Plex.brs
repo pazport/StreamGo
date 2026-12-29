@@ -1734,3 +1734,14 @@ function isAbove1080(media as dynamic) as boolean
     r = LCase(strOr(media.videoResolution, ""))
     return r = "4k" or r = "2160" or r = "1440"
 end function
+
+' Whether [item] has the full details playback needs (its file and that file's tracks), so the
+' player can use it as it is instead of asking the server again.
+function hasPlaybackDetails(item as dynamic) as boolean
+    if type(item) <> "roAssociativeArray" then return false
+    if type(item.Media) <> "roArray" or item.Media.Count() = 0 then return false
+    media = item.Media[0]
+    if type(media.Part) <> "roArray" or media.Part.Count() = 0 then return false
+    part = media.Part[0]
+    return part.id <> invalid and type(part.Stream) = "roArray" and part.Stream.Count() > 0
+end function

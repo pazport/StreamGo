@@ -99,7 +99,7 @@ sub start()
     ' 4K this Roku can't play: 1080p from the server, even with the original file forced.
     m.convertTooBig = regRead("convertTooBig", "1") = "1"
     m.autoPlay = regRead("autoPlay", "1") = "1"
-    loadItem(m.top.params.ratingKey, isTrue(m.top.params.fromStart))
+    loadItem(m.top.params.ratingKey, isTrue(m.top.params.fromStart), m.top.params.item)
 end sub
 
 sub focusDefault()
@@ -107,7 +107,7 @@ sub focusDefault()
 end sub
 
 ' Starts [ratingKey] in this screen: the first title, or the previous or next episode.
-sub loadItem(ratingKey as string, fromStart as boolean)
+sub loadItem(ratingKey as string, fromStart as boolean, given = invalid as dynamic)
     if m.item <> invalid
         report("stopped")
         m.video.control = "stop"
@@ -125,6 +125,15 @@ sub loadItem(ratingKey as string, fromStart as boolean)
     m.timer.control = "stop"
     updateButtons()
     showOsd()
+    ' How long starting takes: StreamGo's part (details, choices) and the Roku player's.
+    m.startedAt = m.clock.TotalMilliseconds()
+    m.playAt = invalid
+    m.startup = ""
+    ' The details page's details are used as they are when complete: one server request fewer.
+    if hasPlaybackDetails(given) and strOr(given.ratingKey, "") = ratingKey
+        useItem(given)
+        return
+    end if
     startRequest(serverRequest("/library/metadata/" + m.ratingKey), "onMetadata")
 end sub
 
@@ -136,7 +145,11 @@ sub onMetadata(event as object)
         m.stats.text = "Couldn't load this item. Press Back."
         return
     end if
-    m.item = items[0]
+    useItem(items[0])
+end sub
+
+sub useItem(item as object)
+    m.item = item
     m.media = m.item.Media[0]
     m.part = m.media.Part[0]
     m.titleLabel.text = displayTitle(m.item)
@@ -154,8 +167,14 @@ sub onMetadata(event as object)
         pref = preferLanguageOf(m.item, regRead("audioLang-" + key))
         if pref <> invalid
             selectAudioIn(m.item, pref.id)
-            putPart([["audioStreamID", anyToStr(pref.id)], ["allParts", "1"]], "beginPlayback")
-            return
+            ' Playing the original file, the Roku picks the track itself: no need to wait for the
+            ' server. A converted stream needs the server to know first.
+            if chooseMode() = "direct"
+                putPart([["audioStreamID", anyToStr(pref.id)], ["allParts", "1"]], "ignore")
+            else
+                putPart([["audioStreamID", anyToStr(pref.id)], ["allParts", "1"]], "beginPlayback")
+                return
+            end if
         end if
     end if
     beginPlayback()
@@ -284,6 +303,7 @@ sub play(startSeconds as integer)
     m.audioDone = false
     m.subtitleDone = false
     m.video.content = c
+    if m.playAt = invalid then m.playAt = m.clock.TotalMilliseconds()
     m.video.control = "play"
     applySubtitles()
     updateStats()
@@ -393,6 +413,10 @@ sub onState()
         hideLoading()
     end if
     if st = "playing"
+        if m.startup = "" and m.playAt <> invalid
+            now = m.clock.TotalMilliseconds()
+            m.startup = "Started in " + seconds1(now - m.startedAt) + " s (StreamGo " + seconds1(m.playAt - m.startedAt) + " s, Roku player " + seconds1(now - m.playAt) + " s)"
+        end if
         m.hasPlayed = true
         report("playing")
     else if st = "paused"
@@ -545,6 +569,7 @@ sub updateStats()
     end if
     if isTrue(m.streamingLocal) then text = text + Chr(10) + "Streaming over your local network" else text = text + Chr(10) + "Streaming from " + currentServer().uri
     if m.video.bufferingStatus <> invalid then text = text + Chr(10) + "Buffering: " + strOr(m.video.bufferingStatus.percentage, "0") + "%"
+    if m.startup <> "" then text = text + Chr(10) + m.startup
     m.stats.text = text
 end sub
 
@@ -1049,3 +1074,9 @@ sub closeScreen()
         m.video.control = "stop"
     end if
 end sub
+
+' 1234 ms -> "1.2".
+function seconds1(ms as integer) as string
+    tenths = Int((ms + 50) / 100)
+    return Int(tenths / 10).ToStr() + "." + (tenths mod 10).ToStr()
+end function
