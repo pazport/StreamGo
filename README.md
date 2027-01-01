@@ -333,6 +333,7 @@ a real Emby server yet, and neither app has played a Jellyfin video on a real TV
   The app tests every connection at once and uses the best one: local, then remote, then relay.
 - Home (continue watching plus your server's hubs), Library (poster grid, sorting),
   Search across all your servers (titles and collections), Details (seasons and episodes), resume position synced back to the server.
+- **Search by voice** (Android): press the microphone next to the search box and say a title; it's typed in and searched straight away. Shown on devices that can turn speech into text (phones, Android TV and Google TV, and Fire TV models that offer it to apps). On a Roku, the remote's voice button types into the search keyboard.
 - **Buffer ahead:** keeps 120 s of video loaded ahead of the playhead by default
   (adjustable from 30 to 300 s in Settings). The player overlay shows the live "buffered ahead" figure.
 - **Parallel connections:** streams and downloads use several HTTP range connections at

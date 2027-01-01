@@ -84,5 +84,9 @@
         <package android:name="com.brouken.player" />
         <package android:name="com.mxtech.videoplayer.ad" />
         <package android:name="com.android.vending" />
+        <!-- Speech to text for the search microphone. -->
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
     </queries>
 </manifest>

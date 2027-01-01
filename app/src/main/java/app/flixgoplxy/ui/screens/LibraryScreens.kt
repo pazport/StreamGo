@@ -1,5 +1,6 @@
 package app.flixgoplxy.ui.screens
 
+import app.flixgoplxy.data.VoiceSearch
 import app.flixgoplxy.FlixApp
 import app.flixgoplxy.data.PlexClient
 import app.flixgoplxy.ui.components.ImageSize
@@ -11,6 +12,10 @@ import app.flixgoplxy.data.SavedLists
 import androidx.compose.material3.MaterialTheme
 import app.flixgoplxy.data.SearchResults
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import kotlinx.coroutines.sync.withPermit
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -563,12 +568,19 @@ fun SearchScreen(onOpen: (Metadata) -> Unit) {
         } catch (e: Exception) { results = Load.Failed(e.message ?: "error") }
     }
     Column(Modifier.fillMaxSize()) {
-        OutlinedTextField(
-            value = query, onValueChange = { query = it }, singleLine = true,
-            leadingIcon = { Icon(Icons.Filled.Search, null) },
-            placeholder = { Text("Movies, shows, episodes, collections on all your servers") },
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-        )
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            OutlinedTextField(
+                value = query, onValueChange = { query = it }, singleLine = true,
+                leadingIcon = { Icon(Icons.Filled.Search, null) },
+                placeholder = { Text("Movies, shows, episodes, collections on all your servers") },
+                modifier = Modifier.weight(1f),
+            )
+            // Say it instead: what's heard goes into the box and is searched straight away.
+            VoiceSearchButton(onHeard = { query = it })
+        }
         results?.let { r ->
             LoadView(r) { all ->
                 SearchHits(all, query) { hits, item ->
@@ -580,6 +592,35 @@ fun SearchScreen(onOpen: (Metadata) -> Unit) {
             }
         }
     }
+}
+
+/**
+ * A microphone button, on devices that can turn speech into text (phones, Android TV and Google
+ * TV, and Fire TV models that offer it to apps). Press it, speak, and [onHeard] gets the words.
+ * Not shown where the device has no speech recognition.
+ */
+@Composable
+fun VoiceSearchButton(onHeard: (String) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val intent = remember {
+        android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Say a title to search for")
+            .putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+    }
+    val available = remember { VoiceSearch.available(context, intent) }
+    if (!available) return
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val heard = result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+        VoiceSearch.bestOf(heard)?.let(onHeard)
+    }
+    androidx.compose.material3.IconButton(
+        onClick = { runCatching { launcher.launch(intent) } },
+        modifier = Modifier.padding(start = 8.dp).size(56.dp)
+            .semantics { contentDescription = "Search by voice" },
+    ) { Icon(Icons.Filled.Mic, null, tint = Flix.Primary) }
 }
 
 /** Results by server: a heading per server when there's more than one, then its posters. */

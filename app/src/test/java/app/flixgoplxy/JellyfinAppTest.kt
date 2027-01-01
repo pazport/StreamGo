@@ -46,6 +46,12 @@ class JellyfinAppTest {
         // Signed in before the activity starts, so it opens on Home.
         if (url != null) runBlocking {
             val app = ApplicationProvider.getApplicationContext<FlixApp>()
+            // A speech-to-text app, so the search microphone shows (Robolectric has none).
+            val speech = android.content.pm.ResolveInfo().apply {
+                activityInfo = android.content.pm.ActivityInfo().apply { packageName = "test.speech"; name = "Speech" }
+            }
+            org.robolectric.Shadows.shadowOf(app.packageManager).addResolveInfoForIntent(
+                android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH), speech)
             app.signInJellyfin(System.getenv("JF_KIND") ?: "jellyfin", url, System.getenv("JF_USER") ?: "tester", System.getenv("JF_PASSWORD") ?: "testpass")
         }
     }
@@ -132,6 +138,17 @@ class JellyfinAppTest {
         rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("two")
         waitFor("Test Movie Two")
         save("jf-search")
+
+        // Search by voice: what's "heard" goes into the box and is searched.
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Search by voice")).performClick()
+        ShadowLooper.idleMainLooper(); rule.waitForIdle()
+        val asked = org.robolectric.Shadows.shadowOf(rule.activity).nextStartedActivityForResult
+        check(asked.intent.action == android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        org.robolectric.Shadows.shadowOf(rule.activity).receiveResult(asked.intent, android.app.Activity.RESULT_OK,
+            android.content.Intent().putStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS, arrayListOf("  test movie   one ")))
+        waitFor("test movie one")
+        waitFor("Test Movie One")
+        save("jf-voice-search")
 
         // Beta: account picture > Switch servers > Jellyfin opens straight away, still signed in.
         if (BuildConfig.MULTI_SERVER) {
