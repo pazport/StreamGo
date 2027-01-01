@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Settings
@@ -83,7 +84,17 @@ fun Avatar(name: String, thumb: String?, size: Dp) {
 
 /** Avatar at the top right; opens Switch user / Settings / Sign out. */
 @Composable
-fun AccountButton(onSwitchUser: () -> Unit, onSettings: () -> Unit, onSignOut: () -> Unit) {
+fun AccountButton(
+    onSwitchUser: () -> Unit,
+    onSettings: () -> Unit,
+    onSignOut: () -> Unit,
+    /** Beta: to the Plex / Emby / Jellyfin choice (each keeps its sign-in). Hidden when null. */
+    onSwitchServers: (() -> Unit)? = null,
+    /** The service in use, for the sign-out warning. */
+    service: String = "Plex",
+    /** Under the name: which server this is, e.g. "Jellyfin · Living room". */
+    serverLabel: String? = null,
+) {
     val app = app()
     val account by app.account.collectAsState()
     var open by remember { mutableStateOf(false) }
@@ -91,7 +102,8 @@ fun AccountButton(onSwitchUser: () -> Unit, onSettings: () -> Unit, onSignOut: (
     val name = account?.displayName ?: "Account"
 
     Box {
-        IconButton(onClick = { open = true }, modifier = Modifier.size(48.dp)) {
+        IconButton(onClick = { open = true }, modifier = Modifier.size(48.dp)
+            .semantics { contentDescription = "Account menu" }) {
             Avatar(name, account?.thumb, 38.dp)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Flix.SurfaceHigh) {
@@ -102,6 +114,9 @@ fun AccountButton(onSwitchUser: () -> Unit, onSettings: () -> Unit, onSignOut: (
                     account?.username?.takeIf { it != name }?.let {
                         Text(it, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
                     }
+                    serverLabel?.let {
+                        Text(it, style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
             HorizontalDivider(color = Flix.Surface)
@@ -109,6 +124,11 @@ fun AccountButton(onSwitchUser: () -> Unit, onSettings: () -> Unit, onSignOut: (
                 text = { Text("Switch user") },
                 leadingIcon = { Icon(Icons.Filled.People, null) },
                 onClick = { open = false; onSwitchUser() },
+            )
+            if (onSwitchServers != null) DropdownMenuItem(
+                text = { Text("Switch servers") },
+                leadingIcon = { Icon(Icons.Filled.Dns, null) },
+                onClick = { open = false; onSwitchServers() },
             )
             DropdownMenuItem(
                 text = { Text("Settings") },
@@ -126,7 +146,7 @@ fun AccountButton(onSwitchUser: () -> Unit, onSettings: () -> Unit, onSignOut: (
     if (confirmSignOut) AlertDialog(
         onDismissRequest = { confirmSignOut = false },
         title = { Text("Sign out?") },
-        text = { Text("You'll need to sign in with your Plex account again. Downloads stay on this device.") },
+        text = { Text("You'll need to sign in to $service again. Your other servers stay signed in, and downloads stay on this device.") },
         confirmButton = { TextButton(onClick = { confirmSignOut = false; onSignOut() }) { Text("Sign out") } },
         dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancel") } },
         containerColor = Flix.SurfaceHigh,

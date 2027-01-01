@@ -166,7 +166,7 @@ fun SettingsScreen(onChangeServer: () -> Unit, onSignOut: () -> Unit, onSwitchSe
         if (BuildConfig.MULTI_SERVER) OutlinedButton(
             onClick = { MetadataCache.clear(); onSwitchService() },
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Switch service (Plex, Jellyfin, Emby)") }
+        ) { Text("Switch servers (Plex, Emby, Jellyfin)") }
         OutlinedButton(onClick = { scope.launch { app.settings.signOut(); onSignOut() } }, modifier = Modifier.fillMaxWidth()) { Text("Sign out") }
 
         Spacer(Modifier.height(16.dp))

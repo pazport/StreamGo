@@ -305,9 +305,10 @@ straight to its home screen. Under each picture it says which server it's signed
   address you use in a browser), your user name and your password. Leave the port out and
   8096, the usual one, is used; on a Roku that saves finding the `:` on the keyboard.
 
-To change service without closing the app: on a Roku, your account picture on Home >
-**Switch service**; in StreamGo Beta, **Settings > Switch service**. Signing out of one
-service leaves the others signed in.
+To change without closing the app: tap or select your account picture (top right of Home) >
+**Switch servers**, then pick Plex, Emby or Jellyfin. The ones you've signed in to before open
+straight away, with no need to sign in again. (In StreamGo Beta it's also in **Settings**.)
+Signing out of one leaves the others signed in.
 
 With Jellyfin and Emby you get home rows (Continue Watching, Next Up, Recently Added), your
 libraries with sorting and filters, collections, search, details, seasons and episodes,

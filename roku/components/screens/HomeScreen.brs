@@ -119,7 +119,7 @@ sub openAccountMenu(confirmSignOut = false as boolean)
     if name = "" then name = "Account"
     m.accountNameLabel.text = name
     m.accountServerLabel.text = "Server: " + currentServer().name
-    items = ["Settings", "Switch user", "Switch service", "Sign out"]
+    items = ["Settings", "Switch user", "Switch servers", "Sign out"]
     service = serviceName(currentServer())
     if confirmSignOut
         m.accountNameLabel.text = "Sign out?"

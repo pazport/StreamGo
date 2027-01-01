@@ -137,5 +137,17 @@ class JellyfinAppTest {
         rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("two")
         waitFor("Test Movie Two")
         save("jf-search")
+
+        // Beta: account picture > Switch servers > Jellyfin opens straight away, still signed in.
+        if (BuildConfig.MULTI_SERVER) {
+            rule.onNode(androidx.compose.ui.test.hasContentDescription("Account menu")).performClick()
+            waitFor("Switch servers")
+            waitFor("Jellyfin · vm")
+            save("jf-account-menu")
+            rule.onAllNodesWithText("Switch servers").onFirst().performClick()
+            waitFor("Which would you like to open?")
+            rule.onNode(androidx.compose.ui.test.hasContentDescription("Jellyfin")).performClick()
+            waitFor("Recently Added")
+        }
     }
 }

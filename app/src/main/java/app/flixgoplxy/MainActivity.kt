@@ -193,6 +193,10 @@ private fun Root() {
                         },
                         onSettings = { nav.navigateTab(Tab.Settings.route) },
                         onSignOut = { scope.launch { app.settings.signOut(); MetadataCache.clear(); app.clearSaved(); resetTo(signInRoute) } },
+                        // Beta: Plex, Emby or Jellyfin, each still signed in from last time.
+                        onSwitchServers = if (BuildConfig.MULTI_SERVER) ({ MetadataCache.clear(); resetTo("choose") }) else null,
+                        service = ServerKind.of(s.serverKind).label,
+                        serverLabel = if (BuildConfig.MULTI_SERVER) "${ServerKind.of(s.serverKind).label} · ${s.serverName ?: ""}".trimEnd(' ', '·') else null,
                     )
                 }
                 if (showBar) UpdateBanner()
