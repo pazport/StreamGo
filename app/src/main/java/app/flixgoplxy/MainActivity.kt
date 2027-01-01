@@ -150,8 +150,10 @@ private fun Root() {
     }
     // The beta build starts by asking which kind of server (Plex, Jellyfin or Emby).
     val signInRoute = if (BuildConfig.MULTI_SERVER) "choose" else "signin"
-    // Chosen once when the app starts: the beta asks which service to open every time.
+    // Chosen once when the app starts: the service used last when it's signed in (with a
+    // server), else the Plex / Emby / Jellyfin choice. Switch servers changes it later.
     val start = remember { when {
+        s.isSignedIn && s.hasServer -> Tab.Home.route
         BuildConfig.MULTI_SERVER -> "choose"
         !s.isSignedIn -> signInRoute
         !s.hasServer -> "servers"

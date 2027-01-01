@@ -294,18 +294,18 @@ StreamGo also works with **Jellyfin** and **Emby** servers, as well as Plex:
 (**StreamGo Beta**, pazport.github.io/StreamGo/b.apk, is a test version of the Android app that
 installs alongside it, for trying changes before they reach everyone.)
 
-Every time StreamGo opens on Android or Roku, it asks which to open: **Emby**, **Plex** or
-**Jellyfin**. Each one remembers its own sign-in, so after the first time, picking one goes
-straight to its home screen. Under each picture it says which server it's signed in to.
+The first time StreamGo opens on Android or Roku, it asks which to open: **Emby**, **Plex** or
+**Jellyfin**. After that it opens straight into the one you used last. Each one remembers its
+own sign-in.
 
 - **Plex**: sign in with a code at plex.tv/link, as usual.
 - **Jellyfin** or **Emby**: type the server's address (for example `192.168.1.20`, or the web
   address you use in a browser), your user name and your password. Leave the port out and
   8096, the usual one, is used; on a Roku that saves finding the `:` on the keyboard.
 
-To change without closing the app: tap or select your account picture (top right of Home) >
-**Switch servers**, then pick Plex, Emby or Jellyfin. The ones you've signed in to before open
-straight away, with no need to sign in again. (On Android it's also in **Settings**.)
+To change: tap or select your account picture (top right of Home) > **Switch servers**, then
+pick Plex, Emby or Jellyfin. Under each picture it says which server it's signed in to; those
+open straight away, with no need to sign in again, and StreamGo opens there next time. (On Android it's also in **Settings**.)
 Signing out of one leaves the others signed in.
 
 With Jellyfin and Emby you get home rows (Continue Watching, Next Up, Recently Added), your

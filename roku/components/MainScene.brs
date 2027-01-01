@@ -45,7 +45,7 @@ sub init()
     m.dialogQueue = []
     m.top.setCertificatesFile("common:/certs/ca-bundle.crt")
     m.top.initClientCertificates()
-    goStart()
+    startUp()
     showInstalledNotes()
     m.updateTimer = CreateObject("roSGNode", "Timer")
     m.updateTimer.repeat = true
@@ -219,7 +219,23 @@ sub onDialogClosed()
     nextDialog()
 end sub
 
-' Every time the channel starts: which service to open (Plex, Jellyfin or Emby).
+' When the channel starts: straight into the service used last when it's signed in, else the
+' choice. (Switch servers, in the account menu, shows the choice any time.)
+sub startUp()
+    last = regRead("lastService", "plex")
+    if last = "plex"
+        if m.global.userToken <> "" and savedPlexServer().uri <> invalid
+            usePlex()
+            return
+        end if
+    else if savedJfServer(last) <> invalid
+        useJf(last)
+        return
+    end if
+    goStart()
+end sub
+
+' Which service to open (Plex, Jellyfin or Emby).
 sub goStart()
     resetTo("ChooserScreen", {})
 end sub

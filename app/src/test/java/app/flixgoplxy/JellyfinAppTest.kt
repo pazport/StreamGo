@@ -97,14 +97,9 @@ class JellyfinAppTest {
     }
 
     @Test fun browse() {
-        // The beta build starts by asking which service to open, showing this server under Jellyfin.
-        if (BuildConfig.MULTI_SERVER) {
-            waitFor("Which would you like to open?")
-            waitFor("vm")
-            save("jf-chooser")
-            rule.onNode(androidx.compose.ui.test.hasContentDescription("Jellyfin")).performClick()
-        }
+        // Already signed in: straight to Home, without the Plex / Emby / Jellyfin choice.
         waitFor("Recently Added")
+        check(rule.onAllNodesWithText("Which would you like to open?").fetchSemanticsNodes().isEmpty())
         waitFor("Test Movie One")
         save("jf-home")
 
@@ -146,6 +141,8 @@ class JellyfinAppTest {
             save("jf-account-menu")
             rule.onAllNodesWithText("Switch servers").onFirst().performClick()
             waitFor("Which would you like to open?")
+            waitFor("vm")
+            save("jf-chooser")
             rule.onNode(androidx.compose.ui.test.hasContentDescription("Jellyfin")).performClick()
             waitFor("Recently Added")
         }
