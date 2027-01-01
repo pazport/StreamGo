@@ -28,6 +28,9 @@ android {
         // player apps), "amazon" for the Amazon Appstore (both left to the store).
         buildConfigField("String", "STORE", "\"\"")
 
+        // The beta build also signs in to Jellyfin and Emby servers (see the "beta" flavor).
+        buildConfigField("Boolean", "MULTI_SERVER", "false")
+
         // Android TVs, boxes and phones are ARM. Leaving out x86 keeps the FFmpeg and mpv
         // libraries from doubling the APK.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
@@ -44,6 +47,17 @@ android {
         create("amazon") {
             dimension = "store"
             buildConfigField("String", "STORE", "\"amazon\"")
+        }
+        // "beta": StreamGo Beta, a test build that also works with Jellyfin and Emby servers.
+        // Installs alongside the normal app, and updates itself from its own version file.
+        create("beta") {
+            dimension = "store"
+            applicationIdSuffix = ".beta"
+            versionNameSuffix = "-beta"
+            buildConfigField("Boolean", "MULTI_SERVER", "true")
+            val updateRepo = (findProperty("updateRepo") as String?) ?: "pazport/StreamGo"
+            buildConfigField("String", "UPDATE_URL",
+                "\"https://github.com/$updateRepo/releases/latest/download/version-beta.json\"")
         }
     }
 

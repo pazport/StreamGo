@@ -56,6 +56,9 @@ import app.flixgoplxy.ui.screens.SearchScreen
 import app.flixgoplxy.ui.screens.ServerPickerScreen
 import app.flixgoplxy.ui.screens.SettingsScreen
 import app.flixgoplxy.ui.screens.SignInScreen
+import app.flixgoplxy.ui.screens.ServerChooserScreen
+import app.flixgoplxy.ui.screens.ServerKind
+import app.flixgoplxy.ui.screens.JellyfinSignInScreen
 import app.flixgoplxy.ui.screens.AccountButton
 import app.flixgoplxy.ui.screens.SwitchUserScreen
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -145,8 +148,10 @@ private fun Root() {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Flix.Primary) }
         return
     }
+    // The beta build starts by asking which kind of server (Plex, Jellyfin or Emby).
+    val signInRoute = if (BuildConfig.MULTI_SERVER) "choose" else "signin"
     val start = when {
-        !s.isSignedIn -> "signin"
+        !s.isSignedIn -> signInRoute
         !s.hasServer -> "servers"
         else -> Tab.Home.route
     }
@@ -177,9 +182,15 @@ private fun Root() {
                     Logo()
                     androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                     AccountButton(
-                        onSwitchUser = { nav.navigate("switch-user") },
+                        onSwitchUser = {
+                            // Jellyfin and Emby: signing in as someone else on the same server.
+                            if (s.isJellyfin) scope.launch {
+                                app.settings.signOut(); MetadataCache.clear(); app.clearSaved()
+                                resetTo("jfsignin/${s.serverKind}")
+                            } else nav.navigate("switch-user")
+                        },
                         onSettings = { nav.navigateTab(Tab.Settings.route) },
-                        onSignOut = { scope.launch { app.settings.signOut(); MetadataCache.clear(); app.clearSaved(); resetTo("signin") } },
+                        onSignOut = { scope.launch { app.settings.signOut(); MetadataCache.clear(); app.clearSaved(); resetTo(signInRoute) } },
                     )
                 }
                 if (showBar) UpdateBanner()
@@ -193,20 +204,32 @@ private fun Root() {
     ) { padding ->
         NavHost(nav, startDestination = start, modifier = Modifier.padding(padding)) {
             composable("signin") { SignInScreen(onSignedIn = { resetTo("servers") }) }
+            composable("choose") {
+                ServerChooserScreen(onPick = { kind ->
+                    if (kind == ServerKind.Plex) nav.navigate("signin") else nav.navigate("jfsignin/${kind.id}")
+                })
+            }
+            composable("jfsignin/{kind}") { entry ->
+                JellyfinSignInScreen(
+                    ServerKind.of(entry.arguments?.getString("kind")),
+                    onSignedIn = { resetTo(Tab.Home.route) },
+                    onBack = { if (!nav.popBackStack()) resetTo("choose") },
+                )
+            }
             composable("switch-user") {
                 SwitchUserScreen(
                     onSwitched = { sameServer -> resetTo(if (sameServer) Tab.Home.route else "servers") },
-                    onOtherAccount = { scope.launch { app.settings.signOut(); MetadataCache.clear(); app.clearSaved(); resetTo("signin") } },
+                    onOtherAccount = { scope.launch { app.settings.signOut(); MetadataCache.clear(); app.clearSaved(); resetTo(signInRoute) } },
                     onBack = { nav.popBackStack() },
                 )
             }
-            composable("servers") { ServerPickerScreen(onPicked = { resetTo(Tab.Home.route) }, onSignOut = { resetTo("signin") }) }
+            composable("servers") { ServerPickerScreen(onPicked = { resetTo(Tab.Home.route) }, onSignOut = { resetTo(signInRoute) }) }
             composable(Tab.Home.route) { HomeScreen(::open) }
             composable(Tab.Library.route) { LibraryScreen(::open) }
             composable(Tab.Search.route) { SearchScreen(::open) }
             composable(Tab.Downloads.route) { DownloadsScreen() }
             composable(Tab.Settings.route) {
-                SettingsScreen(onChangeServer = { nav.navigate("servers") }, onSignOut = { resetTo("signin") })
+                SettingsScreen(onChangeServer = { nav.navigate(if (s.isJellyfin) "choose" else "servers") }, onSignOut = { resetTo(signInRoute) })
             }
             composable("details/{key}") { entry ->
                 DetailsScreen(

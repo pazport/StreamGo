@@ -300,6 +300,9 @@ class PlexClient(val http: OkHttpClient) {
     }
 
     companion object {
+        const val KIND_PLEX = "plex"
+        const val KIND_JELLYFIN = "jellyfin"
+        const val KIND_EMBY = "emby"
         /** How many times an address that isn't local or plex.direct is asked which server it is. */
         const val IDENTITY_CHECKS = 5
 
@@ -404,7 +407,23 @@ class PlexClient(val http: OkHttpClient) {
     // ---- Plex Media Server ------------------------------------------------------------------
 
     /** [id]: the server's machine ID, when known (keeps saved artwork across address changes). */
-    data class Server(val uri: String, val token: String, val clientId: String, val id: String = "")
+    /**
+     * A server and how to reach it. [kind] is "plex", "jellyfin" or "emby"; for the last two
+     * [userId] is the signed-in user and calls go to [jf] (JellyfinApi).
+     */
+    data class Server(
+        val uri: String,
+        val token: String,
+        val clientId: String,
+        val id: String = "",
+        val kind: String = KIND_PLEX,
+        val userId: String = "",
+    ) {
+        val isJellyfin get() = kind == KIND_JELLYFIN || kind == KIND_EMBY
+    }
+
+    /** Jellyfin and Emby servers: the same calls, answered in Plex's shapes. */
+    val jf by lazy { JellyfinApi(http, json) }
 
     private suspend fun get(server: Server, path: String): MediaContainer {
         val sep = if ('?' in path) '&' else '?'
@@ -425,7 +444,8 @@ class PlexClient(val http: OkHttpClient) {
      * home screen, the server's other home rows, and the most played titles when the server
      * has no Popular row. Rows the server lists without items are asked for on their own.
      */
-    suspend fun hubs(server: Server): List<Hub> = coroutineScope {
+    suspend fun hubs(server: Server): List<Hub> =
+        if (server.isJellyfin) jf.hubs(server) else coroutineScope {
         val continueWatching = async { runCatching { get(server, "/hubs/continueWatching").hubs }.getOrDefault(emptyList()) }
         val home = async { get(server, "/hubs?count=20").hubs }
         val sections = runCatching { sections(server) }.getOrDefault(emptyList())
@@ -465,13 +485,16 @@ class PlexClient(val http: OkHttpClient) {
     private val sectionsCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<Directory>>>()
 
     suspend fun sections(server: Server): List<Directory> =
+        if (server.isJellyfin) jf.sections(server) else
         get(server, "/library/sections").directories.filter { it.type == "movie" || it.type == "show" }
 
     suspend fun sectionItems(server: Server, key: String, sort: String = "titleSort"): List<Metadata> =
-        get(server, "/library/sections/$key/all?sort=$sort").metadata
+        if (server.isJellyfin) jf.libraryPage(server, "/library/sections/$key/all?sort=$sort", 0, 500).second
+        else get(server, "/library/sections/$key/all?sort=$sort").metadata
 
     /** One page of a library listing ([LibraryBrowse.listPath]): the total, and the items. Folders come back as items of type "folder". */
     suspend fun libraryPage(server: Server, path: String, start: Int, size: Int): Pair<Int, List<Metadata>> {
+        if (server.isJellyfin) return jf.libraryPage(server, path, start, size)
         val sep = if ('?' in path) '&' else '?'
         val body = call(
             request("${server.uri}$path${sep}X-Plex-Container-Start=$start&X-Plex-Container-Size=$size",
@@ -485,20 +508,24 @@ class PlexClient(val http: OkHttpClient) {
 
     /** A library's sorts and filters as the server lists them (empty when it doesn't). */
     suspend fun librarySorts(server: Server, key: String, type: Int?): List<Directory> =
+        if (server.isJellyfin) emptyList() else
         runCatching { get(server, "/library/sections/$key/sorts" + (type?.let { "?type=$it" } ?: "")).directories }.getOrDefault(emptyList())
 
     suspend fun libraryFilters(server: Server, key: String, type: Int?): List<Directory> =
+        if (server.isJellyfin) jf.filters(key) else
         runCatching { get(server, "/library/sections/$key/filters" + (type?.let { "?type=$it" } ?: "")).directories }.getOrDefault(emptyList())
 
     /** A filter's values, e.g. every genre ([path] is the filter's key). */
     suspend fun filterValues(server: Server, path: String): List<Directory> {
+        if (server.isJellyfin) return if (path.startsWith("jf:genres:")) jf.genres(server, path.removePrefix("jf:genres:")) else emptyList()
         val sep = if ('?' in path) '&' else '?'
         val body = call(request("${server.uri}$path${sep}X-Plex-Container-Start=0&X-Plex-Container-Size=2000", plexHeaders(server.clientId, server.token)).build())
         return json.decodeFromString<ContainerResponse>(body).container.directories
     }
 
     /** The rows Plex recommends for one library, with any it lists without items filled in. */
-    suspend fun sectionHubs(server: Server, key: String): List<Hub> = coroutineScope {
+    suspend fun sectionHubs(server: Server, key: String): List<Hub> =
+        if (server.isJellyfin) jf.sectionHubs(server, key) else coroutineScope {
         val listed = get(server, "/hubs/sections/$key?count=20&includeLibraryPlaylists=1").hubs
         listed.map { hub ->
             async {
@@ -509,6 +536,7 @@ class PlexClient(val http: OkHttpClient) {
     }
 
     suspend fun sectionCollections(server: Server, key: String): List<Metadata> =
+        if (server.isJellyfin) jf.collections(server, key) else
         items(server, "/library/sections/$key/collections")
 
     /** A genre's picture for its Categories tile: the backdrop of its most played title. */
@@ -519,16 +547,20 @@ class PlexClient(val http: OkHttpClient) {
     }
 
     suspend fun playlistItems(server: Server, ratingKey: String): List<Metadata> =
+        if (server.isJellyfin) jf.children(server, ratingKey) else
         items(server, "/playlists/$ratingKey/items")
 
     suspend fun metadata(server: Server, ratingKey: String): Metadata? =
+        if (server.isJellyfin) jf.item(server, ratingKey) else
         get(server, "/library/metadata/$ratingKey").metadata.firstOrNull()
 
     suspend fun children(server: Server, ratingKey: String): List<Metadata> =
+        if (server.isJellyfin) jf.children(server, ratingKey) else
         items(server, "/library/metadata/$ratingKey/children")
 
     /** Every episode of a show (or season), in order, with watch state. */
     suspend fun allLeaves(server: Server, ratingKey: String): List<Metadata> =
+        if (server.isJellyfin) jf.allEpisodes(server, ratingKey) else
         items(server, "/library/metadata/$ratingKey/allLeaves")
 
     /** Seasons or episodes, however the server lists them (see [parseItems]). */
@@ -543,13 +575,15 @@ class PlexClient(val http: OkHttpClient) {
 
     /** Plex's "related" rows for an item: similar titles, more from the director, and so on. */
     suspend fun related(server: Server, ratingKey: String): List<Hub> =
+        if (server.isJellyfin) jf.similar(server, ratingKey) else
         get(server, "/library/metadata/$ratingKey/related").hubs.filter { it.metadata.isNotEmpty() }
 
     /**
      * Everything in the library a person is in: [kind] is "actor", "director", "writer" or
      * "producer", [id] the person's tag id. Searches every movie and TV library.
      */
-    suspend fun withPerson(server: Server, kind: String, id: Long): List<Metadata> = coroutineScope {
+    suspend fun withPerson(server: Server, kind: String, id: Long): List<Metadata> =
+        if (server.isJellyfin) emptyList() else coroutineScope {
         sections(server).map { section ->
             async { runCatching { get(server, "/library/sections/${section.key}/all?$kind=$id").metadata }.getOrDefault(emptyList()) }
         }.flatMap { it.await() }
@@ -562,6 +596,7 @@ class PlexClient(val http: OkHttpClient) {
      * order. Null when there's no such collection.
      */
     suspend fun collection(server: Server, sectionId: Int, title: String): Pair<Metadata, List<Metadata>>? {
+        if (server.isJellyfin) return null
         val all = get(server, "/library/sections/$sectionId/collections").metadata
         val c = all.firstOrNull { it.title.equals(title, ignoreCase = true) } ?: return null
         val items = get(server, "/library/collections/${c.ratingKey}/children").metadata
@@ -571,6 +606,7 @@ class PlexClient(val http: OkHttpClient) {
 
     /** Everything in a collection, in release order. */
     suspend fun collectionItems(server: Server, ratingKey: String): List<Metadata> =
+        if (server.isJellyfin) jf.children(server, ratingKey) else
         get(server, "/library/collections/$ratingKey/children").metadata
             .sortedWith(compareBy({ it.originallyAvailableAt ?: "" }, { it.year ?: 0 }))
 
@@ -579,7 +615,8 @@ class PlexClient(val http: OkHttpClient) {
      * in which of Plex's two searches answers, so both are asked at once (or only [mode], the
      * one that worked here before). See [SearchResults.choose].
      */
-    suspend fun search(server: Server, query: String, mode: SearchResults.Mode? = null): SearchResults.Answer = coroutineScope {
+    suspend fun search(server: Server, query: String, mode: SearchResults.Mode? = null): SearchResults.Answer =
+        if (server.isJellyfin) SearchResults.Answer(jf.search(server, query), null) else coroutineScope {
         val q = Uri.encode(query)
         val headers = plexHeaders(server.clientId, server.token)
         val skipped = Result.failure<List<Metadata>>(IOException("not asked"))
@@ -611,7 +648,8 @@ class PlexClient(val http: OkHttpClient) {
      * Collections whose title contains [query], from every movie and TV library on [server]
      * (Plex's own searches leave them out on some servers).
      */
-    suspend fun searchCollections(server: Server, query: String): List<Metadata> = coroutineScope {
+    suspend fun searchCollections(server: Server, query: String): List<Metadata> =
+        if (server.isJellyfin) emptyList() else coroutineScope {
         val q = Uri.encode(query)
         val headers = plexHeaders(server.clientId, server.token)
         val libs = cachedSections(server)
@@ -631,6 +669,7 @@ class PlexClient(val http: OkHttpClient) {
      * so other Plex apps and server conversion use it too.
      */
     suspend fun selectAudio(server: Server, partId: Long, streamId: Long) {
+        if (server.isJellyfin) return
         call(
             request("${server.uri}/library/parts/$partId?audioStreamID=$streamId&allParts=1",
                 plexHeaders(server.clientId, server.token))
@@ -640,6 +679,7 @@ class PlexClient(val http: OkHttpClient) {
 
     /** Switches subtitles for this user: [streamId] 0 turns them off. */
     suspend fun selectSubtitle(server: Server, partId: Long, streamId: Long) {
+        if (server.isJellyfin) return
         call(
             request("${server.uri}/library/parts/$partId?subtitleStreamID=$streamId&allParts=1",
                 plexHeaders(server.clientId, server.token))
@@ -649,6 +689,7 @@ class PlexClient(val http: OkHttpClient) {
 
     /** Where a subtitle file kept next to the video ([Stream.key]) can be downloaded. */
     fun subtitleUrl(server: Server, key: String): String =
+        if (server.isJellyfin) jf.withToken(server, key) else
         "${server.uri}$key".toHttpUrl().newBuilder().addQueryParameter("X-Plex-Token", server.token).build().toString()
 
     /** Reports playback position so "continue watching" stays in sync. */
@@ -656,6 +697,14 @@ class PlexClient(val http: OkHttpClient) {
     @Volatile var onWatchChanged: (() -> Unit)? = null
 
     suspend fun reportTimeline(server: Server, item: Metadata, state: String, timeMs: Long, durationMs: Long) {
+        if (server.isJellyfin) {
+            runCatching { jf.report(server, item.ratingKey, state, timeMs, "streamgo-${server.clientId}") }
+            if (state == "stopped") {
+                if (Watch.finished(timeMs, durationMs)) runCatching { jf.setWatched(server, item.ratingKey, true) }
+                onWatchChanged?.invoke()
+            }
+            return
+        }
         runCatching {
             call(
                 request(
@@ -674,6 +723,7 @@ class PlexClient(val http: OkHttpClient) {
 
     /** Marks an item (a movie, episode, season or whole show) watched or unwatched on the server. */
     suspend fun scrobble(server: Server, ratingKey: String, watched: Boolean) {
+        if (server.isJellyfin) { jf.setWatched(server, ratingKey, watched); onWatchChanged?.invoke(); return }
         val path = if (watched) "/:/scrobble" else "/:/unscrobble"
         call(
             request(
@@ -691,6 +741,7 @@ class PlexClient(val http: OkHttpClient) {
      * image from the server, then (for artwork stored as a web address) the address itself.
      */
     fun imageCandidates(server: Server, path: String?, width: Int, height: Int): List<String> {
+        if (server.isJellyfin) return if (path.isNullOrBlank()) emptyList() else listOf(jf.imageUrl(server, path, width, height))
         if (path.isNullOrBlank()) return emptyList()
         val absolute = path.startsWith("http://") || path.startsWith("https://")
         return buildList {
@@ -764,7 +815,7 @@ class PlexClient(val http: OkHttpClient) {
     }
 
     /** HTTP status the server gives for an item: tells "image missing" from "item missing". */
-    suspend fun itemStatus(server: Server, ratingKey: String): Int = withContext(Dispatchers.IO) {
+    suspend fun itemStatus(server: Server, ratingKey: String): Int = if (server.isJellyfin) 200 else withContext(Dispatchers.IO) {
         runCatching {
             http.newCall(request("${server.uri}/library/metadata/$ratingKey", plexHeaders(server.clientId, server.token)).build())
                 .execute().use { it.code }
@@ -772,6 +823,7 @@ class PlexClient(val http: OkHttpClient) {
     }
 
     fun imageUrl(server: Server, path: String?, width: Int, height: Int): String? {
+        if (server.isJellyfin) return if (path.isNullOrBlank()) null else jf.imageUrl(server, path, width, height)
         if (path.isNullOrBlank()) return null
         return "${server.uri}/photo/:/transcode".toHttpUrl().newBuilder()
             .addQueryParameter("width", width.toString())
@@ -785,6 +837,7 @@ class PlexClient(val http: OkHttpClient) {
 
     /** Original file, byte-range capable: used for direct play and for downloads. */
     fun directUrl(server: Server, part: Part): String =
+        if (server.isJellyfin) jf.withToken(server, part.key) else
         "${server.uri}${part.key}?X-Plex-Token=${Uri.encode(server.token)}"
 
     /**
@@ -806,6 +859,13 @@ class PlexClient(val http: OkHttpClient) {
         burnSubtitles: Boolean = false,
         keepAudioCodec: String? = null,
     ): String {
+        if (server.isJellyfin) {
+            return jf.streamUrl(server, item, maxKbps, copyVideo, maxResolution != null,
+                keepAudioCodec?.takeIf { copyAudio || it.isNotBlank() } ?: audioCodec,
+                MediaInfo.chosenAudio(item)?.index,
+                if (burnSubtitles) MediaInfo.chosenSubtitle(item)?.index else null,
+                "streamgo-${server.clientId}")
+        }
         val surround = audioCodec != "aac"
         val kept = keepAudioCodec?.lowercase()?.takeIf { it.isNotBlank() && it != audioCodec }
         // Plex client profile additions: let HLS carry HEVC (4K/HDR) and surround audio, so the

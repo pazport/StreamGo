@@ -1,5 +1,6 @@
 package app.flixgoplxy.ui.screens
 
+import app.flixgoplxy.data.MetadataCache
 import app.flixgoplxy.player.ExternalPlayers
 import app.flixgoplxy.player.PlayerInstaller
 import app.flixgoplxy.player.MpvConfig
@@ -157,9 +158,15 @@ fun SettingsScreen(onChangeServer: () -> Unit, onSignOut: () -> Unit) {
 
         Spacer(Modifier.height(16.dp))
         Text("Server", style = MaterialTheme.typography.titleLarge)
+        if (BuildConfig.MULTI_SERVER) Text("${ServerKind.of(settings.serverKind).label} server", style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
         Text(settings.serverName ?: "—")
         Text(settings.serverUri ?: "", style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
         OutlinedButton(onClick = onChangeServer, modifier = Modifier.fillMaxWidth()) { Text("Change server") }
+        // Beta: back to the first screen, to pick Plex, Jellyfin or Emby.
+        if (BuildConfig.MULTI_SERVER) OutlinedButton(
+            onClick = { scope.launch { app.settings.signOut(); MetadataCache.clear(); app.clearSaved(); onSignOut() } },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Change server type (Plex, Jellyfin, Emby)") }
         OutlinedButton(onClick = { scope.launch { app.settings.signOut(); onSignOut() } }, modifier = Modifier.fillMaxWidth()) { Text("Sign out") }
 
         Spacer(Modifier.height(16.dp))

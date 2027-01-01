@@ -164,7 +164,7 @@ class FlixApp : Application(), ImageLoaderFactory {
     private suspend fun refreshConnection() {
         val s = settings.current()
         val token = s.userToken ?: return
-        if (s.serverUri.isNullOrBlank()) return
+        if (s.serverUri.isNullOrBlank() || s.isJellyfin) return
         val servers = runCatching { plex.servers(s.clientId, token) }.getOrNull() ?: return
         val same = servers.firstOrNull { it.clientIdentifier == s.serverId } ?: return
         val uri = runCatching { plex.pickConnection(s.clientId, same) }.getOrNull() ?: return
@@ -199,6 +199,8 @@ class FlixApp : Application(), ImageLoaderFactory {
     private suspend fun findServers(): List<Triple<app.flixgoplxy.data.PlexResource, String, PlexClient.Server>> {
         val s = settings.current()
         val token = s.userToken ?: return emptyList()
+        // Jellyfin and Emby: just the one server (there's no account listing others).
+        if (s.isJellyfin) return emptyList()
         val resources = runCatching { plex.servers(s.clientId, token) }.getOrDefault(emptyList())
         val list = kotlinx.coroutines.coroutineScope {
             resources.map { res ->
@@ -295,7 +297,7 @@ class FlixApp : Application(), ImageLoaderFactory {
             settings.flow.collect { s ->
                 if (s.userToken != userToken) {
                     _account.value = null
-                    s.userToken?.let { tok ->
+                    s.userToken?.takeIf { !s.isJellyfin }?.let { tok ->
                         launch { _account.value = runCatching { plex.account(s.clientId, tok) }.getOrNull() }
                     }
                 }
@@ -303,7 +305,7 @@ class FlixApp : Application(), ImageLoaderFactory {
                 useLocal = s.localStreaming
                 if (s.serverUri != _serverState.value?.uri) app.flixgoplxy.data.MetadataCache.clear()
                 _serverState.value = if (!s.serverUri.isNullOrBlank() && !s.serverToken.isNullOrBlank())
-                    PlexClient.Server(s.serverUri!!, s.serverToken!!, s.clientId, s.serverId ?: "") else null
+                    PlexClient.Server(s.serverUri!!, s.serverToken!!, s.clientId, s.serverId ?: "", s.serverKind ?: PlexClient.KIND_PLEX, s.serverUserId ?: "") else null
             }
         }
     }
@@ -343,6 +345,22 @@ class FlixApp : Application(), ImageLoaderFactory {
         am.isLowRamDevice || info.totalMem < 1_800L * 1024 * 1024
     }.getOrDefault(false)
 
+    /**
+     * Signs in to a Jellyfin or Emby server ([kind]) with a user name and password, and makes it
+     * the selected server. Returns the server's name.
+     */
+    suspend fun signInJellyfin(kind: String, address: String, user: String, password: String): String {
+        val s = settings.current()
+        val base = plex.jf.base(address)
+        val info = plex.jf.publicInfo(base)
+        val auth = plex.jf.signIn(base, s.clientId, BuildConfig.VERSION_NAME, android.os.Build.MODEL ?: "Android", user, password)
+        if (auth.accessToken.isBlank()) throw java.io.IOException("The server didn't accept the sign-in")
+        clearSaved()
+        settings.setUserToken(auth.accessToken)
+        settings.setServer(info.serverName.ifBlank { base }, base, auth.accessToken, auth.serverId.ifBlank { info.id }, kind, auth.user.id)
+        return info.serverName.ifBlank { base }
+    }
+
     /** (server id, its local-network address), found on start; see [streamServer]. */
     @Volatile var localAddress: Pair<String, String>? = null
 
@@ -360,6 +378,6 @@ class FlixApp : Application(), ImageLoaderFactory {
         val s = settings.current()
         val uri = s.serverUri ?: return null
         val token = s.serverToken ?: return null
-        return PlexClient.Server(uri, token, s.clientId, s.serverId ?: "")
+        return PlexClient.Server(uri, token, s.clientId, s.serverId ?: "", s.serverKind ?: PlexClient.KIND_PLEX, s.serverUserId ?: "")
     }
 }

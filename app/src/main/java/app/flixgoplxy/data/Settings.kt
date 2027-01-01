@@ -20,6 +20,9 @@ data class AppSettings(
     val serverId: String?,
     val serverUri: String?,
     val serverToken: String?,
+    /** "plex" (or none), "jellyfin" or "emby"; for the last two, the signed-in user's id. */
+    val serverKind: String? = null,
+    val serverUserId: String? = null,
     /** Seconds of video to keep buffered ahead of the playhead. */
     val bufferAheadSeconds: Int,
     /** Parallel HTTP connections used for streaming and downloads. */
@@ -62,6 +65,8 @@ data class AppSettings(
     val player: String = "auto",
 ) {
     val isSignedIn get() = !userToken.isNullOrBlank()
+    /** Signed in to a Jellyfin or Emby server (not Plex). */
+    val isJellyfin get() = serverKind == "jellyfin" || serverKind == "emby"
     val hasServer get() = !serverUri.isNullOrBlank() && !serverToken.isNullOrBlank()
 }
 
@@ -73,6 +78,8 @@ class SettingsStore(private val context: Context) {
         val serverId = stringPreferencesKey("server_id")
         val serverUri = stringPreferencesKey("server_uri")
         val serverToken = stringPreferencesKey("server_token")
+        val serverKind = stringPreferencesKey("server_kind")
+        val serverUserId = stringPreferencesKey("server_user_id")
         val bufferAhead = intPreferencesKey("buffer_ahead_s")
         val connections = intPreferencesKey("connections")
         val maxBufferMb = intPreferencesKey("max_buffer_mb")
@@ -110,6 +117,8 @@ class SettingsStore(private val context: Context) {
             serverId = p[Keys.serverId],
             serverUri = p[Keys.serverUri],
             serverToken = p[Keys.serverToken],
+            serverKind = p[Keys.serverKind],
+            serverUserId = p[Keys.serverUserId],
             bufferAheadSeconds = p[Keys.bufferAhead] ?: DEFAULT_BUFFER_AHEAD_S,
             connections = p[Keys.connections] ?: DEFAULT_CONNECTIONS,
             maxBufferMb = p[Keys.maxBufferMb] ?: DEFAULT_MAX_BUFFER_MB,
@@ -145,15 +154,19 @@ class SettingsStore(private val context: Context) {
         if (token == null) it.remove(Keys.userToken) else it[Keys.userToken] = token
     }
 
-    suspend fun setServer(name: String, uri: String, token: String, id: String? = null) = context.dataStore.edit {
+    suspend fun setServer(name: String, uri: String, token: String, id: String? = null, kind: String? = null, userId: String? = null) = context.dataStore.edit {
         it[Keys.serverName] = name
         if (id != null) it[Keys.serverId] = id
         it[Keys.serverUri] = uri
         it[Keys.serverToken] = token
+        // Kept unless given: a Plex address refresh leaves a Plex server Plex.
+        if (kind != null) it[Keys.serverKind] = kind
+        if (userId != null) it[Keys.serverUserId] = userId
     }
 
     suspend fun signOut() = context.dataStore.edit {
         it.remove(Keys.userToken); it.remove(Keys.serverName); it.remove(Keys.serverUri); it.remove(Keys.serverToken); it.remove(Keys.serverId)
+        it.remove(Keys.serverKind); it.remove(Keys.serverUserId)
     }
 
     suspend fun setBufferAhead(seconds: Int) = context.dataStore.edit { it[Keys.bufferAhead] = seconds.coerceIn(10, 600) }
