@@ -16,11 +16,7 @@ sub init()
         knownServers: {}
         searchModes: {}
     })
-    saved = regRead("server")
-    if saved <> ""
-        s = ParseJson(saved)
-        if s <> invalid then m.global.server = s
-    end if
+    ' The server is set once a service is picked (see usePlex, useJf).
     refreshLocalBase()
     m.global.observeField("server", "refreshLocalBase")
 
@@ -50,7 +46,6 @@ sub init()
     m.top.setCertificatesFile("common:/certs/ca-bundle.crt")
     m.top.initClientCertificates()
     goStart()
-    refreshConnection()
     showInstalledNotes()
     m.updateTimer = CreateObject("roSGNode", "Timer")
     m.updateTimer.repeat = true
@@ -85,6 +80,7 @@ end function
 ' address if nothing better answers.
 sub refreshConnection()
     s = m.global.server
+    if isJfServer(s) then return
     if m.global.userToken = "" or s.uri = invalid or s.id = invalid then return
     startRequest({ url: "https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1", headers: plexHeaders(appClientId(), m.global.userToken), parse: "json" }, "onRefreshResources")
 end sub
@@ -223,14 +219,37 @@ sub onDialogClosed()
     nextDialog()
 end sub
 
+' Every time the channel starts: which service to open (Plex, Jellyfin or Emby).
 sub goStart()
+    resetTo("ChooserScreen", {})
+end sub
+
+' Plex: its saved server, or sign-in / choosing a server when there isn't one yet.
+sub usePlex()
+    regWrite("lastService", "plex")
+    m.global.server = savedPlexServer()
+    m.global.artFails = 0
     if m.global.userToken = ""
         resetTo("SignInScreen", {})
     else if m.global.server.uri = invalid
         resetTo("ServerScreen", {})
     else
         resetTo("HomeScreen", {})
+        refreshConnection()
     end if
+end sub
+
+' Jellyfin or Emby: the server signed in to last time, or sign-in.
+sub useJf(kind as string)
+    regWrite("lastService", kind)
+    s = savedJfServer(kind)
+    if s = invalid
+        push("JfSignInScreen", { kind: kind })
+        return
+    end if
+    m.global.server = s
+    m.global.artFails = 0
+    resetTo("HomeScreen", {})
 end sub
 
 sub applyTheme()
@@ -302,8 +321,14 @@ sub onNavigate(event as object)
     target = nav.to
     if target = "back"
         pop()
-    else if target = "start"
+    else if target = "start" or target = "choose"
         goStart()
+    else if target = "plex"
+        usePlex()
+    else if target = "jellyfin" or target = "emby"
+        useJf(target)
+    else if target = "jfsignin"
+        push("JfSignInScreen", nav)
     else if target = "home"
         resetTo("HomeScreen", {})
     else if target = "signin"

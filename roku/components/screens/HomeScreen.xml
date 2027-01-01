@@ -17,10 +17,10 @@
         </Group>
         <Group id="accountMenu" visible="false">
             <Rectangle width="1920" height="1080" color="0x00000099" />
-            <Rectangle id="accountPanel" translation="[1330, 120]" width="500" height="380" />
+            <Rectangle id="accountPanel" translation="[1330, 120]" width="500" height="450" />
             <Label id="accountName" translation="[1370, 150]" width="420" />
             <Label id="accountServer" translation="[1370, 200]" width="420" />
-            <LabelList id="accountList" translation="[1350, 260]" itemSize="[460, 64]" itemSpacing="[0, 6]" numRows="3" />
+            <LabelList id="accountList" translation="[1350, 260]" itemSize="[460, 64]" itemSpacing="[0, 6]" numRows="4" />
         </Group>
     </children>
 </component>

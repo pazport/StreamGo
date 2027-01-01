@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sign-in to a Jellyfin or Emby server. params: { kind: "jellyfin" | "emby", address }. -->
+<component name="JfSignInScreen" extends="BaseScreen">
+    <script type="text/brightscript" uri="JfSignInScreen.brs" />
+    <children>
+        <LabelList id="fields" translation="[100, 400]" itemSize="[530, 84]" itemSpacing="[0, 14]" numRows="4" vertFocusAnimationStyle="floatingFocus" />
+        <Keyboard id="keyboard" translation="[660, 380]" />
+    </children>
+</component>

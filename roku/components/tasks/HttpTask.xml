@@ -9,4 +9,5 @@
     <script type="text/brightscript" uri="HttpTask.brs" />
     <script type="text/brightscript" uri="pkg:/components/lib/Plex.brs" />
     <script type="text/brightscript" uri="pkg:/components/lib/Net.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/Jellyfin.brs" />
 </component>

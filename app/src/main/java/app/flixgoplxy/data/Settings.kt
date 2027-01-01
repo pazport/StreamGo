@@ -80,6 +80,8 @@ class SettingsStore(private val context: Context) {
         val serverToken = stringPreferencesKey("server_token")
         val serverKind = stringPreferencesKey("server_kind")
         val serverUserId = stringPreferencesKey("server_user_id")
+        val lastService = stringPreferencesKey("last_service")
+        fun savedSignIn(kind: String) = stringPreferencesKey("signin_$kind")
         val bufferAhead = intPreferencesKey("buffer_ahead_s")
         val connections = intPreferencesKey("connections")
         val maxBufferMb = intPreferencesKey("max_buffer_mb")
@@ -165,8 +167,67 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun signOut() = context.dataStore.edit {
-        it.remove(Keys.userToken); it.remove(Keys.serverName); it.remove(Keys.serverUri); it.remove(Keys.serverToken); it.remove(Keys.serverId)
-        it.remove(Keys.serverKind); it.remove(Keys.serverUserId)
+        // Only the service in use: the others stay signed in.
+        it.remove(Keys.savedSignIn(it[Keys.serverKind] ?: "plex"))
+        clearActive(it)
+    }
+
+    private fun clearActive(p: androidx.datastore.preferences.core.MutablePreferences) {
+        p.remove(Keys.userToken); p.remove(Keys.serverName); p.remove(Keys.serverUri); p.remove(Keys.serverToken); p.remove(Keys.serverId)
+        p.remove(Keys.serverKind); p.remove(Keys.serverUserId)
+    }
+
+    /** One service's sign-in (Plex, Jellyfin or Emby), kept while another is in use. */
+    @kotlinx.serialization.Serializable
+    data class SavedSignIn(
+        val userToken: String? = null,
+        val serverName: String? = null,
+        val serverId: String? = null,
+        val serverUri: String? = null,
+        val serverToken: String? = null,
+        val userId: String? = null,
+    )
+
+    private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+
+    /** The service used last ("plex", "jellyfin" or "emby"), for the first screen's starting tile. */
+    suspend fun lastService(): String = context.dataStore.data.first()[Keys.lastService] ?: "plex"
+
+    /** What each service is signed in to: kind -> server name ("" when signed in but no server chosen yet). */
+    suspend fun signedInServices(): Map<String, String> {
+        val p = context.dataStore.data.first()
+        val out = mutableMapOf<String, String>()
+        for (kind in listOf("plex", "jellyfin", "emby")) {
+            val saved = p[Keys.savedSignIn(kind)]?.let { runCatching { json.decodeFromString<SavedSignIn>(it) }.getOrNull() }
+            if (saved?.userToken != null) out[kind] = saved.serverName ?: ""
+        }
+        val active = p[Keys.serverKind] ?: "plex"
+        if (p[Keys.userToken] != null) out[active] = p[Keys.serverName] ?: ""
+        return out
+    }
+
+    /**
+     * Makes [kind] the service in use: the current sign-in is put aside, and [kind]'s own
+     * (from last time) brought back, if it has one.
+     */
+    suspend fun switchService(kind: String) = context.dataStore.edit { p ->
+        val current = p[Keys.serverKind] ?: "plex"
+        if (p[Keys.userToken] != null) {
+            p[Keys.savedSignIn(current)] = json.encodeToString(SavedSignIn.serializer(), SavedSignIn(
+                p[Keys.userToken], p[Keys.serverName], p[Keys.serverId], p[Keys.serverUri], p[Keys.serverToken], p[Keys.serverUserId]))
+        }
+        val saved = p[Keys.savedSignIn(kind)]?.let { runCatching { json.decodeFromString<SavedSignIn>(it) }.getOrNull() }
+        clearActive(p)
+        p[Keys.serverKind] = kind
+        p[Keys.lastService] = kind
+        if (saved != null) {
+            saved.userToken?.let { p[Keys.userToken] = it }
+            saved.serverName?.let { p[Keys.serverName] = it }
+            saved.serverId?.let { p[Keys.serverId] = it }
+            saved.serverUri?.let { p[Keys.serverUri] = it }
+            saved.serverToken?.let { p[Keys.serverToken] = it }
+            saved.userId?.let { p[Keys.serverUserId] = it }
+        }
     }
 
     suspend fun setBufferAhead(seconds: Int) = context.dataStore.edit { it[Keys.bufferAhead] = seconds.coerceIn(10, 600) }

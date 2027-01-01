@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shown every time the channel starts: which service to open, Emby, Plex or Jellyfin. -->
+<component name="ChooserScreen" extends="BaseScreen">
+    <script type="text/brightscript" uri="ChooserScreen.brs" />
+</component>

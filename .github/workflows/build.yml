@@ -153,6 +153,8 @@ jobs:
           python3 roku/tools/check_components.py
           npx -y @rokucommunity/brs roku/tests/PlexTest.brs roku/components/lib/Plex.brs | tee "$RUNNER_TEMP/brs.txt"
           grep -q "FAILURES 0" "$RUNNER_TEMP/brs.txt" || { echo "::error::Roku tests failed"; exit 1; }
+          npx -y @rokucommunity/brs roku/tests/JellyfinTest.brs roku/components/lib/Plex.brs roku/components/lib/Jellyfin.brs | tee "$RUNNER_TEMP/brs-jf.txt"
+          grep -q "FAILURES 0" "$RUNNER_TEMP/brs-jf.txt" || { echo "::error::Roku Jellyfin/Emby tests failed"; exit 1; }
           rm -rf build/roku-staging
           IFS=. read -r major minor patch <<< "${{ steps.version.outputs.name }}"
           stage="$RUNNER_TEMP/roku"

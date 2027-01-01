@@ -497,7 +497,12 @@ class JellyfinApi(private val http: OkHttpClient, private val json: Json) {
             addQueryParameter("TranscodingMaxAudioChannels", "8")
             addQueryParameter("SegmentContainer", "ts")
             addQueryParameter("BreakOnNonKeyFrames", "true")
-            if (!copyVideo) addQueryParameter("EnableDirectStream", "false")
+            if (!copyVideo) {
+                addQueryParameter("EnableDirectStream", "false")
+                addQueryParameter("AllowVideoStreamCopy", "false")
+                // The bitrate to aim for too, or Jellyfin shrinks the picture to suit the file's own.
+                addQueryParameter("VideoBitrate", (maxKbps.toLong() * 1000).toString())
+            }
             if (limit1080) { addQueryParameter("MaxWidth", "1920"); addQueryParameter("MaxHeight", "1080") }
             audioIndex?.let { addQueryParameter("AudioStreamIndex", it.toString()) }
             subtitleIndex?.let { addQueryParameter("SubtitleStreamIndex", it.toString()); addQueryParameter("SubtitleMethod", "Encode") }

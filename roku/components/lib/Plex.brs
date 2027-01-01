@@ -93,9 +93,65 @@ end function
 
 ' ---- Images --------------------------------------------------------------------------------
 
-' Server-resized artwork. [path] is a Plex path such as /library/metadata/1/thumb/123.
+' A Jellyfin or Emby server (see Jellyfin.brs), rather than Plex.
+function isJfServer(server as dynamic) as boolean
+    if type(server) <> "roAssociativeArray" then return false
+    k = strOr(server.kind, "")
+    return k = "jellyfin" or k = "emby"
+end function
+
+' The sign-in details both servers want: Jellyfin reads "Authorization", Emby
+' "X-Emby-Authorization"; both are sent, with the token as X-Emby-Token.
+function jfHeaders(clientId as string, token = "" as string) as object
+    di = CreateObject("roDeviceInfo")
+    device = di.GetModelDisplayName().Replace(Chr(34), "")
+    value = "MediaBrowser Client=" + Chr(34) + "StreamGo" + Chr(34) + ", Device=" + Chr(34) + device + Chr(34) + ", DeviceId=" + Chr(34) + clientId + Chr(34) + ", Version=" + Chr(34) + appVersionString() + Chr(34)
+    if token <> "" then value = value + ", Token=" + Chr(34) + token + Chr(34)
+    h = { "Accept": "application/json", "Authorization": value, "X-Emby-Authorization": value }
+    if token <> "" then h["X-Emby-Token"] = token
+    return h
+end function
+
+' A Jellyfin/Emby address as typed: no trailing slash, http:// when no scheme was typed, and
+' Jellyfin and Emby's usual port 8096 when none was.
+function jfBase(typed as string) as string
+    u = typed.Trim()
+    while Len(u) > 0 and Right(u, 1) = "/"
+        u = Left(u, Len(u) - 1)
+    end while
+    if u = "" then return ""
+    hasScheme = Instr(1, LCase(u), "://") > 0
+    if not hasScheme
+        if Instr(1, u, ":") = 0 and Instr(1, u, "/") = 0 then u = u + ":8096"
+        u = "http://" + u
+    end if
+    return u
+end function
+
+' A Jellyfin/Emby path with the sign-in token: Emby reads "api_key", newer Jellyfin "ApiKey".
+function jfUrl(server as object, path as string, pairs = invalid as dynamic) as string
+    all = []
+    if pairs <> invalid
+        for each kv in pairs
+            all.Push(kv)
+        end for
+    end if
+    all.Push(["api_key", server.token])
+    all.Push(["ApiKey", server.token])
+    return withQuery(server.uri + path, all)
+end function
+
+' A file on the server (a subtitle file kept next to a video), with the token.
+function serverFileUrl(server as object, path as string) as string
+    if Left(path, 8) = "/Videos/" then return jfUrl(server, path)
+    return withQuery(server.uri + path, [["X-Plex-Token", server.token]])
+end function
+
+' Server-resized artwork. [path] is a Plex path such as /library/metadata/1/thumb/123, or a
+' Jellyfin/Emby one (/Items/...).
 function plexImageUrl(server as object, path as dynamic, w as integer, h as integer) as string
     if path = invalid or path = "" then return ""
+    if Left(path, 7) = "/Items/" then return jfUrl(server, path, [["maxWidth", w], ["maxHeight", h], ["quality", 90]])
     return withQuery(server.uri + "/photo/:/transcode", [
         ["width", w], ["height", h], ["minSize", 1], ["upscale", 1], ["url", path], ["X-Plex-Token", server.token]
     ])
@@ -105,6 +161,7 @@ end function
 function plexDirectImageUrl(server as object, path as dynamic) as string
     if path = invalid or path = "" then return ""
     if Left(path, 4) = "http" then return path
+    if Left(path, 7) = "/Items/" then return jfUrl(server, path)
     return withQuery(server.uri + path, [["X-Plex-Token", server.token]])
 end function
 
@@ -168,12 +225,14 @@ end function
 ' ---- Playback URLs -------------------------------------------------------------------------
 
 function directPlayUrl(server as object, part as object) as string
+    if Left(strOr(part.key, ""), 8) = "/Videos/" then return jfUrl(server, part.key)
     return withQuery(server.uri + part.key, [["X-Plex-Token", server.token]])
 end function
 
 ' HLS from the server's transcoder. opts: maxKbps, copyVideo, copyAudio, maxResolution, burnSubtitles.
 ' Plex picks what Roku can play from its Roku profile (X-Plex-Platform=Roku).
 function transcodeUrl(server as object, clientId as string, ratingKey as string, opts as object) as string
+    if isJfServer(server) then return jfTranscodeUrl(server, clientId, ratingKey, opts)
     copyVideo = not (opts.copyVideo <> invalid and not isTrue(opts.copyVideo))
     copyAudio = not (opts.copyAudio <> invalid and not isTrue(opts.copyAudio))
     params = [
@@ -205,6 +264,48 @@ function transcodeUrl(server as object, clientId as string, ratingKey as string,
     ' The subtitles picked for this user, drawn into the picture (opts.burnSubtitles).
     if isTrue(opts.burnSubtitles) then params.Push(["subtitles", "burn"]) else params.Push(["subtitles", "none"])
     return withQuery(server.uri + "/video/:/transcode/universal/start.m3u8", params)
+end function
+
+' The same from a Jellyfin or Emby server: video copied when allowed (H.264/HEVC), audio copied
+' or made AAC/AC3, at most opts.maxKbps and opts.maxResolution. opts.audioIndex picks the audio
+' track, opts.subtitleIndex draws those subtitles into the picture.
+function jfTranscodeUrl(server as object, clientId as string, ratingKey as string, opts as object) as string
+    copyVideo = not (opts.copyVideo <> invalid and not isTrue(opts.copyVideo))
+    copyAudio = not (opts.copyAudio <> invalid and not isTrue(opts.copyAudio))
+    audio = "aac,ac3,eac3"
+    kept = LCase(strOr(opts.keepAudioCodec, ""))
+    if kept <> "" then audio = kept + "," + audio
+    video = "h264,hevc"
+    if not copyVideo then video = "h264"
+    params = [
+        ["MediaSourceId", ratingKey]
+        ["PlaySessionId", CreateObject("roDeviceInfo").GetRandomUUID()]
+        ["DeviceId", clientId]
+        ["VideoCodec", video]
+        ["AudioCodec", audio]
+        ["MaxStreamingBitrate", numOr(opts.maxKbps, 120000) * 1000]
+        ["TranscodingMaxAudioChannels", 6]
+        ["SegmentContainer", "ts"]
+        ["BreakOnNonKeyFrames", "true"]
+    ]
+    ' Converting: the bitrate to aim for too, or Jellyfin shrinks the picture to suit the file's own.
+    if not copyVideo
+        params.Push(["AllowVideoStreamCopy", "false"])
+        params.Push(["VideoBitrate", numOr(opts.maxKbps, 120000) * 1000])
+    end if
+    if not copyAudio then params.Push(["AllowAudioStreamCopy", "false"])
+    res = strOr(opts.maxResolution, "")
+    x = Instr(1, res, "x")
+    if x > 1
+        params.Push(["MaxWidth", Left(res, x - 1)])
+        params.Push(["MaxHeight", Mid(res, x + 1)])
+    end if
+    if opts.audioIndex <> invalid then params.Push(["AudioStreamIndex", opts.audioIndex])
+    if opts.subtitleIndex <> invalid and isTrue(opts.burnSubtitles)
+        params.Push(["SubtitleStreamIndex", opts.subtitleIndex])
+        params.Push(["SubtitleMethod", "Encode"])
+    end if
+    return jfUrl(server, "/Videos/" + ratingKey + "/master.m3u8", params)
 end function
 
 ' Watched, for the tick on its tile: a movie or episode played to the end (and not part-way

@@ -67,13 +67,15 @@ enum class ServerKind(val id: String, val label: String) {
 }
 
 /**
- * The beta build's first screen: a tile for each kind of server (a picture with its name
- * underneath). The pictures are StreamGo's own, in each service's colours, not their logos.
+ * The beta build's first screen, every time it starts: a tile for each kind of server (a
+ * picture with its name underneath, and whether it's signed in: [signedIn] is kind -> server
+ * name). Starts on [start], the one used last. The pictures are StreamGo's own, in each
+ * service's colours, not their logos.
  */
 @Composable
-fun ServerChooserScreen(onPick: (ServerKind) -> Unit) {
-    val plexFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { plexFocus.requestFocus() } }
+fun ServerChooserScreen(onPick: (ServerKind) -> Unit, signedIn: Map<String, String> = emptyMap(), start: ServerKind = ServerKind.Plex) {
+    val startFocus = remember { FocusRequester() }
+    LaunchedEffect(start) { runCatching { startFocus.requestFocus() } }
     Box(Modifier.fillMaxSize().background(Flix.Background), contentAlignment = Alignment.Center) {
         Column(
             Modifier.widthIn(max = 720.dp).padding(24.dp).verticalScroll(rememberScrollState()),
@@ -81,7 +83,7 @@ fun ServerChooserScreen(onPick: (ServerKind) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Logo()
-            Text("What kind of server do you have?", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+            Text("Which would you like to open?", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.Top) {
                 ServerKind.entries.forEach { kind ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -90,15 +92,23 @@ fun ServerChooserScreen(onPick: (ServerKind) -> Unit) {
                             modifier = Modifier
                                 .size(120.dp)
                                 .semantics { contentDescription = kind.label }
-                                .then(if (kind == ServerKind.Plex) Modifier.focusRequester(plexFocus) else Modifier),
+                                .then(if (kind == start) Modifier.focusRequester(startFocus) else Modifier),
                         ) { ServerIcon(kind, Modifier.fillMaxSize()) }
                         Text(kind.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 10.dp))
+                        Text(chooserNote(kind, signedIn), style = MaterialTheme.typography.bodySmall, color = Flix.TextSecondary,
+                            textAlign = TextAlign.Center, maxLines = 1, modifier = Modifier.widthIn(max = 140.dp))
                     }
                 }
             }
-            Text("You can change this later in Settings.", color = Flix.TextSecondary, style = MaterialTheme.typography.bodySmall)
+            Text("You can switch later from Settings.", color = Flix.TextSecondary, style = MaterialTheme.typography.bodySmall)
         }
     }
+}
+
+/** Under a tile: the server it's signed in to, or how to sign in. */
+fun chooserNote(kind: ServerKind, signedIn: Map<String, String>): String {
+    val name = signedIn[kind.id] ?: return if (kind == ServerKind.Plex) "Sign in with a code" else "Sign in with your server"
+    return name.ifBlank { "Signed in" }
 }
 
 /** StreamGo's own picture for each kind of server. */
@@ -159,7 +169,7 @@ fun JellyfinSignInScreen(kind: ServerKind, onSignedIn: () -> Unit, onBack: () ->
         scope.launch {
             try {
                 app.signInJellyfin(kind.id, address, user.trim(), password)
-                onSignedIn()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) { onSignedIn() }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {

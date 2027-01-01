@@ -4,6 +4,11 @@ end sub
 
 sub go()
     req = m.top.request
+    ' A Jellyfin or Emby server: the Plex-style request answered by Jellyfin.brs.
+    if strOr(req.kind, "") = "jf"
+        m.top.response = jfAnswer(req)
+        return
+    end if
     if strOr(req.kind, "") = "pickConnection"
         resp = pickWithCustom(req)
         resp.id = req.id

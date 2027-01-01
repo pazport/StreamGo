@@ -46,7 +46,7 @@ function mediaServer() as object
     s = m.global.server
     base = m.global.localBase
     if base = invalid or base = "" then return s
-    return { uri: base, token: s.token, name: s.name, id: s.id }
+    return { uri: base, token: s.token, name: s.name, id: s.id, kind: s.kind, userId: s.userId }
 end function
 
 ' Works out localBase from the server and the setting. Called when either changes.
@@ -67,6 +67,7 @@ end function
 ' GET a server path, e.g. "/library/sections". Returns the request for HttpTask.
 function serverRequest(path as string, extra = invalid as dynamic) as object
     s = m.global.server
+    if isJfServer(s) then return jfRequest(s, path, extra)
     url = s.uri + path
     if extra <> invalid then url = withQuery(url, extra)
     req = { url: url, headers: plexHeaders(appClientId(), s.token), parse: "json" }
@@ -77,6 +78,65 @@ function serverRequest(path as string, extra = invalid as dynamic) as object
         req.url = base + Mid(url, Len(s.uri) + 1)
     end if
     return req
+end function
+
+' A Plex-style request to a Jellyfin or Emby server [s]: HttpTask answers it with jfAnswer
+' (Jellyfin.brs), in Plex's shape.
+function jfRequest(s as object, path as string, extra = invalid as dynamic) as object
+    full = path
+    if extra <> invalid then full = withQuery(path, extra)
+    return { kind: "jf", jfPath: full, url: s.uri + full, parse: "json", jf: { base: s.uri, token: strOr(s.token, ""), userId: strOr(s.userId, ""), clientId: appClientId() } }
+end function
+
+' The same for any server, the selected one or not (search asks every server).
+function serverRequestFor(s as object, path as string, extra = invalid as dynamic) as object
+    if isJfServer(s) then return jfRequest(s, path, extra)
+    url = s.uri + path
+    if extra <> invalid then url = withQuery(url, extra)
+    return { url: url, headers: plexHeaders(appClientId(), s.token), parse: "json" }
+end function
+
+' Where playback is, for "Continue watching": Plex's timeline, or the same said to Jellyfin/Emby.
+function timelineRequest(ratingKey as string, state as string, timeMs as integer, durationMs as integer) as object
+    s = m.global.server
+    if isJfServer(s) then return jfRequest(s, "/:/timeline", [["ratingKey", ratingKey], ["state", state], ["time", timeMs], ["duration", durationMs]])
+    return { url: timelineUrl(s, ratingKey, state, timeMs, durationMs), headers: serverHeaders() }
+end function
+
+' ---- Which service (Plex, Jellyfin, Emby) -----------------------------------------------------
+' Each is signed in to on its own: Plex as before (userToken, server), Jellyfin and Emby each as
+' one server in "jf-jellyfin" / "jf-emby". The channel asks which to open every time it starts.
+
+' "Plex", "Jellyfin" or "Emby", for the server [s].
+function serviceName(s as dynamic) as string
+    if type(s) = "roAssociativeArray"
+        if strOr(s.kind, "") = "jellyfin" then return "Jellyfin"
+        if strOr(s.kind, "") = "emby" then return "Emby"
+    end if
+    return "Plex"
+end function
+
+function savedJfServer(kind as string) as dynamic
+    text = regRead("jf-" + kind)
+    if text = "" then return invalid
+    s = ParseJson(text)
+    if type(s) <> "roAssociativeArray" or strOr(s.token, "") = "" then return invalid
+    s.kind = kind
+    return s
+end function
+
+sub saveJfServer(s as object)
+    regWrite("jf-" + s.kind, FormatJson(s))
+end sub
+
+' The Plex server saved on this Roku, or {}.
+function savedPlexServer() as object
+    saved = regRead("server")
+    if saved <> ""
+        s = ParseJson(saved)
+        if type(s) = "roAssociativeArray" then return s
+    end if
+    return {}
 end function
 
 ' Starts an HttpTask for [req] and calls [callback] (a function name in this component)
@@ -188,7 +248,9 @@ end function
 ' Per server and per user, so they never mix.
 function savedPath(name as string) as string
     s = m.global.server
-    who = strOr(s.id, strOr(s.uri, "")) + "|" + md5Of(strOr(m.global.userToken, ""))
+    user = strOr(m.global.userToken, "")
+    if isJfServer(s) then user = strOr(s.userId, "") + strOr(s.token, "")
+    who = strOr(s.id, strOr(s.uri, "")) + "|" + md5Of(user)
     return "cachefs:/list-" + md5Of(who + "|" + name) + ".json"
 end function
 
@@ -252,16 +314,24 @@ function trimItems(list as dynamic) as object
     return out
 end function
 
-' Forgets the account and server on this Roku and goes to sign-in.
+' Forgets the account and server on this Roku and goes back to choosing a service. For Jellyfin
+' or Emby, only that server's sign-in is forgotten.
 sub signOutNow()
     clearSaved()
+    s = m.global.server
+    if isJfServer(s)
+        regDelete("jf-" + s.kind)
+        m.global.server = {}
+        navigate({ to: "choose" })
+        return
+    end if
     regDelete("userToken")
     regDelete("server")
     regDelete("accountName")
     regDelete("accountThumb")
     m.global.userToken = ""
     m.global.server = {}
-    navigate({ to: "signin" })
+    navigate({ to: "choose" })
 end sub
 
 ' An item's focus as drawn: none while its list (RowList, MarkupGrid or MarkupList) doesn't

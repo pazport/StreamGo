@@ -74,7 +74,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(onChangeServer: () -> Unit, onSignOut: () -> Unit) {
+fun SettingsScreen(onChangeServer: () -> Unit, onSignOut: () -> Unit, onSwitchService: () -> Unit = onSignOut) {
     val app = app()
     val scope = rememberCoroutineScope()
     val s by app.settings.flow.collectAsState(initial = null)
@@ -162,11 +162,11 @@ fun SettingsScreen(onChangeServer: () -> Unit, onSignOut: () -> Unit) {
         Text(settings.serverName ?: "—")
         Text(settings.serverUri ?: "", style = MaterialTheme.typography.labelMedium, color = Flix.TextSecondary)
         OutlinedButton(onClick = onChangeServer, modifier = Modifier.fillMaxWidth()) { Text("Change server") }
-        // Beta: back to the first screen, to pick Plex, Jellyfin or Emby.
+        // Beta: back to the first screen, to open Plex, Jellyfin or Emby (each stays signed in).
         if (BuildConfig.MULTI_SERVER) OutlinedButton(
-            onClick = { scope.launch { app.settings.signOut(); MetadataCache.clear(); app.clearSaved(); onSignOut() } },
+            onClick = { MetadataCache.clear(); onSwitchService() },
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Change server type (Plex, Jellyfin, Emby)") }
+        ) { Text("Switch service (Plex, Jellyfin, Emby)") }
         OutlinedButton(onClick = { scope.launch { app.settings.signOut(); onSignOut() } }, modifier = Modifier.fillMaxWidth()) { Text("Sign out") }
 
         Spacer(Modifier.height(16.dp))

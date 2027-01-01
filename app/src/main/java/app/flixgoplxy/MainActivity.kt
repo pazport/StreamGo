@@ -150,11 +150,13 @@ private fun Root() {
     }
     // The beta build starts by asking which kind of server (Plex, Jellyfin or Emby).
     val signInRoute = if (BuildConfig.MULTI_SERVER) "choose" else "signin"
-    val start = when {
+    // Chosen once when the app starts: the beta asks which service to open every time.
+    val start = remember { when {
+        BuildConfig.MULTI_SERVER -> "choose"
         !s.isSignedIn -> signInRoute
         !s.hasServer -> "servers"
         else -> Tab.Home.route
-    }
+    } }
 
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
@@ -205,9 +207,32 @@ private fun Root() {
         NavHost(nav, startDestination = start, modifier = Modifier.padding(padding)) {
             composable("signin") { SignInScreen(onSignedIn = { resetTo("servers") }) }
             composable("choose") {
-                ServerChooserScreen(onPick = { kind ->
-                    if (kind == ServerKind.Plex) nav.navigate("signin") else nav.navigate("jfsignin/${kind.id}")
-                })
+                var signedIn by remember { androidx.compose.runtime.mutableStateOf<Map<String, String>?>(null) }
+                var last by remember { androidx.compose.runtime.mutableStateOf(ServerKind.Plex) }
+                androidx.compose.runtime.LaunchedEffect(Unit) {
+                    last = ServerKind.of(app.settings.lastService())
+                    signedIn = app.settings.signedInServices()
+                }
+                if (signedIn != null) ServerChooserScreen(
+                    signedIn = signedIn!!,
+                    start = last,
+                    onPick = { kind ->
+                        scope.launch {
+                            // That service's own sign-in from last time, or signing in to it.
+                            app.settings.switchService(kind.id)
+                            MetadataCache.clear()
+                            val now = app.settings.current()
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                when {
+                                    now.isSignedIn && now.hasServer -> resetTo(Tab.Home.route)
+                                    kind != ServerKind.Plex -> nav.navigate("jfsignin/${kind.id}")
+                                    now.isSignedIn -> nav.navigate("servers")
+                                    else -> nav.navigate("signin")
+                                }
+                            }
+                        }
+                    },
+                )
             }
             composable("jfsignin/{kind}") { entry ->
                 JellyfinSignInScreen(
@@ -229,7 +254,7 @@ private fun Root() {
             composable(Tab.Search.route) { SearchScreen(::open) }
             composable(Tab.Downloads.route) { DownloadsScreen() }
             composable(Tab.Settings.route) {
-                SettingsScreen(onChangeServer = { nav.navigate(if (s.isJellyfin) "choose" else "servers") }, onSignOut = { resetTo(signInRoute) })
+                SettingsScreen(onChangeServer = { nav.navigate(if (s.isJellyfin) "choose" else "servers") }, onSwitchService = { resetTo("choose") }, onSignOut = { resetTo(signInRoute) })
             }
             composable("details/{key}") { entry ->
                 DetailsScreen(

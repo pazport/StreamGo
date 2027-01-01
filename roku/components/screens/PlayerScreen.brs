@@ -265,7 +265,7 @@ function streamServer() as object
     addr = strOr(m.global.localBase, "")
     if addr = "" or addr = srv.uri or isTrue(m.localFailed) then return srv
     m.streamingLocal = true
-    return { uri: addr, token: srv.token, name: srv.name, id: srv.id }
+    return { uri: addr, token: srv.token, name: srv.name, id: srv.id, kind: srv.kind, userId: srv.userId }
 end function
 
 sub play(startSeconds as integer)
@@ -284,7 +284,7 @@ sub play(startSeconds as integer)
         c.streamFormat = streamFormatFor(strOr(m.part.container, strOr(m.media.container, "")))
         ' Subtitles kept next to the file: Roku downloads and shows SRT and WebVTT itself.
         if chosenSub <> invalid and isRokuSubtitleFile(chosenSub)
-            m.subtitleUrl = withQuery(srv.uri + chosenSub.key, [["X-Plex-Token", srv.token]])
+            m.subtitleUrl = serverFileUrl(srv, chosenSub.key)
             c.SubtitleTracks = [{ Language: iso3(strOr(chosenSub.languageCode, strOr(chosenSub.languageTag, ""))), Description: subtitleLabelOf(chosenSub), TrackName: m.subtitleUrl }]
         end if
     else
@@ -299,6 +299,10 @@ sub play(startSeconds as integer)
             opts.copyAudio = true
             opts.keepAudioCodec = strOr(m.audioCodec, strOr(m.media.audioCodec, ""))
         end if
+        ' Jellyfin/Emby: the tracks picked here go with the stream (Plex was told beforehand).
+        chosenAudio = chosenAudioOf(m.item)
+        if chosenAudio <> invalid and chosenAudio.index <> invalid then opts.audioIndex = chosenAudio.index
+        if chosenSub <> invalid and chosenSub.index <> invalid then opts.subtitleIndex = chosenSub.index
         c.url = transcodeUrl(srv, appClientId(), m.ratingKey, opts)
         c.streamFormat = "hls"
     end if
@@ -564,7 +568,7 @@ sub report(state as string)
     if m.item = invalid then return
     dur = numOr(m.item.duration, 0)
     atMs = Int(m.position * 1000)
-    startRequest({ url: timelineUrl(currentServer(), m.ratingKey, state, atMs, dur), headers: serverHeaders() }, "ignore")
+    startRequest(timelineRequest(m.ratingKey, state, atMs, dur), "ignore")
     ' Stopped in the last 10% (or played to the end): make sure Plex counts it as watched.
     if state = "stopped" and (m.video.state = "finished" or watchFinished(atMs, dur))
         startRequest(serverRequest("/:/scrobble", [["identifier", "com.plexapp.plugins.library"], ["key", m.ratingKey]]), "ignore")

@@ -68,8 +68,13 @@ sub setupAccount(t as object)
     m.accountList.observeField("itemSelected", "onAccountPick")
     m.onAccount = false
     ' The picture saved last time straight away, then plex.tv's.
-    showAccount(regRead("accountName", ""), regRead("accountThumb", ""))
-    if m.global.userToken <> ""
+    if isJfServer(currentServer())
+        ' Jellyfin and Emby: the user signed in on that server.
+        showAccount(strOr(currentServer().userName, ""), "")
+    else
+        showAccount(regRead("accountName", ""), regRead("accountThumb", ""))
+    end if
+    if m.global.userToken <> "" and not isJfServer(currentServer())
         startRequest({ url: "https://plex.tv/api/v2/user", headers: plexHeaders(appClientId(), m.global.userToken), parse: "json" }, "onAccount")
     end if
 end sub
@@ -114,10 +119,11 @@ sub openAccountMenu(confirmSignOut = false as boolean)
     if name = "" then name = "Account"
     m.accountNameLabel.text = name
     m.accountServerLabel.text = "Server: " + currentServer().name
-    items = ["Settings", "Switch user", "Sign out"]
+    items = ["Settings", "Switch user", "Switch service", "Sign out"]
+    service = serviceName(currentServer())
     if confirmSignOut
         m.accountNameLabel.text = "Sign out?"
-        m.accountServerLabel.text = "You'll need to sign in to Plex again."
+        m.accountServerLabel.text = "You'll need to sign in to " + service + " again."
         items = ["Yes, sign out", "Cancel"]
     end if
     content = CreateObject("roSGNode", "ContentNode")
@@ -147,14 +153,17 @@ sub onAccountPick()
         end if
         return
     end if
-    if i = 2
+    if i = 3
         openAccountMenu(true)
         return
     end if
     m.accountMenu.visible = false
     focusAccount(false)
     if i = 0 then navigate({ to: "settings" })
-    if i = 1 then navigate({ to: "users" })
+    ' Jellyfin and Emby: another user signs in on the same server.
+    if i = 1 and isJfServer(currentServer()) then navigate({ to: "jfsignin", kind: currentServer().kind, address: currentServer().uri })
+    if i = 1 and not isJfServer(currentServer()) then navigate({ to: "users" })
+    if i = 2 then navigate({ to: "choose" })
 end sub
 
 ' Up from the top row reaches the picture (and * opens its menu from anywhere on Home); Down

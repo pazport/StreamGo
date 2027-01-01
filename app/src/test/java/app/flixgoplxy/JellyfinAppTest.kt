@@ -97,6 +97,13 @@ class JellyfinAppTest {
     }
 
     @Test fun browse() {
+        // The beta build starts by asking which service to open, showing this server under Jellyfin.
+        if (BuildConfig.MULTI_SERVER) {
+            waitFor("Which would you like to open?")
+            waitFor("vm")
+            save("jf-chooser")
+            rule.onNode(androidx.compose.ui.test.hasContentDescription("Jellyfin")).performClick()
+        }
         waitFor("Recently Added")
         waitFor("Test Movie One")
         save("jf-home")

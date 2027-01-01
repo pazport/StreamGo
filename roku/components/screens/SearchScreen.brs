@@ -4,7 +4,9 @@
 sub start()
     t = currentTheme()
     addLabel(m.top, "Search", 90, 60, 52, t.text, true)
-    m.status = addLabel(m.top, "Movies, shows, episodes and collections on all your servers", 700, 100, 26, t.muted, false, 1100)
+    m.hint = "Movies, shows, episodes and collections on all your servers"
+    if isJfServer(currentServer()) then m.hint = "Movies, shows, episodes and collections on " + strOr(currentServer().name, "your server")
+    m.status = addLabel(m.top, m.hint, 700, 100, 26, t.muted, false, 1100)
     m.keyboard = m.top.findNode("keyboard")
     m.keyboard.observeField("text", "onText")
     m.grid = m.top.findNode("grid")
@@ -19,7 +21,11 @@ sub start()
     m.seq = 0
     m.gen = 0
     cur = currentServer()
-    m.servers = [{ id: strOr(cur.id, ""), name: strOr(cur.name, ""), uri: cur.uri, token: cur.token, current: true }]
+    m.servers = [{ id: strOr(cur.id, ""), name: strOr(cur.name, ""), uri: cur.uri, token: cur.token, current: true, kind: cur.kind, userId: cur.userId }]
+    ' Jellyfin and Emby: just this server (there's no account listing others).
+    if isJfServer(cur)
+        return
+    end if
     findServers()
 end sub
 
@@ -97,7 +103,7 @@ sub search()
     m.waiting = 0
     if Len(q) < 2
         m.grid.content = CreateObject("roSGNode", "ContentNode")
-        m.status.text = "Movies, shows, episodes and collections on all your servers"
+        m.status.text = m.hint
         return
     end if
     m.status.text = "Searching…"
@@ -127,14 +133,15 @@ end sub
 sub ask(i as integer, stage as string)
     srv = m.servers[i]
     if stage = "hub"
-        url = withQuery(srv.uri + "/hubs/search", [["query", m.query], ["limit", 30], ["includeCollections", 1]])
+        req = serverRequestFor(srv, "/hubs/search", [["query", m.query], ["limit", 30], ["includeCollections", 1]])
     else
-        url = withQuery(srv.uri + "/library/search", [["query", m.query], ["limit", 50], ["searchTypes", "movies,tv"], ["includeCollections", 1], ["includeMetadata", 1]])
+        req = serverRequestFor(srv, "/library/search", [["query", m.query], ["limit", 50], ["searchTypes", "movies,tv"], ["includeCollections", 1], ["includeMetadata", 1]])
     end if
     m.seq = m.seq + 1
     id = "s" + m.seq.ToStr()
     m.reqs[id] = { q: m.gen, i: i, stage: stage }
-    startRequest({ url: url, headers: plexHeaders(appClientId(), srv.token), parse: "json", id: id }, "onResults")
+    req.id = id
+    startRequest(req, "onResults")
 end sub
 
 sub onResults(event as object)
@@ -175,7 +182,9 @@ sub findCollections(i as integer)
         m.seq = m.seq + 1
         id = "l" + m.seq.ToStr()
         m.reqs[id] = { q: m.gen, i: i }
-        startRequest({ url: srv.uri + "/library/sections", headers: plexHeaders(appClientId(), srv.token), parse: "json", id: id }, "onLibraries")
+        req = serverRequestFor(srv, "/library/sections")
+        req.id = id
+        startRequest(req, "onLibraries")
         return
     end if
     col = m.cols[i]
@@ -185,8 +194,9 @@ sub findCollections(i as integer)
         m.reqs[id] = { q: m.gen, i: i }
         col.pending = col.pending + 1
         m.reqs[id].section = key
-        url = withQuery(srv.uri + "/library/sections/" + key + "/all", [["type", 18], ["title", m.query]])
-        startRequest({ url: url, headers: plexHeaders(appClientId(), srv.token), parse: "json", id: id }, "onCollections")
+        req = serverRequestFor(srv, "/library/sections/" + key + "/all", [["type", 18], ["title", m.query]])
+        req.id = id
+        startRequest(req, "onCollections")
     end for
     if col.pending = 0 then collectionsDone(i)
 end sub
