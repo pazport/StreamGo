@@ -28,8 +28,9 @@ android {
         // player apps), "amazon" for the Amazon Appstore (both left to the store).
         buildConfigField("String", "STORE", "\"\"")
 
-        // The beta build also signs in to Jellyfin and Emby servers (see the "beta" flavor).
-        buildConfigField("Boolean", "MULTI_SERVER", "false")
+        // Plex, Jellyfin and Emby: asks which to open when it starts, each keeps its sign-in, and
+        // Switch servers is in the account menu. (Set to false for a Plex-only build.)
+        buildConfigField("Boolean", "MULTI_SERVER", "true")
 
         // Android TVs, boxes and phones are ARM. Leaving out x86 keeps the FFmpeg and mpv
         // libraries from doubling the APK.
@@ -48,7 +49,7 @@ android {
             dimension = "store"
             buildConfigField("String", "STORE", "\"amazon\"")
         }
-        // "beta": StreamGo Beta, a test build that also works with Jellyfin and Emby servers.
+        // "beta": StreamGo Beta, a test build for trying changes before they reach everyone.
         // Installs alongside the normal app, and updates itself from its own version file.
         create("beta") {
             dimension = "store"

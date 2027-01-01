@@ -43,6 +43,12 @@ class JellyfinMappingTest {
         // Addresses carry the token both ways Jellyfin and Emby read it.
         val direct = PlexClient(OkHttpClient()).directUrl(server, part)
         assertTrue(direct, direct.startsWith("http://192.168.1.20:8096/Videos/") && "api_key=tok" in direct && "ApiKey=tok" in direct)
+        // A slow or failed resized poster falls back to the original; cached without the token.
+        val candidates = PlexClient(OkHttpClient()).imageCandidates(server, m.thumb, 300, 450)
+        assertEquals(2, candidates.size)
+        assertTrue("maxWidth=300" in candidates[0] && "maxWidth" !in candidates[1] && "ApiKey=tok" in candidates[1])
+        val key = PlexClient.imageCacheKey(candidates[0], server)
+        assertTrue(key, "tok" !in key && key.startsWith("plex-image:sid/Items/"))
         val poster = jf.imageUrl(server, m.thumb!!, 300, 450)
         assertTrue(poster, poster.startsWith("http://192.168.1.20:8096/Items/${m.ratingKey}/Images/Primary?tag=") && "maxWidth=300" in poster)
     }

@@ -286,11 +286,21 @@ class JellyfinApi(private val http: OkHttpClient, private val json: Json) {
 
     private val fields = "Overview,Genres,People,Studios,Taglines,MediaSources,MediaStreams,ChildCount,RecursiveItemCount,PremiereDate,ParentId"
 
+    /**
+     * For lists (library pages, home rows, search): only what a poster and its description need.
+     * The file's tracks and the cast come with the details page, so a page of 120 titles in a big
+     * library is a fraction of the size, and quicker for the server to put together.
+     */
+    private val listFields = "Overview,ChildCount,RecursiveItemCount,PremiereDate,ParentId"
+
+    /** One picture of each kind per item (not every backdrop), and no logos or banners. */
+    private val imageLimits = listOf("ImageTypeLimit" to "1", "EnableImageTypes" to "Primary,Backdrop,Thumb")
+
     private fun url(server: PlexClient.Server, path: String, params: List<Pair<String, String>> = emptyList()): HttpUrl =
         "${base(server.uri)}$path".toHttpUrl().newBuilder().apply { params.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
 
     private suspend fun getItems(server: PlexClient.Server, path: String, params: List<Pair<String, String>>): Items =
-        json.decodeFromString(call(Request.Builder().url(url(server, path, params)).auth(server).build()))
+        json.decodeFromString(call(Request.Builder().url(url(server, path, params + imageLimits)).auth(server).build()))
 
     private suspend fun items(server: PlexClient.Server, path: String, params: List<Pair<String, String>>): List<Metadata> =
         getItems(server, path, params).items.map(::toMetadata)
@@ -304,13 +314,13 @@ class JellyfinApi(private val http: OkHttpClient, private val json: Json) {
             .map { Directory(key = it.id, title = it.name, type = if (it.collectionType == "tvshows") "show" else "movie") }
 
     suspend fun resume(server: PlexClient.Server): List<Metadata> =
-        items(server, "${u(server)}/Items/Resume", listOf("MediaTypes" to "Video", "Limit" to "24", "Fields" to fields))
+        items(server, "${u(server)}/Items/Resume", listOf("MediaTypes" to "Video", "Limit" to "24", "Fields" to listFields))
 
     suspend fun nextUp(server: PlexClient.Server, seriesId: String? = null): List<Metadata> =
-        items(server, "/Shows/NextUp", listOfNotNull("UserId" to server.userId, "Limit" to "24", "Fields" to fields, seriesId?.let { "SeriesId" to it }))
+        items(server, "/Shows/NextUp", listOfNotNull("UserId" to server.userId, "Limit" to "24", "Fields" to listFields, seriesId?.let { "SeriesId" to it }))
 
     suspend fun latest(server: PlexClient.Server, parentId: String): List<Metadata> {
-        val body = call(Request.Builder().url(url(server, "${u(server)}/Items/Latest", listOf("ParentId" to parentId, "Limit" to "24", "Fields" to fields))).auth(server).build())
+        val body = call(Request.Builder().url(url(server, "${u(server)}/Items/Latest", listOf("ParentId" to parentId, "Limit" to "24", "Fields" to listFields) + imageLimits)).auth(server).build())
         return json.decodeFromString<List<Item>>(body).map(::toMetadata)
     }
 
@@ -335,13 +345,13 @@ class JellyfinApi(private val http: OkHttpClient, private val json: Json) {
     suspend fun sectionHubs(server: PlexClient.Server, key: String): List<Hub> = coroutineScope {
         val lib = runCatching { sections(server).firstOrNull { it.key == key } }.getOrNull()
         val show = lib?.type == "show"
-        val resume = async { runCatching { items(server, "${u(server)}/Items/Resume", listOf("ParentId" to key, "MediaTypes" to "Video", "Limit" to "24", "Fields" to fields)) }.getOrDefault(emptyList()) }
+        val resume = async { runCatching { items(server, "${u(server)}/Items/Resume", listOf("ParentId" to key, "MediaTypes" to "Video", "Limit" to "24", "Fields" to listFields)) }.getOrDefault(emptyList()) }
         val added = async { runCatching { latest(server, key) }.getOrDefault(emptyList()) }
-        val next = async { if (show) runCatching { items(server, "/Shows/NextUp", listOf("UserId" to server.userId, "ParentId" to key, "Limit" to "24", "Fields" to fields)) }.getOrDefault(emptyList()) else emptyList() }
+        val next = async { if (show) runCatching { items(server, "/Shows/NextUp", listOf("UserId" to server.userId, "ParentId" to key, "Limit" to "24", "Fields" to listFields)) }.getOrDefault(emptyList()) else emptyList() }
         val top = async {
             runCatching {
                 items(server, "${u(server)}/Items", listOf("ParentId" to key, "Recursive" to "true", "IncludeItemTypes" to if (show) "Series" else "Movie",
-                    "SortBy" to "CommunityRating,SortName", "SortOrder" to "Descending", "Limit" to "24", "Fields" to fields))
+                    "SortBy" to "CommunityRating,SortName", "SortOrder" to "Descending", "Limit" to "24", "Fields" to listFields))
             }.getOrDefault(emptyList())
         }
         listOf(
@@ -353,7 +363,7 @@ class JellyfinApi(private val http: OkHttpClient, private val json: Json) {
     }
 
     suspend fun collections(server: PlexClient.Server, key: String): List<Metadata> =
-        items(server, "${u(server)}/Items", listOf("ParentId" to key, "Recursive" to "true", "IncludeItemTypes" to "BoxSet", "Fields" to fields))
+        items(server, "${u(server)}/Items", listOf("ParentId" to key, "Recursive" to "true", "IncludeItemTypes" to "BoxSet", "Fields" to listFields))
 
     /** Plex-style sort names, as Jellyfin/Emby sorts. */
     fun sortBy(plexSort: String): Pair<String, String> {
@@ -378,7 +388,7 @@ class JellyfinApi(private val http: OkHttpClient, private val json: Json) {
      * (/library/sections/ID/all?type=…&sort=…&unwatched=1&genre=…) or a folder's key.
      */
     suspend fun libraryPage(server: PlexClient.Server, path: String, start: Int, size: Int): Pair<Int, List<Metadata>> {
-        val page = listOf("StartIndex" to start.toString(), "Limit" to size.toString(), "Fields" to fields)
+        val page = listOf("StartIndex" to start.toString(), "Limit" to size.toString(), "Fields" to listFields)
         if (path.startsWith("jf:folder:")) {
             val r = getItems(server, "${u(server)}/Items", listOf("ParentId" to path.removePrefix("jf:folder:"), "SortBy" to "IsFolder,SortName") + page)
             return r.total to r.items.map(::toMetadata)
@@ -430,13 +440,13 @@ class JellyfinApi(private val http: OkHttpClient, private val json: Json) {
     }
 
     suspend fun similar(server: PlexClient.Server, id: String): List<Hub> {
-        val list = runCatching { items(server, "/Items/$id/Similar", listOf("UserId" to server.userId, "Limit" to "16", "Fields" to fields)) }.getOrDefault(emptyList())
+        val list = runCatching { items(server, "/Items/$id/Similar", listOf("UserId" to server.userId, "Limit" to "16", "Fields" to listFields)) }.getOrDefault(emptyList())
         return if (list.isEmpty()) emptyList() else listOf(Hub(title = "More Like This", hubIdentifier = "similar", metadata = list))
     }
 
     suspend fun search(server: PlexClient.Server, query: String): List<Metadata> =
         items(server, "${u(server)}/Items", listOf("SearchTerm" to query, "Recursive" to "true",
-            "IncludeItemTypes" to "Movie,Series,Episode,BoxSet", "Limit" to "50", "Fields" to fields))
+            "IncludeItemTypes" to "Movie,Series,Episode,BoxSet", "Limit" to "50", "Fields" to listFields))
 
     // ---- Watching ---------------------------------------------------------------------------
 
@@ -468,7 +478,7 @@ class JellyfinApi(private val http: OkHttpClient, private val json: Json) {
         return "${base(server.uri)}$path".toHttpUrl().newBuilder()
             .addQueryParameter("maxWidth", width.toString())
             .addQueryParameter("maxHeight", height.toString())
-            .addQueryParameter("quality", "90")
+            .addQueryParameter("quality", "85")
             // Emby reads "api_key", newer Jellyfin only "ApiKey": both are sent.
             .addQueryParameter("api_key", server.token).addQueryParameter("ApiKey", server.token)
             .build().toString()

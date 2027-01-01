@@ -1,5 +1,8 @@
 package app.flixgoplxy.ui.screens
 
+import app.flixgoplxy.FlixApp
+import app.flixgoplxy.data.PlexClient
+import app.flixgoplxy.ui.components.ImageSize
 import app.flixgoplxy.data.LibraryOrder
 import kotlinx.coroutines.flow.map
 
@@ -8,6 +11,7 @@ import app.flixgoplxy.data.SavedLists
 import androidx.compose.material3.MaterialTheme
 import app.flixgoplxy.data.SearchResults
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withPermit
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import app.flixgoplxy.data.MetadataCache
@@ -205,6 +209,30 @@ private fun rememberLibraryPager(path: String): LibraryPager {
     return pager
 }
 
+/** Only a few at once, so the posters on screen aren't kept waiting behind these. */
+private val posterPrefetch = kotlinx.coroutines.sync.Semaphore(4)
+
+/**
+ * Downloads [items]' posters into the picture cache on disk (not memory), at the size the grid
+ * shows them, so scrolling to them shows them straight away. The same as the Roku channel does.
+ */
+private fun prefetchPosters(app: FlixApp, server: PlexClient.Server, items: List<Metadata>) {
+    val loader = coil.Coil.imageLoader(app)
+    for (m in items) {
+        val url = app.plex.imageCandidates(server, m.posterPath, ImageSize.POSTER_W, ImageSize.POSTER_H).firstOrNull() ?: continue
+        val key = PlexClient.imageCacheKey(url, server)
+        if (loader.diskCache?.openSnapshot(key)?.use { true } == true) continue
+        app.appScope.launch {
+            posterPrefetch.withPermit {
+                loader.execute(coil.request.ImageRequest.Builder(app).data(url)
+                    .memoryCacheKey(key).diskCacheKey(key)
+                    .memoryCachePolicy(coil.request.CachePolicy.DISABLED)
+                    .build())
+            }
+        }
+    }
+}
+
 private suspend fun LibraryPager.loadMore(app: app.flixgoplxy.FlixApp) {
     val have = if (showingSaved) 0 else items.size
     if (loading || (total >= 0 && have >= total)) return
@@ -220,6 +248,8 @@ private suspend fun LibraryPager.loadMore(app: app.flixgoplxy.FlixApp) {
         }
         items.addAll(page)
         total = if (page.isEmpty()) items.size else t
+        // Pages after the first: their posters fetched now, so they're there when scrolled to.
+        if (have > 0) prefetchPosters(app, server, page)
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: Exception) {

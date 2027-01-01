@@ -7,6 +7,13 @@
 '
 ' jfPlan and jfItem are pure, so tests can run them without a Roku.
 
+' For lists (library pages, home rows, search): only what a poster and its description need. The
+' file's tracks and the cast come with the details page, so a page in a big library is a fraction
+' of the size and quicker for the server to put together.
+function jfListFields() as string
+    return "Overview,ChildCount,RecursiveItemCount,PremiereDate,ParentId,DateCreated"
+end function
+
 function jfFields() as string
     return "Overview,Genres,People,Studios,Taglines,MediaSources,MediaStreams,ChildCount,RecursiveItemCount,PremiereDate,ParentId,DateCreated"
 end function
@@ -148,7 +155,8 @@ end function
 function jfWithPaging(out as object, q as object) as object
     out.Push(["StartIndex", strOr(q["X-Plex-Container-Start"], "0")])
     out.Push(["Limit", strOr(q["X-Plex-Container-Size"], "200")])
-    out.Push(["Fields", jfFields()])
+    out.Push(["Fields", jfListFields()])
+    out.Push(["ImageTypeLimit", "1"])
     return out
 end function
 
@@ -481,6 +489,7 @@ function jfAnswer(req as object) as object
     plan = jfPlan(strOr(req.jfPath, ""))
     q = plan.q
     f = jfFields()
+    lf = jfListFields()
     u = jfUser(j)
     mc = {}
     bad = invalid
@@ -489,16 +498,16 @@ function jfAnswer(req as object) as object
         r = jfCall(j, u + "/Views")
         if r.ok then mc.Directory = jfSections(jfItemsOf(r)) else bad = r
     else if op = "resumeHub"
-        r = jfCall(j, u + "/Items/Resume", [["MediaTypes", "Video"], ["Limit", "24"], ["Fields", f]])
+        r = jfCall(j, u + "/Items/Resume", [["MediaTypes", "Video"], ["Limit", "24"], ["Fields", lf], ["ImageTypeLimit", "1"]])
         if r.ok then mc.Hub = [jfHub("Continue Watching", "home.continue", jfItems(jfItemsOf(r)))] else bad = r
     else if op = "homeHubs"
         hubs = []
-        r = jfCall(j, "/Shows/NextUp", [["UserId", j.userId], ["Limit", "24"], ["Fields", f]])
+        r = jfCall(j, "/Shows/NextUp", [["UserId", j.userId], ["Limit", "24"], ["Fields", lf], ["ImageTypeLimit", "1"]])
         if r.ok then hubs.Push(jfHub("Next Up", "tv.nextup", jfItems(jfItemsOf(r))))
         v = jfCall(j, u + "/Views")
         if v.ok
             for each lib in jfSections(jfItemsOf(v))
-                r = jfCall(j, u + "/Items/Latest", [["ParentId", lib.key], ["Limit", "24"], ["Fields", f]])
+                r = jfCall(j, u + "/Items/Latest", [["ParentId", lib.key], ["Limit", "24"], ["Fields", lf], ["ImageTypeLimit", "1"]])
                 kind = "movie"
                 if lib.type = "show" then kind = "tv"
                 if r.ok then hubs.Push(jfHub("Recently Added " + lib.title, kind + ".recentlyadded." + lib.key, jfItems(jfItemsOf(r))))
@@ -509,17 +518,17 @@ function jfAnswer(req as object) as object
         mc.Hub = hubs
     else if op = "sectionHubs"
         hubs = []
-        r = jfCall(j, u + "/Items/Resume", [["ParentId", plan.id], ["MediaTypes", "Video"], ["Limit", "24"], ["Fields", f]])
+        r = jfCall(j, u + "/Items/Resume", [["ParentId", plan.id], ["MediaTypes", "Video"], ["Limit", "24"], ["Fields", lf], ["ImageTypeLimit", "1"]])
         if r.ok then hubs.Push(jfHub("Continue Watching", "home.continue", jfItems(jfItemsOf(r))))
-        r = jfCall(j, "/Shows/NextUp", [["UserId", j.userId], ["ParentId", plan.id], ["Limit", "24"], ["Fields", f]])
+        r = jfCall(j, "/Shows/NextUp", [["UserId", j.userId], ["ParentId", plan.id], ["Limit", "24"], ["Fields", lf], ["ImageTypeLimit", "1"]])
         if r.ok then hubs.Push(jfHub("Next Up", "tv.nextup", jfItems(jfItemsOf(r))))
-        r = jfCall(j, u + "/Items/Latest", [["ParentId", plan.id], ["Limit", "24"], ["Fields", f]])
+        r = jfCall(j, u + "/Items/Latest", [["ParentId", plan.id], ["Limit", "24"], ["Fields", lf], ["ImageTypeLimit", "1"]])
         if r.ok then hubs.Push(jfHub("Recently Added", "recentlyadded", jfItems(jfItemsOf(r))))
-        r = jfCall(j, u + "/Items", [["ParentId", plan.id], ["Recursive", "true"], ["IncludeItemTypes", "Movie,Series"], ["SortBy", "CommunityRating,SortName"], ["SortOrder", "Descending"], ["Limit", "24"], ["Fields", f]])
+        r = jfCall(j, u + "/Items", [["ParentId", plan.id], ["Recursive", "true"], ["IncludeItemTypes", "Movie,Series"], ["SortBy", "CommunityRating,SortName"], ["SortOrder", "Descending"], ["Limit", "24"], ["Fields", lf], ["ImageTypeLimit", "1"]])
         if r.ok then hubs.Push(jfHub("Top Rated", "toprated", jfItems(jfItemsOf(r))))
         mc.Hub = hubs
     else if op = "search"
-        r = jfCall(j, u + "/Items", [["SearchTerm", plan.text], ["Recursive", "true"], ["IncludeItemTypes", "Movie,Series,Episode,BoxSet"], ["Limit", "50"], ["Fields", f]])
+        r = jfCall(j, u + "/Items", [["SearchTerm", plan.text], ["Recursive", "true"], ["IncludeItemTypes", "Movie,Series,Episode,BoxSet"], ["Limit", "50"], ["Fields", lf], ["ImageTypeLimit", "1"]])
         if r.ok
             found = jfItems(jfItemsOf(r))
             mc.Hub = [jfHub("Results", "search", found)]
@@ -530,7 +539,7 @@ function jfAnswer(req as object) as object
         r = jfCall(j, u + "/Items", jfPageQuery(plan.id, q))
         if r.ok then mc = jfListing(jfItemsOf(r), r.json.TotalRecordCount) else bad = r
     else if op = "collectionSearch"
-        r = jfCall(j, u + "/Items", [["ParentId", plan.id], ["Recursive", "true"], ["IncludeItemTypes", "BoxSet"], ["SearchTerm", strOr(q.title, "")], ["Fields", f]])
+        r = jfCall(j, u + "/Items", [["ParentId", plan.id], ["Recursive", "true"], ["IncludeItemTypes", "BoxSet"], ["SearchTerm", strOr(q.title, "")], ["Fields", lf], ["ImageTypeLimit", "1"]])
         if r.ok then mc.Metadata = jfItems(jfItemsOf(r)) else bad = r
     else if op = "collections"
         r = jfCall(j, u + "/Items", jfWithPaging([["ParentId", plan.id], ["Recursive", "true"], ["IncludeItemTypes", "BoxSet"], ["SortBy", "SortName"]], q))
@@ -561,7 +570,7 @@ function jfAnswer(req as object) as object
         end if
         if r.ok then mc.Metadata = jfItems(jfItemsOf(r)) else bad = r
     else if op = "related"
-        r = jfCall(j, "/Items/" + plan.id + "/Similar", [["UserId", j.userId], ["Limit", "16"], ["Fields", f]])
+        r = jfCall(j, "/Items/" + plan.id + "/Similar", [["UserId", j.userId], ["Limit", "16"], ["Fields", lf], ["ImageTypeLimit", "1"]])
         hubs = []
         if r.ok
             similar = jfItems(jfItemsOf(r))

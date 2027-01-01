@@ -26,8 +26,8 @@ Always the newest version. The short links are the easiest to type on a TV remot
 | **QR code** | <img src="docs/qr-android.png" alt="QR code: Android download" width="160"> | <img src="docs/qr-roku.png" alt="QR code: Roku download" width="160"> | <img src="docs/qr-ios.png" alt="QR code: iPhone and iPad instructions" width="160"> |
 | **Scanning it** | downloads the app | downloads the Roku channel | opens the iPhone instructions below |
 
-Using **Jellyfin** or **Emby**? The Roku channel works with them, and on Android and Fire TV
-[StreamGo Beta](#jellyfin-and-emby) does: **pazport.github.io/StreamGo/b.apk**
+Using **Jellyfin** or **Emby**? The Android app and the Roku channel work with them too: see
+[Jellyfin and Emby](#jellyfin-and-emby).
 
 Scan a code with a phone camera. All releases, with version numbers and what changed:
 https://github.com/pazport/StreamGo/releases
@@ -287,16 +287,14 @@ a real Apple TV yet.
 
 StreamGo also works with **Jellyfin** and **Emby** servers, as well as Plex:
 
+- **Android, Fire TV, Android TV and Google TV**: in the normal StreamGo app.
 - **Roku**: in the normal StreamGo channel.
-- **Android and Fire TV**: in **StreamGo Beta**, a test version of the app. It's a separate app,
-  so it installs alongside StreamGo and doesn't replace it.
-  - Short link: **pazport.github.io/StreamGo/b.apk**
-  - Full link: [StreamGo-Beta.apk](https://github.com/pazport/StreamGo/releases/latest/download/StreamGo-Beta.apk)
-
-  Install it the same way as the normal app (see your device above), using the beta link.
 - **iPhone, iPad and Apple TV**: Plex only for now.
 
-Every time the Roku channel or StreamGo Beta opens, it asks which to open: **Emby**, **Plex** or
+(**StreamGo Beta**, pazport.github.io/StreamGo/b.apk, is a test version of the Android app that
+installs alongside it, for trying changes before they reach everyone.)
+
+Every time StreamGo opens on Android or Roku, it asks which to open: **Emby**, **Plex** or
 **Jellyfin**. Each one remembers its own sign-in, so after the first time, picking one goes
 straight to its home screen. Under each picture it says which server it's signed in to.
 
@@ -307,7 +305,7 @@ straight to its home screen. Under each picture it says which server it's signed
 
 To change without closing the app: tap or select your account picture (top right of Home) >
 **Switch servers**, then pick Plex, Emby or Jellyfin. The ones you've signed in to before open
-straight away, with no need to sign in again. (In StreamGo Beta it's also in **Settings**.)
+straight away, with no need to sign in again. (On Android it's also in **Settings**.)
 Signing out of one leaves the others signed in.
 
 With Jellyfin and Emby you get home rows (Continue Watching, Next Up, Recently Added), your
@@ -325,7 +323,7 @@ a real Emby server yet, and neither app has played a Jellyfin video on a real TV
 
 ### First start (all devices)
 
-1. Open StreamGo. (On a Roku, and in StreamGo Beta, pick **Plex** first.) It shows a code.
+1. Open StreamGo and pick **Plex**. It shows a code.
 2. On a phone or computer, go to **plex.tv/link**, sign in to Plex and enter the code.
 3. Pick your server. On a TV, use the remote's arrows and select; Back goes back.
 
@@ -499,4 +497,4 @@ StreamGo is an independent app. It is not made, endorsed or supported by Plex, I
 Nor is it made, endorsed or supported by the Jellyfin project or by Emby LLC.
 "Plex" is a trademark of Plex, Inc., "Emby" of Emby LLC, and "Jellyfin" belongs to the Jellyfin
 project; the names are used here only to describe compatibility. The pictures on the first
-screen (Roku and StreamGo Beta) are StreamGo's own, not these services' logos.
+screen are StreamGo's own, not these services' logos.

@@ -396,9 +396,14 @@ class PlexClient(val http: OkHttpClient) {
          * so switching address (say from the IP to your own domain) keeps saved artwork.
          */
         fun imageCacheKey(url: String, server: Server?): String {
-            val noToken = url.replace(Regex("([?&])X-Plex-Token=[^&]*&?"), "$1").trimEnd('?', '&')
-            if (server == null || !noToken.startsWith(server.uri)) return noToken
-            return "plex-image:" + server.id.ifEmpty { server.uri } + noToken.removePrefix(server.uri)
+            // Without the sign-in token (Plex's, or Jellyfin/Emby's api_key and ApiKey), so a new
+            // sign-in doesn't fetch every picture again.
+            var noToken = url
+            for (name in listOf("X-Plex-Token", "api_key", "ApiKey")) noToken = noToken.replace(Regex("([?&])$name=[^&]*&?"), "$1")
+            noToken = noToken.trimEnd('?', '&')
+            val base = server?.uri?.trimEnd('/')
+            if (server == null || base == null || !noToken.startsWith(base)) return noToken
+            return "plex-image:" + server.id.ifEmpty { base } + noToken.removePrefix(base)
         }
 
         fun isHttps(c: PlexConnection) = c.uri.startsWith("https://", ignoreCase = true) || c.protocol.equals("https", true)
@@ -741,7 +746,9 @@ class PlexClient(val http: OkHttpClient) {
      * image from the server, then (for artwork stored as a web address) the address itself.
      */
     fun imageCandidates(server: Server, path: String?, width: Int, height: Int): List<String> {
-        if (server.isJellyfin) return if (path.isNullOrBlank()) emptyList() else listOf(jf.imageUrl(server, path, width, height))
+        if (server.isJellyfin) return if (path.isNullOrBlank()) emptyList()
+            // The server's resized copy, then (if that's slow or fails) the original, as with Plex.
+            else listOfNotNull(jf.imageUrl(server, path, width, height), jf.withToken(server, path).takeIf { !path.startsWith("http") })
         if (path.isNullOrBlank()) return emptyList()
         val absolute = path.startsWith("http://") || path.startsWith("https://")
         return buildList {

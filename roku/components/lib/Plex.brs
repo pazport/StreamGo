@@ -151,7 +151,7 @@ end function
 ' Jellyfin/Emby one (/Items/...).
 function plexImageUrl(server as object, path as dynamic, w as integer, h as integer) as string
     if path = invalid or path = "" then return ""
-    if Left(path, 7) = "/Items/" then return jfUrl(server, path, [["maxWidth", w], ["maxHeight", h], ["quality", 90]])
+    if Left(path, 7) = "/Items/" then return jfUrl(server, path, [["maxWidth", w], ["maxHeight", h], ["quality", 85]])
     return withQuery(server.uri + "/photo/:/transcode", [
         ["width", w], ["height", h], ["minSize", 1], ["upscale", 1], ["url", path], ["X-Plex-Token", server.token]
     ])
